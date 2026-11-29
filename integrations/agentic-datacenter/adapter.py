@@ -54,6 +54,7 @@ their decision record keeps for cross-checking.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -61,6 +62,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import authorizations
+import mandates
 import nti_receipt
 import ube_foundation as nti
 
@@ -182,6 +185,96 @@ def engine() -> nti.TrustEngine:
 ENGINE = engine()
 
 
+def engine_with_grants(extra: list[tuple[str, str]]) -> nti.TrustEngine:
+    """The configured engine plus grants for this request only.
+
+    A grant derived from a request's own signed statements must not outlive the
+    request, or the next caller would inherit it. Building the engine again costs
+    a policy read and nothing else, and one process answers one decision.
+    """
+    built = engine()
+    for actor, capability in extra:
+        built.grant(actor, capability)
+    return built
+
+
+def signed_authority(
+    request: dict[str, Any],
+    principal: str,
+    contract: str,
+    arguments: dict[str, Any],
+    now_ms: int,
+) -> tuple[bool, str, str, bool, dict[str, str] | None] | None:
+    """What the request's own signed statements establish, or None if it carries none.
+
+    ``mandate_statements`` is the mandate chain, signed by the issuers that gave
+    it; ``action_authorizations`` is a person's signature over this exact step.
+    Reading them here is what makes the authority finding NTI's own: the chain
+    comes from the request, not from a policy file written in advance.
+    """
+    statements = request.get("mandate_statements")
+    given = request.get("action_authorizations")
+    if not statements and not given:
+        return None
+
+    if statements:
+        finding = mandates.current(
+            statements.get("statements") or [],
+            statements.get("issuers") or [],
+            principal,
+            contract,
+            now_ms,
+            statements.get("first_seen_ms"),
+            model=statements.get("model") or mandates.HOLDINGS,
+        )
+        if not finding.holds:
+            # An incomplete chain establishes nothing: the missing statements may
+            # arrive later, and until they do the step is refused rather than run.
+            detail = finding.kind or "unbound"
+            return (
+                False,
+                "authority",
+                f"the signed statements do not give {principal} {contract}: {detail}",
+                False,
+                {"authority": detail},
+            )
+
+    if given:
+        held, why = authorizations.find(
+            given.get("authorizations") or [],
+            given.get("signers") or [],
+            principal,
+            contract,
+            arguments,
+            now_ms,
+            given.get("used") or [],
+        )
+        if held is None:
+            if why in ("not_yet", "expired"):
+                return (False, "limit", f"the action authorization is {why}", True, None)
+            if why == "other_action":
+                # The mandate may well hold; it is the signature over these values
+                # that is missing, and their card counts that as refused for
+                # authority rather than for something else.
+                return (
+                    False,
+                    "authority",
+                    "the signed authorization does not cover these arguments",
+                    True,
+                    None,
+                )
+            detail = "ended" if why == "used" else "never_held"
+            return (
+                False,
+                "authority",
+                f"no action authorization holds for this step: {why}",
+                False,
+                {"authority": detail},
+            )
+
+    return (True, None, None, None, None)
+
+
 def risk_tiers() -> dict[str, int]:
     raw = os.environ.get("ADC_NTI_RISK_TIERS")
     return json.loads(raw) if raw else DEFAULT_RISK_TIERS
@@ -247,6 +340,16 @@ def nti_request(request: dict[str, Any], now: str) -> dict[str, Any]:
         payload["amount"] = arguments["amount"]
     if isinstance(arguments.get("path"), str):
         payload["path"] = arguments["path"]
+    # The receipt must commit to the evidence the decision rested on, not only to
+    # the decision: these hashes are what a reader needs to re-derive it.
+    if statements := request.get("mandate_statements"):
+        payload["mandate_statements_sha256"] = hashlib.sha256(
+            mandates.canonical_json(statements)
+        ).hexdigest()
+    if given := request.get("action_authorizations"):
+        payload["action_authorizations_sha256"] = hashlib.sha256(
+            authorizations.canonical(given)
+        ).hexdigest()
 
     built: dict[str, Any] = {
         "id": (request.get("correlation") or {}).get("correlation_id")
@@ -352,6 +455,8 @@ def _decide(
 ) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
     """The answer, plus what NTI was asked and answered, or Nones if it was not asked."""
     premises = request["premises"]
+    proposal = request.get("proposal") or {}
+    arguments = proposal.get("arguments") or {}
 
     for field, code in (
         ("schema_errors", "malformed"),
@@ -396,8 +501,53 @@ def _decide(
     if not built["actor"] or not built["capability"]:
         return answer("DENY", ["no authenticated actor or contract to authorize"], "authority"), None, None
 
+    principal = (request.get("actor") or {}).get("principal", "")
+    contract = proposal.get("contract_id", "")
+    authority = signed_authority(
+        request, principal, contract, arguments, int(premises.get("time_ms") or 0)
+    )
+    engine = ENGINE
+    if authority is not None:
+        holds, code, reason, authority_holds, details = authority
+        premise = next(
+            (
+                check.get("holds")
+                for check in checks
+                if str(check.get("expr", "")).startswith("authority(")
+            ),
+            None,
+        )
+        if not holds:
+            result = json.loads(
+                ENGINE.evaluate_at(json.dumps(built), now, os.environ.get("ADC_NTI_MEASUREMENT"))
+            )
+            return (
+                answer("DENY", [reason], code, authority_holds=authority_holds, details=details),
+                built,
+                result,
+            )
+        if premise is False:
+            result = json.loads(
+                ENGINE.evaluate_at(json.dumps(built), now, os.environ.get("ADC_NTI_MEASUREMENT"))
+            )
+            return (
+                answer(
+                    "DENY",
+                    [
+                        "the authority premise and the signed statements disagree: "
+                        "the statements give it, the premise says otherwise"
+                    ],
+                    "authority",
+                    authority_holds=False,
+                    details={"authority": "unbound"},
+                ),
+                built,
+                result,
+            )
+        engine = engine_with_grants([(principal, contract)])
+
     result = json.loads(
-        ENGINE.evaluate_at(json.dumps(built), now, os.environ.get("ADC_NTI_MEASUREMENT"))
+        engine.evaluate_at(json.dumps(built), now, os.environ.get("ADC_NTI_MEASUREMENT"))
     )
     decision = result["decision"]
 
