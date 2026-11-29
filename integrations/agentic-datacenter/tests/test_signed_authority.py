@@ -263,3 +263,58 @@ def test_both_authorization_models_are_read(model):
     grant = statement([AIR], "operator-1", 0)
     block = mandates_block([grant], [issuer_record("operator-1")], model=model)
     assert adapter.signed_authority(request_with(block), WHO, AIR, ARGUMENTS, 2000)[0] is True
+
+
+def test_a_withdrawal_seen_before_its_grant_establishes_nothing_until_the_grant_arrives():
+    """The ordering rule Stian stated: supersedes decides, first_seen only dates the key.
+
+    A withdrawal that supersedes a grant the site has not yet seen leaves the chain
+    incomplete. Incomplete is not "the grant still stands": nothing is established,
+    and the step does not run.
+    """
+    grant = statement([AIR], "operator-1", 0)
+    withdrawn = statement([], "operator-1", 1000, supersedes=grant["id"])
+    seen = {str(withdrawn["id"]): 1000, str(grant["id"]): 2000}  # the withdrawal first
+
+    incomplete = mandates.current(
+        [withdrawn], [issuer_record("operator-1")], WHO, AIR, 3000, seen
+    )
+    assert (incomplete.established, incomplete.holds) == (False, False)
+
+    complete = mandates.current(
+        [withdrawn, grant], [issuer_record("operator-1")], WHO, AIR, 3000, seen
+    )
+    assert (complete.established, complete.holds, complete.kind) == (True, False, "ended")
+
+
+def test_the_chain_reads_the_same_presented_backwards():
+    grant = statement([AIR], "operator-1", 0)
+    withdrawn = statement([], "operator-1", 1000, supersedes=grant["id"])
+    seen = {str(withdrawn["id"]): 1000, str(grant["id"]): 2000}
+    issuers = [issuer_record("operator-1")]
+
+    forwards = mandates.current([grant, withdrawn], issuers, WHO, AIR, 3000, seen)
+    backwards = mandates.current([withdrawn, grant], issuers, WHO, AIR, 3000, seen)
+    assert forwards == backwards
+
+
+def test_two_statements_superseding_one_grant_establish_nothing():
+    grant = statement([AIR], "operator-1", 0)
+    first = statement([], "operator-1", 1000, supersedes=grant["id"])
+    second = statement([ROTATE], "operator-1", 1100, supersedes=grant["id"])
+    seen = {str(s["id"]): s["issued_at_ms"] for s in (grant, first, second)}
+    finding = mandates.current([grant, first, second], [issuer_record("operator-1")], WHO, AIR,
+                               3000, seen)
+    assert (finding.established, finding.holds) == (False, False)
+
+
+def test_first_seen_still_dates_the_key_even_when_supersedes_orders_the_chain():
+    """Ordering ignores first_seen; key validity does not. A statement first seen
+    before it claims to have been issued does not count, so the earlier grant stands."""
+    grant = statement([AIR], "operator-1", 0)
+    withdrawn = statement([], "operator-1", 1000, supersedes=grant["id"])
+    seen = {str(grant["id"]): 2000, str(withdrawn["id"]): 500}  # seen before it was issued
+    finding = mandates.current([grant, withdrawn], [issuer_record("operator-1")], WHO, AIR,
+                               3000, seen)
+    assert (finding.established, finding.holds) == (True, True)
+
