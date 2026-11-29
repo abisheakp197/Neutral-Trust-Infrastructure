@@ -69,6 +69,7 @@ async fn test_consensus_vote_signature_rejection() {
         voter_id: "voter-1".into(),
         request_id: "req-1".into(),
         decision: Some(PolicyDecision {
+            chain: None,
             decision: Decision::Allow,
             reason: "ok".into(),
         }),
@@ -99,6 +100,7 @@ async fn test_adversarial_consensus_threshold_bypass() {
         voter_id: "agent-a".into(),
         request_id: "prop-1".into(),
         decision: Some(PolicyDecision {
+            chain: None,
             decision: Decision::Allow,
             reason: "ok".into(),
         }),
@@ -128,6 +130,7 @@ async fn test_adversarial_consensus_threshold_bypass() {
             voter_id: "unregistered-attacker".into(),
             request_id: "prop-1".into(),
             decision: Some(PolicyDecision {
+                chain: None,
                 decision: Decision::Allow,
                 reason: "ok".into(),
             }),

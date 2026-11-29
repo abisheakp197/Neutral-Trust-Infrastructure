@@ -16,6 +16,9 @@ mod tests {
         let past_date = (Utc::now() - Duration::days(1)).to_rfc3339();
 
         let mut valid_token = CapabilityToken {
+            token_version: 1,
+            parent_id: None,
+            parent_hash: None,
             id: "valid".into(),
             root_actor: "alice".into(),
             capability: "test".into(),
@@ -27,6 +30,9 @@ mod tests {
         };
 
         let mut expired_token = CapabilityToken {
+            token_version: 1,
+            parent_id: None,
+            parent_hash: None,
             id: "expired".into(),
             root_actor: "alice".into(),
             capability: "test".into(),
@@ -89,6 +95,9 @@ mod tests {
         engine.grant("alice", "test");
         let token_id = "token-123";
         let mut token = CapabilityToken {
+            token_version: 1,
+            parent_id: None,
+            parent_hash: None,
             id: token_id.into(),
             root_actor: "alice".into(),
             capability: "test".into(),

@@ -20,7 +20,7 @@ import hashlib
 import json
 from typing import Any
 
-SCHEMA = "nti.receipt.pq/1"
+SCHEMA = "nti.receipt.pq/2"
 LEAF_PREFIX = "nti-s5-leaf-v1:"
 NODE_PREFIX = "nti-s5-node-v1:"
 ALGORITHM = "ML-DSA-87"
@@ -81,7 +81,13 @@ def build(
     decision: dict[str, Any],
     signing_key: Any,
 ) -> dict[str, Any]:
-    """Return a signed receipt. `signing_key` is an `ube_foundation.PqcKeyPair`."""
+    """Return a signed receipt. `signing_key` is an `ube_foundation.PqcKeyPair`.
+
+    Version 2 adds `diagnostics`: what the engine established about each link of
+    the delegation chain, including whether a status check was attempted. A
+    verdict alone cannot show that a check took place, and a check never
+    attempted produces the same verdict as one that could not establish status.
+    """
     leaves = receipt_leaves(request, nti_request, nti_response, decision)
     body: dict[str, Any] = {
         "schema": SCHEMA,
@@ -89,6 +95,7 @@ def build(
         "leaves": leaves,
         "merkle_root": merkle_root(leaves),
         "decision": decision,
+        "diagnostics": nti_response.get("chain"),
     }
     public_hex = signing_key.public_key_hex()
     body["signature"] = {

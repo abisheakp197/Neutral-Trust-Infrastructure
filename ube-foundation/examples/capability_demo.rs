@@ -48,6 +48,9 @@ async fn main() -> Result<(), String> {
     println!("\n--- Step 2: Delegating Authority via Capability Token ---");
     // User Alice creates a token for Agent Bob
     let mut token = CapabilityToken {
+        token_version: 1,
+        parent_id: None,
+        parent_hash: None,
         id: "token-123".into(),
         root_actor: "user-alice".into(),
         capability: "file_management".into(),

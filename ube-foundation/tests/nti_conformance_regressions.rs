@@ -29,6 +29,9 @@ fn unsigned_capability_cannot_grant_authority() {
     // A valid request signature does not substitute for an issuer-signed grant.
     assert_eq!(engine.evaluate(&request(None)).decision, Decision::Deny);
     let unsigned = CapabilityToken {
+        token_version: 1,
+        parent_id: None,
+        parent_hash: None,
         id: "unsigned-fixture".into(),
         root_actor: "issuer".into(),
         capability: "transfer".into(),

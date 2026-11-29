@@ -38,6 +38,7 @@ fn main() {
     let outcome_hash = "hash-of-successful-result".to_string();
 
     let decision_ok = PolicyDecision {
+        chain: None,
         decision: Decision::Allow,
         reason: "Valid outcome".into(),
     };

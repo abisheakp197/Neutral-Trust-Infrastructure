@@ -8,6 +8,9 @@ use ube_foundation::*;
 fn token() -> CapabilityToken {
     let issuer = SigningKey::from_bytes(&[42; 32]);
     let mut token = CapabilityToken {
+        token_version: 1,
+        parent_id: None,
+        parent_hash: None,
         id: "signed-fixture".into(),
         root_actor: "issuer".into(),
         capability: "transfer".into(),

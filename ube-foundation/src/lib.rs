@@ -4,6 +4,7 @@
 //! Dilithium5 (FIPS 204 ML-DSA-87) signatures, Kyber1024 (FIPS 203 ML-KEM-1024) hybrid AEAD encryption,
 //! Ed25519 capabilities, Merkle-tree audit trails, and BFT consensus governance.
 
+pub mod chain;
 pub mod merkle;
 pub mod network;
 #[cfg(feature = "python")]
@@ -83,6 +84,13 @@ pub enum CaveatType {
     /// missing, non-numeric, non-finite or out-of-range value is a violation,
     /// never a pass.
     RiskBelow(u32),
+    /// The parent's own statement about whether its status must be checked.
+    ///
+    /// `true` requires a status check before the delegation is honoured;
+    /// `false` declares that none is required, which is the only way a chain
+    /// judged under `ChainPolicy::IfDeclared` may proceed without a check.
+    /// Silence is not a declaration and fails closed.
+    RequiresStatusCheck(bool),
 }
 
 /// A policy caveat scoping the validity of an agent capability token.
@@ -93,6 +101,11 @@ pub struct Caveat {
     /// Condition governing caveat validity.
     pub condition: CaveatType,
 }
+
+/// Token format version before delegation links were signed.
+pub const TOKEN_VERSION_V1: u8 = 1;
+/// Token format version that signs the delegation link.
+pub const TOKEN_VERSION_V2: u8 = 2;
 
 /// Cryptographically signed capability delegation token.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -107,13 +120,58 @@ pub struct CapabilityToken {
     pub caveats: Vec<Caveat>,
     /// Ed25519 signature of the issuing actor.
     pub signature: Vec<u8>,
+    /// Format version. Absent means 1, so tokens issued before links were signed
+    /// still verify against the bytes they were signed over.
+    #[serde(default = "default_token_version")]
+    pub token_version: u8,
+    /// Id of the authorization this one was delegated from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    /// SHA-256 of the parent token's canonical content, hex.
+    ///
+    /// A bare `parent_id` would let a child name any token the issuer never
+    /// delegated from, so the link commits to the parent's bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_hash: Option<String>,
+}
+
+fn default_token_version() -> u8 {
+    TOKEN_VERSION_V1
 }
 
 impl CapabilityToken {
     /// Computes canonical byte message for signing and verifying the capability token.
+    ///
+    /// The version decides which bytes were signed. Version 1 keeps its original
+    /// four-field tuple so existing tokens still verify; version 2 adds the
+    /// delegation link and a domain tag that keeps the two from being confused.
     pub fn message_to_sign(&self) -> Vec<u8> {
-        let data = (&self.id, &self.root_actor, &self.capability, &self.caveats);
-        canonical_json_bytes(&data).unwrap_or_default()
+        match self.token_version {
+            TOKEN_VERSION_V1 => {
+                let data = (&self.id, &self.root_actor, &self.capability, &self.caveats);
+                canonical_json_bytes(&data).unwrap_or_default()
+            }
+            _ => {
+                let data = (
+                    "nti-token-v2",
+                    &self.id,
+                    &self.root_actor,
+                    &self.capability,
+                    &self.caveats,
+                    &self.parent_id,
+                    &self.parent_hash,
+                );
+                canonical_json_bytes(&data).unwrap_or_default()
+            }
+        }
+    }
+
+    /// SHA-256 of this token's canonical JSON, hex: what a child commits to.
+    pub fn content_hash(&self) -> String {
+        let value = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
+        hex::encode(Sha256::digest(
+            serde_json::to_vec(&value).unwrap_or_default(),
+        ))
     }
 
     /// Verifies the token signature against the issuer's Ed25519 public key.
@@ -328,6 +386,9 @@ pub struct PolicyDecision {
     pub decision: Decision,
     /// Explanation or violation reason.
     pub reason: String,
+    /// Ancestor standing, when the request carried a capability token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain: Option<crate::chain::ChainReport>,
 }
 
 /// BFT consensus vote submitted by a network validator node.
@@ -403,6 +464,15 @@ pub struct TrustEngineState {
     pub voter_keys: BTreeMap<String, Vec<u8>>,
     /// Revocation list of invalidated capability token IDs.
     pub revocation_list: BTreeSet<String>,
+    /// Parent tokens by id.
+    #[serde(default)]
+    pub parent_tokens: BTreeMap<String, CapabilityToken>,
+    /// Ancestor status policy.
+    #[serde(default)]
+    pub chain_policy: crate::chain::ChainPolicy,
+    /// Operator-supplied ancestor statuses.
+    #[serde(default)]
+    pub status_observations: BTreeMap<String, crate::chain::RevocationStatus>,
     /// Pending uncommitted audit events.
     pub events: Vec<AuditEvent>,
     /// Committed audit batches.
@@ -438,6 +508,15 @@ pub struct TrustEngine {
     pub voter_keys: BTreeMap<String, Vec<u8>>,
     /// Token revocation set.
     pub revocation_list: BTreeSet<String>,
+    /// Parent tokens by id, so a presented child can be checked against its ancestor.
+    pub parent_tokens: BTreeMap<String, CapabilityToken>,
+    /// How hard to try to establish an ancestor's status.
+    pub chain_policy: crate::chain::ChainPolicy,
+    /// Statuses supplied by an operator, used when no source is installed.
+    pub status_observations: BTreeMap<String, crate::chain::RevocationStatus>,
+    /// Status source. When absent, `status_observations` answers, and an id it
+    /// does not know is `Unknown`, never `Active`.
+    pub revocation_source: Option<Box<dyn crate::chain::RevocationSource + Send + Sync>>,
     /// Active event audit log buffer.
     pub events: Vec<AuditEvent>,
     /// Historical committed audit batches.
@@ -477,6 +556,9 @@ impl CaveatInterpreter {
     ) -> OutcomeVerdict {
         for caveat in caveats {
             match &caveat.condition {
+                // A declaration about ancestor status, read by evaluate_chain
+                // rather than checked against request input.
+                CaveatType::RequiresStatusCheck(_) => continue,
                 CaveatType::MaxExecutions(max) => {
                     let Some(token_id) = request.token.as_ref().map(|t| &t.id) else {
                         return OutcomeVerdict::Invalid(
@@ -582,6 +664,10 @@ impl TrustEngine {
             workload_measurements: BTreeMap::new(),
             voter_keys: BTreeMap::new(),
             revocation_list: BTreeSet::new(),
+            parent_tokens: BTreeMap::new(),
+            chain_policy: crate::chain::ChainPolicy::default(),
+            status_observations: BTreeMap::new(),
+            revocation_source: None,
             events: Vec::new(),
             batches: Vec::new(),
             last_batch_hash: "".into(),
@@ -605,6 +691,9 @@ impl TrustEngine {
             workload_measurements: self.workload_measurements.clone(),
             voter_keys: self.voter_keys.clone(),
             revocation_list: self.revocation_list.clone(),
+            parent_tokens: self.parent_tokens.clone(),
+            chain_policy: self.chain_policy,
+            status_observations: self.status_observations.clone(),
             events: self.events.clone(),
             batches: self.batches.clone(),
             last_batch_hash: self.last_batch_hash.clone(),
@@ -624,6 +713,12 @@ impl TrustEngine {
         let bytes = std::fs::read(path).map_err(|e| format!("File read error: {}", e))?;
         let state: TrustEngineState =
             serde_json::from_slice(&bytes).map_err(|e| format!("Deserialization error: {}", e))?;
+        if state.chain_policy == crate::chain::ChainPolicy::SkipAncestorStatus {
+            return Err(
+                "refusing to load state whose chain policy disables ancestor status checks"
+                    .to_string(),
+            );
+        }
         let engine = Self {
             capabilities: state.capabilities,
             expected_code_hashes: state.expected_code_hashes,
@@ -632,6 +727,10 @@ impl TrustEngine {
             workload_measurements: state.workload_measurements,
             voter_keys: state.voter_keys,
             revocation_list: state.revocation_list,
+            parent_tokens: state.parent_tokens,
+            chain_policy: state.chain_policy,
+            status_observations: state.status_observations,
+            revocation_source: None,
             events: state.events,
             batches: state.batches,
             last_batch_hash: state.last_batch_hash,
@@ -654,6 +753,255 @@ impl TrustEngine {
     /// Revokes a capability token ID, causing subsequent evaluations to be denied.
     pub fn revoke_token(&mut self, token_id: impl Into<String>) {
         self.revocation_list.insert(token_id.into());
+    }
+
+    /// Registers a parent token, so a presented child can be checked against it.
+    pub fn register_parent_token(&mut self, token: CapabilityToken) {
+        self.parent_tokens.insert(token.id.clone(), token);
+    }
+
+    /// Sets how hard the engine tries to establish an ancestor's status.
+    pub fn set_chain_policy(&mut self, policy: crate::chain::ChainPolicy) {
+        self.chain_policy = policy;
+    }
+
+    /// Installs a status source, which replaces the operator-supplied statuses.
+    pub fn set_revocation_source(
+        &mut self,
+        source: Box<dyn crate::chain::RevocationSource + Send + Sync>,
+    ) {
+        self.revocation_source = Some(source);
+    }
+
+    /// Records what an operator knows about one token's status.
+    ///
+    /// An id with no observation is `Unknown` under a policy that requires a
+    /// check, so a deployment must say `Active` explicitly for a chain to pass.
+    pub fn set_status_observation(
+        &mut self,
+        token_id: impl Into<String>,
+        status: crate::chain::RevocationStatus,
+    ) {
+        self.status_observations.insert(token_id.into(), status);
+    }
+
+    /// Looks up a parent token by id.
+    ///
+    /// `Missing` and `Malformed` are kept apart because the shared scenarios keep
+    /// them apart: a record that cannot be obtained is a different failure from
+    /// one that is present but does not verify.
+    pub fn resolve_parent(&self, token_id: &str) -> crate::chain::ParentResolution {
+        use crate::chain::ParentResolution;
+        let Some(parent) = self.parent_tokens.get(token_id) else {
+            return ParentResolution::Missing;
+        };
+        let Some(issuer_key) = self.issuer_keys.get(&parent.root_actor) else {
+            return ParentResolution::Malformed("untrusted parent issuer".to_string());
+        };
+        if !parent.verify(issuer_key) {
+            return ParentResolution::Malformed("invalid parent signature".to_string());
+        }
+        ParentResolution::Present(Box::new(parent.clone()))
+    }
+
+    /// Status of one token, and whether a check was attempted for it.
+    ///
+    /// The engine's own revocation list is consulted first: membership is a fact
+    /// the engine holds, not a claim about the world. Beyond that, a status is
+    /// only produced when the caller asked for one, and a source that cannot
+    /// answer yields `Unknown`, never `Active`.
+    fn status_for(
+        &self,
+        token_id: &str,
+        must_check: bool,
+    ) -> (Option<crate::chain::RevocationStatus>, bool) {
+        use crate::chain::RevocationStatus;
+        if self.revocation_list.contains(token_id) {
+            return (Some(RevocationStatus::Revoked), true);
+        }
+        if !must_check {
+            return (None, false);
+        }
+        match &self.revocation_source {
+            Some(source) => (Some(source.status(token_id)), true),
+            None => {
+                let supplied = crate::chain::MapSource {
+                    statuses: self.status_observations.clone(),
+                };
+                (
+                    Some(crate::chain::RevocationSource::status(&supplied, token_id)),
+                    true,
+                )
+            }
+        }
+    }
+
+    /// Walks the delegation chain and reports what could be established about it.
+    pub fn evaluate_chain(&self, leaf: &CapabilityToken) -> crate::chain::ChainReport {
+        use crate::chain::{
+            declares_status_check, AuthorityStatus, ChainPolicy, ChainReport, LinkReport, LinkRole,
+            ParentResolution, RevocationStatus,
+        };
+
+        fn unresolved(token_id: String, position: usize) -> LinkReport {
+            LinkReport {
+                token_id,
+                role: LinkRole::Ancestor,
+                position: Some(position),
+                status: None,
+                status_check_attempted: false,
+                status_check_required: true,
+            }
+        }
+
+        let policy = self.chain_policy;
+        let leaf_status = if self.revocation_list.contains(&leaf.id) {
+            Some(RevocationStatus::Revoked)
+        } else {
+            None
+        };
+        let mut links = vec![LinkReport {
+            token_id: leaf.id.clone(),
+            role: LinkRole::Leaf,
+            position: None,
+            status: leaf_status,
+            status_check_attempted: leaf_status.is_some(),
+            status_check_required: false,
+        }];
+        let finish = |links: Vec<LinkReport>,
+                      authority_status: AuthorityStatus,
+                      cascade_complete: bool,
+                      failure: Option<String>| ChainReport {
+            authority_status,
+            links,
+            cascade_complete,
+            policy,
+            failure,
+        };
+
+        // The control's bypass: nothing is resolved or checked, so a suite that
+        // still passes is not testing what it claims to.
+        if policy == ChainPolicy::SkipAncestorStatus {
+            return finish(links, AuthorityStatus::Valid, true, None);
+        }
+
+        let mut cascade_complete = true;
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        seen.insert(leaf.id.clone());
+        let mut current = leaf.clone();
+
+        while let Some(parent_id) = current.parent_id.clone() {
+            let position = links.iter().filter(|l| l.role == LinkRole::Ancestor).count();
+            if position >= 32 {
+                links.push(unresolved(parent_id, position));
+                return finish(
+                    links,
+                    AuthorityStatus::Invalid,
+                    false,
+                    Some(format!("ANCESTOR_CHAIN_TOO_LONG@{}", position)),
+                );
+            }
+            let parent = match self.resolve_parent(&parent_id) {
+                ParentResolution::Missing => {
+                    links.push(unresolved(parent_id, position));
+                    return finish(
+                        links,
+                        AuthorityStatus::Invalid,
+                        false,
+                        Some(format!("ANCESTOR_MISSING@{}", position)),
+                    );
+                }
+                ParentResolution::Malformed(_) => {
+                    links.push(unresolved(parent_id, position));
+                    return finish(
+                        links,
+                        AuthorityStatus::Invalid,
+                        false,
+                        Some(format!("ANCESTOR_MALFORMED@{}", position)),
+                    );
+                }
+                ParentResolution::Present(parent) => parent,
+            };
+
+            if current.parent_hash.as_deref() != Some(parent.content_hash().as_str()) {
+                links.push(unresolved(parent.id.clone(), position));
+                return finish(
+                    links,
+                    AuthorityStatus::Invalid,
+                    false,
+                    Some(format!("ANCESTOR_MALFORMED@{}", position)),
+                );
+            }
+            if !seen.insert(parent.id.clone()) {
+                links.push(unresolved(parent.id.clone(), position));
+                return finish(
+                    links,
+                    AuthorityStatus::Invalid,
+                    false,
+                    Some(format!("ANCESTOR_CYCLE@{}", position)),
+                );
+            }
+
+            let must_check = match policy {
+                ChainPolicy::Required => true,
+                ChainPolicy::IfDeclared => declares_status_check(&parent.caveats) != Some(false),
+                ChainPolicy::Never | ChainPolicy::SkipAncestorStatus => false,
+            };
+            let (status, status_check_attempted) = self.status_for(&parent.id, must_check);
+            if status == Some(RevocationStatus::Revoked) {
+                cascade_complete = false;
+            }
+            links.push(LinkReport {
+                token_id: parent.id.clone(),
+                role: LinkRole::Ancestor,
+                position: Some(position),
+                status,
+                status_check_attempted,
+                status_check_required: must_check,
+            });
+            current = *parent;
+        }
+
+        let ancestors: Vec<&LinkReport> = links
+            .iter()
+            .filter(|link| link.role == LinkRole::Ancestor)
+            .collect();
+        let revoked = ancestors
+            .iter()
+            .find(|link| link.status == Some(RevocationStatus::Revoked));
+        let unverified = ancestors.iter().find(|link| {
+            matches!(
+                link.status,
+                Some(RevocationStatus::Unknown) | Some(RevocationStatus::Stale)
+            )
+        });
+        let unchecked = ancestors.iter().find(|link| !link.status_check_attempted);
+        let failed_check_skipped = ancestors
+            .iter()
+            .find(|link| link.status_check_required && !link.status_check_attempted);
+
+        let (authority_status, failure) = if let Some(link) = revoked {
+            (
+                AuthorityStatus::Invalid,
+                Some(format!("REVOKED@{}", link.at())),
+            )
+        } else if let Some(link) = unverified {
+            (
+                AuthorityStatus::Indeterminate,
+                Some(format!("REVOCATION_UNVERIFIED@{}", link.at())),
+            )
+        } else if let Some(link) = failed_check_skipped {
+            (
+                AuthorityStatus::Indeterminate,
+                Some(format!("REVOCATION_UNCHECKED@{}", link.at())),
+            )
+        } else if unchecked.is_some() {
+            (AuthorityStatus::Indeterminate, None)
+        } else {
+            (AuthorityStatus::Valid, None)
+        };
+
+        finish(links, authority_status, cascade_complete, failure)
     }
 
     /// Registers expected binary/source hash for an agent identity.
@@ -858,12 +1206,14 @@ impl TrustEngine {
         if let Some(pqc_sig) = &request.pqc_signature {
             let Some(pqc_pk_bytes) = &request.pqc_public_key else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "missing pqc public key".into(),
                 };
             };
             if pqc_sig.algorithm != "Dilithium5" && pqc_sig.algorithm != "ML-DSA-87" {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "unsupported pqc algorithm".into(),
                 };
@@ -873,12 +1223,14 @@ impl TrustEngine {
             // this actor. Without this check any caller can self-sign.
             let Some(pinned) = self.pqc_identity_keys.get(&request.actor) else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "no pqc identity key bound to actor".into(),
                 };
             };
             if !bool::from(pinned.as_slice().ct_eq(pqc_pk_bytes.as_slice())) {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "pqc key not bound to actor".into(),
                 };
@@ -890,6 +1242,7 @@ impl TrustEngine {
             };
             if !pqc_pk.verify(&request.message_to_sign(), pqc_sig) {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "pqc sig mismatch".into(),
                 };
@@ -897,6 +1250,7 @@ impl TrustEngine {
         } else if request.pqc_public_key.is_some() {
             // A bare key with no signature must never be treated as a credential.
             return PolicyDecision {
+                chain: None,
                 decision: Decision::Deny,
                 reason: "pqc public key presented without signature".into(),
             };
@@ -915,6 +1269,7 @@ impl TrustEngine {
         if let Some(expected) = self.workload_measurements.get(&request.actor) {
             let Some(observed_raw) = observed_measurement else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "workload measurement required but not observed".into(),
                 };
@@ -923,6 +1278,7 @@ impl TrustEngine {
                 Ok(v) => v,
                 Err(_) => {
                     return PolicyDecision {
+                        chain: None,
                         decision: Decision::Deny,
                         reason: "malformed observed workload measurement".into(),
                     }
@@ -930,6 +1286,7 @@ impl TrustEngine {
             };
             if !bool::from(observed.as_bytes().ct_eq(expected.as_bytes())) {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "observed workload measurement does not match registered identity".into(),
                 };
@@ -941,6 +1298,7 @@ impl TrustEngine {
                     Ok(v) => v,
                     Err(_) => {
                         return PolicyDecision {
+                            chain: None,
                             decision: Decision::Deny,
                             reason: "malformed workload measurement".into(),
                         }
@@ -948,6 +1306,7 @@ impl TrustEngine {
                 };
                 if !bool::from(claimed.as_bytes().ct_eq(observed.as_bytes())) {
                     return PolicyDecision {
+                        chain: None,
                         decision: Decision::Deny,
                         reason: "declared workload measurement does not match observed".into(),
                     };
@@ -958,6 +1317,7 @@ impl TrustEngine {
             // measurement is still rejected rather than ignored.
             if normalize_workload_measurement(claimed_raw).is_err() {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "malformed workload measurement".into(),
                 };
@@ -967,24 +1327,28 @@ impl TrustEngine {
         if let Some(claim) = &request.identity_claim {
             let Ok(pk_bytes) = claim.public_key.as_slice().try_into() else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "invalid identity pk length".into(),
                 };
             };
             let Ok(pk) = VerifyingKey::from_bytes(pk_bytes) else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "invalid identity pk".into(),
                 };
             };
             let Ok(sig) = Signature::from_slice(&claim.signature) else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "invalid identity sig".into(),
                 };
             };
             if pk.verify(&claim.message_to_sign(), &sig).is_err() {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "identity sig mismatch".into(),
                 };
@@ -998,6 +1362,7 @@ impl TrustEngine {
                         .ct_eq(expected.as_bytes()),
                 ) {
                     return PolicyDecision {
+                        chain: None,
                         decision: Decision::Deny,
                         reason: "code hash mismatch".into(),
                     };
@@ -1008,24 +1373,28 @@ impl TrustEngine {
         if let (Some(sig_bytes), Some(pk_bytes)) = (&request.signature, &request.public_key) {
             let Ok(pk_slice) = pk_bytes.as_slice().try_into() else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "invalid pk length".into(),
                 };
             };
             let Ok(pk) = VerifyingKey::from_bytes(pk_slice) else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "invalid pk".into(),
                 };
             };
             let Ok(sig) = Signature::from_slice(sig_bytes) else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "invalid sig".into(),
                 };
             };
             if pk.verify(&request.message_to_sign(), &sig).is_err() {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "sig mismatch".into(),
                 };
@@ -1035,12 +1404,14 @@ impl TrustEngine {
         if let Some(token) = &request.token {
             let Some(issuer_key) = self.issuer_keys.get(&token.root_actor) else {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "untrusted token issuer".into(),
                 };
             };
             if !token.verify(issuer_key) {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "invalid token signature".into(),
                 };
@@ -1051,31 +1422,44 @@ impl TrustEngine {
                 .is_some_and(|caps| caps.contains(&token.capability))
             {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "issuer lacks capability".into(),
                 };
             }
             if self.revocation_list.contains(&token.id) {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "token revoked".into(),
                 };
             }
             if token.capability != request.capability {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: "token cap mismatch".into(),
+                };
+            }
+            let report = self.evaluate_chain(token);
+            if let Some(reason) = crate::chain::chain_failure(&report) {
+                return PolicyDecision {
+                    chain: Some(report),
+                    decision: Decision::Deny,
+                    reason,
                 };
             }
             if let OutcomeVerdict::Invalid(reason) =
                 CaveatInterpreter::verify_all_at(&token.caveats, request, self, now)
             {
                 return PolicyDecision {
+                    chain: None,
                     decision: Decision::Deny,
                     reason: format!("caveat violation: {}", reason),
                 };
             }
             return PolicyDecision {
+                chain: Some(report),
                 decision: Decision::Allow,
                 reason: "token verified".into(),
             };
@@ -1087,11 +1471,13 @@ impl TrustEngine {
             .is_some_and(|caps| caps.contains(&request.capability));
         if allowed {
             PolicyDecision {
+                chain: None,
                 decision: Decision::Allow,
                 reason: "granted".into(),
             }
         } else {
             PolicyDecision {
+                chain: None,
                 decision: Decision::Deny,
                 reason: "no cap".into(),
             }
@@ -1123,6 +1509,7 @@ impl TrustEngine {
         let sequence = self.events.len() as u64;
         let Ok(body) = serde_json::to_vec(&(sequence, &request, &decision, &previous_hash)) else {
             return PolicyDecision {
+                chain: None,
                 decision: Decision::Deny,
                 reason: "audit serialization failed".into(),
             };

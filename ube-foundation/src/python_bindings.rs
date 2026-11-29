@@ -140,6 +140,50 @@ impl PyTrustEngine {
         })
     }
 
+    /// Registers a parent token so a presented child can be checked against it.
+    pub fn register_parent_token(&mut self, token_json: String) -> PyResult<()> {
+        let token: CapabilityToken = serde_json::from_str(&token_json)
+            .map_err(|e| PyValueError::new_err(format!("invalid parent token JSON: {}", e)))?;
+        self.inner.register_parent_token(token);
+        Ok(())
+    }
+
+    /// `required`, `if_declared` or `never`.
+    pub fn set_chain_policy(&mut self, policy: String) -> PyResult<()> {
+        let parsed = match policy.as_str() {
+            "required" => crate::chain::ChainPolicy::Required,
+            "if_declared" => crate::chain::ChainPolicy::IfDeclared,
+            "never" => crate::chain::ChainPolicy::Never,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown chain policy {:?}",
+                    other
+                )))
+            }
+        };
+        self.inner.set_chain_policy(parsed);
+        Ok(())
+    }
+
+    /// Records what the operator knows about one token's status: `active`,
+    /// `revoked`, `unknown` or `stale`. An id with no observation is unknown.
+    pub fn set_status_observation(&mut self, token_id: String, status: String) -> PyResult<()> {
+        let parsed = match status.as_str() {
+            "active" => crate::chain::RevocationStatus::Active,
+            "revoked" => crate::chain::RevocationStatus::Revoked,
+            "unknown" => crate::chain::RevocationStatus::Unknown,
+            "stale" => crate::chain::RevocationStatus::Stale,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown revocation status {:?}",
+                    other
+                )))
+            }
+        };
+        self.inner.set_status_observation(token_id, parsed);
+        Ok(())
+    }
+
     /// RFC 6962 inclusion proof for one audit event: `(batch_root, siblings)`.
     ///
     /// Returns `None` when the batch or sequence is unknown, so callers cannot
@@ -363,6 +407,8 @@ pub struct PyTokenBuilder {
     root_actor: String,
     capability: String,
     caveats: Vec<Caveat>,
+    parent_id: Option<String>,
+    parent_hash: Option<String>,
 }
 
 impl PyTokenBuilder {
@@ -373,6 +419,13 @@ impl PyTokenBuilder {
             capability: self.capability.clone(),
             caveats: self.caveats.clone(),
             signature: Vec::new(),
+            token_version: if self.parent_id.is_some() {
+                crate::TOKEN_VERSION_V2
+            } else {
+                crate::TOKEN_VERSION_V1
+            },
+            parent_id: self.parent_id.clone(),
+            parent_hash: self.parent_hash.clone(),
         }
     }
 }
@@ -386,6 +439,8 @@ impl PyTokenBuilder {
             root_actor,
             capability,
             caveats: Vec::new(),
+            parent_id: None,
+            parent_hash: None,
         }
     }
 
@@ -435,6 +490,36 @@ impl PyTokenBuilder {
         self.caveats.push(Caveat {
             location: None,
             condition: CaveatType::PathRestricted(prefix),
+        });
+    }
+
+    /// Declares that this token was delegated from `parent_id`.
+    ///
+    /// `parent_hash` must be the parent's `content_hash()`, so the link commits
+    /// to the parent's bytes and not merely to an id the issuer could point
+    /// anywhere.
+    pub fn parent(&mut self, parent_id: String, parent_hash: String) {
+        self.parent_id = Some(parent_id);
+        self.parent_hash = Some(parent_hash);
+    }
+
+    /// Declares the parent from its signed JSON, taking the hash from its bytes.
+    pub fn parent_from_json(&mut self, parent_json: String) -> PyResult<()> {
+        let parent: CapabilityToken = serde_json::from_str(&parent_json)
+            .map_err(|e| PyValueError::new_err(format!("invalid parent token JSON: {}", e)))?;
+        self.parent_id = Some(parent.id.clone());
+        self.parent_hash = Some(parent.content_hash());
+        Ok(())
+    }
+
+    /// States whether this token's status must be checked before it is honoured.
+    ///
+    /// `false` is the only declaration that lets a chain judged under
+    /// `IfDeclared` proceed without a check, and it is recorded as unchecked.
+    pub fn requires_status_check(&mut self, required: bool) {
+        self.caveats.push(Caveat {
+            location: None,
+            condition: CaveatType::RequiresStatusCheck(required),
         });
     }
 

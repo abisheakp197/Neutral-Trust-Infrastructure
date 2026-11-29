@@ -7,6 +7,9 @@ fn test_capability_token_garbage_verification() {
 
     // Test with empty signature
     let token = CapabilityToken {
+        token_version: 1,
+        parent_id: None,
+        parent_hash: None,
         id: "test".to_string(),
         root_actor: "actor".to_string(),
         capability: "cap".to_string(),
@@ -17,6 +20,9 @@ fn test_capability_token_garbage_verification() {
 
     // Test with malformed signature length
     let token = CapabilityToken {
+        token_version: 1,
+        parent_id: None,
+        parent_hash: None,
         id: "test".to_string(),
         root_actor: "actor".to_string(),
         capability: "cap".to_string(),

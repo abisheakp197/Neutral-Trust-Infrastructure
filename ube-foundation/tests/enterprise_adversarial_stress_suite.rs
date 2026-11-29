@@ -141,6 +141,7 @@ fn test_byzantine_sybil_and_divergent_hash_attacks() {
             voter_id: format!("sybil_voter_{}", i),
             request_id: "req_prop_1".into(),
             decision: Some(PolicyDecision {
+                chain: None,
                 decision: Decision::Allow,
                 reason: "Sybil vote".into(),
             }),
@@ -167,6 +168,7 @@ fn test_byzantine_sybil_and_divergent_hash_attacks() {
             voter_id: voter_id.clone(),
             request_id: "req_prop_2".into(),
             decision: Some(PolicyDecision {
+                chain: None,
                 decision: Decision::Allow,
                 reason: "Legitimate vote".into(),
             }),

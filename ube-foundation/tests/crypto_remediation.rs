@@ -339,6 +339,7 @@ fn tampered_audit_batch_fails_history_verification() {
 
     // Flip a recorded verdict; the recomputed event hash no longer matches.
     engine.batches[0].events[1].decision = PolicyDecision {
+        chain: None,
         decision: Decision::Deny,
         reason: "rewritten after the fact".into(),
     };
@@ -374,6 +375,9 @@ fn token_request(token: CapabilityToken) -> ActionRequest {
 fn signed_token(caveats: Vec<Caveat>) -> CapabilityToken {
     let key = issuer();
     let mut token = CapabilityToken {
+        token_version: 1,
+        parent_id: None,
+        parent_hash: None,
         id: "token-timing".into(),
         root_actor: "issuer".into(),
         capability: "transfer".into(),

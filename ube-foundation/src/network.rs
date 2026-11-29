@@ -111,10 +111,12 @@ impl DistributedNode {
                         request_id: vote.proposal_id.clone(),
                         decision: match &vote.verdict {
                             OutcomeVerdict::Valid => Some(PolicyDecision {
+            chain: None,
                                 decision: Decision::Allow,
                                 reason: "Network Vote Allow".into(),
                             }),
                             _ => Some(PolicyDecision {
+            chain: None,
                                 decision: Decision::Deny,
                                 reason: "Network Vote Deny".into(),
                             }),
