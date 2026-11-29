@@ -1,0 +1,15 @@
+{
+  "_note": "Starting point for ADC_NTI_POLICY. It authorizes by grant alone: no issuer key, no identity key, no token, so a request is allowed only for an (actor, capability) pair listed here. Add issuer_keys, identity_keys or workload_measurements when a request presents a signed credential, and token_status when a presented token has a parent whose status must be established.",
+  "grants": [
+    {"actor": "conformance-agent", "capability": "chw.set_supply_setpoint.v1"},
+    {"actor": "site-agent", "capability": "chw.set_supply_setpoint.v1"},
+    {"actor": "sub_agent", "capability": "payments:send"}
+  ],
+  "issuer_keys": [],
+  "identity_keys": [],
+  "workload_measurements": [],
+  "revoked_tokens": [],
+  "chain_policy": "required",
+  "token_status": {},
+  "risk_tiers": {"R1": 3000, "R2": 5000, "R3": 8000, "low": 2500, "medium": 5000, "high": 8000}
+}
