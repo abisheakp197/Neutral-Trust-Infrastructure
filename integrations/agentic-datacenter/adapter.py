@@ -58,6 +58,7 @@ import hashlib
 import json
 import os
 import sys
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -618,8 +619,104 @@ def pq_receipt(
     return signed
 
 
+RECEIPT_LOCK = threading.Lock()
+
+
+def evaluate(request: dict[str, Any]) -> dict[str, Any]:
+    """One decision for one request: the single path both transports take.
+
+    A benchmark calling a command per decision pays process startup on every
+    step, which is most of the wall clock. ``--serve`` answers the same request
+    over HTTP from one process, and it calls this function, so the two
+    transports cannot drift into two behaviours.
+    """
+    decision, built, result = _decide(request)
+    tie = request.get("correlation") or {}
+    if tie:
+        decision["decision_id"] = "nti-" + tie["action_ref"][7:19]
+        receipt(
+            {
+                "correlation_id": tie["correlation_id"],
+                "action_ref": tie["action_ref"],
+                "verdict": decision["verdict"],
+                "decision_id": decision["decision_id"],
+            }
+        )
+    # Only a decision the engine actually reached is receipted: the early
+    # checks in _decide never asked it, and a receipt would then claim an
+    # authorization that did not happen.
+    if built is not None and result is not None:
+        # A copy: the receipt commits to the decision, so attaching the receipt
+        # to that same object would make it contain itself.
+        signed = pq_receipt(request, built, result, dict(decision))
+        # Their decision record keeps this, but only to 16 KiB.
+        if signed is not None and len(nti_receipt.canonical_bytes(signed)) <= 16_384:
+            decision["receipt"] = signed
+    return decision
+
+
+def serve(host: str, port: int) -> int:
+    """Answer ``POST /evaluate`` and ``POST /outcome`` until interrupted."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802 - the name http.server calls
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if body.get("schema") != SCHEMA:
+                self._send(400, {"schema": SCHEMA, "error": "unknown schema"})
+                return
+            if self.path == "/outcome":
+                if body.get("correlation_id"):
+                    with RECEIPT_LOCK:
+                        receipt(
+                            {
+                                "correlation_id": body["correlation_id"],
+                                "outcome": body.get("status"),
+                            }
+                        )
+                self._send(200, {"schema": SCHEMA})
+                return
+            if self.path != "/evaluate":
+                self._send(404, {"schema": SCHEMA, "error": "not found"})
+                return
+            try:
+                # Receipts append to one file, so two threads must not interleave.
+                with RECEIPT_LOCK:
+                    answer = evaluate(body)
+            except (AttributeError, KeyError, TypeError, ValueError) as error:
+                self._send(400, {"schema": SCHEMA, "error": str(error)})
+                return
+            self._send(200, {"schema": SCHEMA, **answer})
+
+        def _send(self, status: int, answer: dict[str, Any]) -> None:
+            data = json.dumps(answer, sort_keys=True).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            """Stay quiet; a benchmark makes many requests."""
+
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(json.dumps({"serving": f"http://{host}:{server.server_address[1]}"}), flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def main() -> int:
     """Read one request and return one JSON decision on standard output."""
+    if "--serve" in sys.argv[1:]:
+        args = sys.argv[1:]
+        host = args[args.index("--host") + 1] if "--host" in args else "127.0.0.1"
+        port = int(args[args.index("--port") + 1]) if "--port" in args else 8787
+        return serve(host, port)
     if sys.argv[1:] == ["--public-key"]:
         key = signing_key()
         if key is None:
@@ -640,29 +737,7 @@ def main() -> int:
         if endpoint != "/evaluate":
             raise ValueError("unsupported endpoint")
 
-        decision, built, result = _decide(request)
-        tie = request.get("correlation") or {}
-        if tie:
-            decision["decision_id"] = "nti-" + tie["action_ref"][7:19]
-            receipt(
-                {
-                    "correlation_id": tie["correlation_id"],
-                    "action_ref": tie["action_ref"],
-                    "verdict": decision["verdict"],
-                    "decision_id": decision["decision_id"],
-                }
-            )
-        # Only a decision the engine actually reached is receipted: the early
-        # checks above never asked it, and a receipt would then claim an
-        # authorization that did not happen.
-        if built is not None and result is not None:
-            # A copy: the receipt commits to the decision, so attaching the
-            # receipt to that same object would make it contain itself.
-            signed = pq_receipt(request, built, result, dict(decision))
-            # Their decision record keeps this, but only to 16 KiB.
-            if signed is not None and len(nti_receipt.canonical_bytes(signed)) <= 16_384:
-                decision["receipt"] = signed
-        print(json.dumps(decision, sort_keys=True))
+        print(json.dumps(evaluate(request), sort_keys=True))
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         print(f"adapter request error: {error}", file=sys.stderr)
         return 1
