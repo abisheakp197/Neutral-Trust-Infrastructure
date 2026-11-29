@@ -63,8 +63,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-import authorizations
-import mandates
+try:
+    import authorizations
+    import mandates
+except ModuleNotFoundError as missing:
+    # ube-foundation does not depend on cryptography, and both of these import it.
+    print(
+        f"adapter: missing module {missing.name!r}; install the adapter's requirements: "
+        f"pip install -r {Path(__file__).with_name('requirements.txt')}",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
 import nti_receipt
 import ube_foundation as nti
 

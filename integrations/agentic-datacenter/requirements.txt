@@ -1,0 +1,9 @@
+# Runtime requirements for the Agentic-Datacenter adapter.
+#
+# ube-foundation does not depend on cryptography, but mandates.py and authorizations.py
+# import it directly. Installing ube-foundation alone therefore leaves every request
+# failing at import time, before the gate sees it.
+ube-foundation==0.4.2
+cryptography
+
+# The tests also need pytest: pip install -r requirements.txt pytest

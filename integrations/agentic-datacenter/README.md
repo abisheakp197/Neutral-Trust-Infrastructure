@@ -55,7 +55,7 @@ A signature that does not cover the values asked for is refused citing
 ## Checking it
 
 ```bash
-pip install ube-foundation==0.4.2 cryptography pytest
+pip install -r requirements.txt pytest   # ube-foundation==0.4.2 plus cryptography, which it does not pull in
 
 # their published rules, at a pinned commit
 curl -sO https://raw.githubusercontent.com/agentic-datacenter/agentic-datacenter/<commit>/docs/reference/mandate-vectors.json
