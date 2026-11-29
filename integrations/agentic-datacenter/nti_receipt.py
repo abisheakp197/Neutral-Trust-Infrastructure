@@ -1,0 +1,141 @@
+"""PQ-signed, Merkle-rooted receipts for gate decisions.
+
+The Rust core has the two primitives this needs but no receipt type that joins
+them: ML-DSA-87 sign/verify on `PqcKeyPair`/`PqcVerifier`, and the RFC 6962
+audit tree in `ube_foundation::merkle`. This module fixes a receipt shape that
+binds a decision's inputs to its verdict and makes it checkable by a third
+party holding only the issuer's public key.
+
+The tree is RFC 6962 in shape (ordered leaves, odd node promoted unchanged,
+never duplicated) but uses this project's domain prefixes, `nti-s5-leaf-v1:`
+and `nti-s5-node-v1:`, not RFC 6962's `0x00`/`0x01`. That is what the Rust
+implementation does, so a verifier using the raw RFC prefixes would reject
+roots this project produces. The prefixes are written into the receipt and a
+verifier refuses a receipt naming any other pair.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+SCHEMA = "nti.receipt.pq/1"
+LEAF_PREFIX = "nti-s5-leaf-v1:"
+NODE_PREFIX = "nti-s5-node-v1:"
+ALGORITHM = "ML-DSA-87"
+
+
+def canonical_bytes(value: Any) -> bytes:
+    """UTF-8 JSON with sorted keys and no whitespace: what gets signed."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _leaf_digest(event_hash_hex: str) -> bytes:
+    if len(event_hash_hex) != 64:
+        raise ValueError(f"leaf must be a 32-byte hex digest, got {len(event_hash_hex)} chars")
+    return hashlib.sha256(LEAF_PREFIX.encode() + bytes.fromhex(event_hash_hex)).digest()
+
+
+def _node_digest(left: bytes, right: bytes) -> bytes:
+    return hashlib.sha256(NODE_PREFIX.encode() + left + right).digest()
+
+
+def merkle_root(leaves: list[str]) -> str:
+    """Root over ordered leaf digests, matching `ube_foundation::merkle`."""
+    if not leaves:
+        raise ValueError("no leaves: an empty tree has no root")
+    level = [_leaf_digest(leaf) for leaf in leaves]
+    while len(level) > 1:
+        nxt = [_node_digest(level[i], level[i + 1]) for i in range(0, len(level) - 1, 2)]
+        if len(level) % 2:
+            nxt.append(level[-1])
+        level = nxt
+    return level[0].hex()
+
+
+def receipt_leaves(
+    request: dict[str, Any],
+    nti_request: dict[str, Any],
+    nti_response: dict[str, Any],
+    decision: dict[str, Any],
+) -> list[str]:
+    """What the root commits to: the gate's input, the engine's input and answer, the verdict."""
+    return [
+        sha256_hex(canonical_bytes(request)),
+        sha256_hex(canonical_bytes(nti_request)),
+        sha256_hex(canonical_bytes(nti_response)),
+        sha256_hex(canonical_bytes(decision)),
+    ]
+
+
+def build(
+    *,
+    request: dict[str, Any],
+    nti_request: dict[str, Any],
+    nti_response: dict[str, Any],
+    decision: dict[str, Any],
+    signing_key: Any,
+) -> dict[str, Any]:
+    """Return a signed receipt. `signing_key` is an `ube_foundation.PqcKeyPair`."""
+    leaves = receipt_leaves(request, nti_request, nti_response, decision)
+    body: dict[str, Any] = {
+        "schema": SCHEMA,
+        "merkle_domain": {"leaf_prefix": LEAF_PREFIX, "node_prefix": NODE_PREFIX},
+        "leaves": leaves,
+        "merkle_root": merkle_root(leaves),
+        "decision": decision,
+    }
+    public_hex = signing_key.public_key_hex()
+    body["signature"] = {
+        "alg": ALGORITHM,
+        "key_id": "sha256:" + sha256_hex(bytes.fromhex(public_hex)),
+        "value": signing_key.sign(canonical_bytes(body)),
+    }
+    return body
+
+
+def verify(receipt: dict[str, Any], verifier: Any) -> list[str]:
+    """Check a receipt against a public key. Returns failures; empty means valid.
+
+    `verifier` is an `ube_foundation.PqcVerifier`, which needs no secret key.
+    """
+    failures: list[str] = []
+
+    if receipt.get("schema") != SCHEMA:
+        failures.append(f"schema is {receipt.get('schema')!r}, expected {SCHEMA!r}")
+        return failures
+
+    domain = receipt.get("merkle_domain") or {}
+    if domain.get("leaf_prefix") != LEAF_PREFIX or domain.get("node_prefix") != NODE_PREFIX:
+        failures.append("merkle_domain does not name this project's prefixes")
+        return failures
+
+    leaves = receipt.get("leaves")
+    if not isinstance(leaves, list) or not leaves:
+        failures.append("receipt carries no leaves")
+        return failures
+    try:
+        expected_root = merkle_root(leaves)
+    except ValueError as error:
+        failures.append(f"leaves are malformed: {error}")
+        return failures
+    if receipt.get("merkle_root") != expected_root:
+        failures.append(f"merkle root is {receipt.get('merkle_root')}, recomputed {expected_root}")
+
+    signature = receipt.get("signature") or {}
+    if signature.get("alg") != ALGORITHM:
+        failures.append(f"signature alg is {signature.get('alg')!r}, expected {ALGORITHM!r}")
+        return failures
+    if signature.get("key_id") != verifier.key_id():
+        failures.append("receipt was signed by a key other than the one supplied")
+
+    body = {key: value for key, value in receipt.items() if key != "signature"}
+    if not verifier.verify(canonical_bytes(body), signature.get("value", "")):
+        failures.append("ML-DSA-87 signature does not verify over the receipt body")
+
+    return failures

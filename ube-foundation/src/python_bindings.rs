@@ -1,9 +1,13 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
-use crate::{ActionRequest, CapabilityToken, Caveat, CaveatType, PqcKeyPair, TrustEngine};
+use crate::{
+    ActionRequest, CapabilityToken, Caveat, CaveatType, PqcKeyPair, PqcPublicKey, PqcSignature,
+    TrustEngine,
+};
 use ed25519_dalek::Signer;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use sha2::{Digest, Sha256};
 
 #[pyclass(name = "TrustEngine")]
 pub struct PyTrustEngine {
@@ -285,6 +289,22 @@ impl PyPqcKeyPair {
     pub fn get_kyber_public_key_bytes(&self) -> Vec<u8> {
         self.inner.kyber_public_key_bytes.clone()
     }
+
+    /// The whole keypair as JSON, secret included, for an operator to store.
+    ///
+    /// A receipt issuer whose key changes on every process start cannot be
+    /// verified, so the key has to survive a restart.
+    pub fn to_json(&self) -> PyResult<String> {
+        serde_json::to_string(&self.inner)
+            .map_err(|e| PyValueError::new_err(format!("keypair serialization failed: {}", e)))
+    }
+
+    #[staticmethod]
+    pub fn from_json(json: String) -> PyResult<Self> {
+        let inner: PqcKeyPair = serde_json::from_str(&json)
+            .map_err(|e| PyValueError::new_err(format!("invalid keypair JSON: {}", e)))?;
+        Ok(PyPqcKeyPair { inner })
+    }
 }
 
 
@@ -435,10 +455,65 @@ impl PyTokenBuilder {
     }
 }
 
+/// Verifies ML-DSA-87 signatures with only a public key.
+///
+/// `PqcKeyPair` can verify, but it can only be built by generating a keypair,
+/// so a party checking someone else's receipt would need that party's secret
+/// key. This class holds the public half alone, which is what a verifier has.
+#[pyclass(name = "PqcVerifier")]
+pub struct PyPqcVerifier {
+    inner: PqcPublicKey,
+}
+
+#[pymethods]
+impl PyPqcVerifier {
+    #[staticmethod]
+    pub fn from_public_key_bytes(key_bytes: Vec<u8>) -> Self {
+        PyPqcVerifier {
+            inner: PqcPublicKey {
+                algorithm: "ML-DSA-87".to_string(),
+                key_bytes,
+                kyber_public_key_bytes: Vec::new(),
+            },
+        }
+    }
+
+    #[staticmethod]
+    pub fn from_public_key_hex(public_key_hex: String) -> PyResult<Self> {
+        let key_bytes =
+            hex::decode(&public_key_hex).map_err(|e| PyValueError::new_err(format!("not hex: {}", e)))?;
+        Ok(Self::from_public_key_bytes(key_bytes))
+    }
+
+    pub fn public_key_hex(&self) -> String {
+        hex::encode(&self.inner.key_bytes)
+    }
+
+    /// `sha256:` and the SHA-256 of the raw public key, the identifier used in
+    /// receipts and in Agentic-Datacenter's signed readings.
+    pub fn key_id(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(&self.inner.key_bytes);
+        format!("sha256:{}", hex::encode(hasher.finalize()))
+    }
+
+    pub fn verify(&self, message: &[u8], signature_hex: String) -> bool {
+        let Ok(sig_bytes) = hex::decode(&signature_hex) else {
+            return false;
+        };
+        let sig = PqcSignature {
+            algorithm: self.inner.algorithm.clone(),
+            signature: sig_bytes,
+        };
+        self.inner.verify(message, &sig)
+    }
+}
+
 #[pymodule]
 fn ube_foundation(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTrustEngine>()?;
     m.add_class::<PyPqcKeyPair>()?;
+    m.add_class::<PyPqcVerifier>()?;
     m.add_class::<PyEd25519KeyPair>()?;
     m.add_class::<PyTokenBuilder>()?;
     Ok(())
