@@ -149,11 +149,17 @@ impl PyTrustEngine {
     }
 
     /// `required`, `if_declared` or `never`.
+    ///
+    /// `skip_ancestor_status` is the conformance control's bypass: it skips
+    /// ancestor resolution and status entirely, including locally known
+    /// revocations, so a suite can show that it fails when the check is off.
+    /// It is not a policy to deploy.
     pub fn set_chain_policy(&mut self, policy: String) -> PyResult<()> {
         let parsed = match policy.as_str() {
             "required" => crate::chain::ChainPolicy::Required,
             "if_declared" => crate::chain::ChainPolicy::IfDeclared,
             "never" => crate::chain::ChainPolicy::Never,
+            "skip_ancestor_status" => crate::chain::ChainPolicy::SkipAncestorStatus,
             other => {
                 return Err(PyValueError::new_err(format!(
                     "unknown chain policy {:?}",

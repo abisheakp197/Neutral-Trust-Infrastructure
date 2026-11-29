@@ -18,6 +18,16 @@ Configuration, all optional:
 - ``ADC_NTI_POLICY``: JSON policy file, see ``policy_example()``.
 - ``ADC_NTI_TOKEN_FILE``: JSON capability token to place in every request.
   Its caveats are what the engine enforces: expiry, risk ceiling, value limit.
+- ``ADC_NTI_PARENT_FILE``: JSON parent token, or array of them, that the token
+  above was delegated from. Without it the engine cannot resolve an ancestor
+  and a chained token is denied ``ANCESTOR_MISSING``.
+- ``ADC_NTI_CHAIN_POLICY``: ``required`` (default), ``if_declared`` or
+  ``never``. See the note on status below; the default fails closed.
+- ``ADC_NTI_ASSUME_PARENT_ACTIVE=1``: declare every registered parent active.
+  This is an assumption, not a check, and it exists for a simulation that has
+  no revocation service to ask. It is recorded in the receipt diagnostics as a
+  status of ``active`` with a check attempted, so a reader can see what the
+  decision rested on. Do not set it where a real status source exists.
 - ``ADC_NTI_SIGNING_KEY_FILE``: ML-DSA-87 keypair JSON for receipts. Without
   it, decisions are still made but no PQ receipt is written.
 - ``ADC_NTI_RECEIPTS_FILE``: where PQ-signed receipts are appended.
@@ -26,10 +36,20 @@ Configuration, all optional:
 - ``ADC_NTI_RISK_TIERS``: JSON object mapping ``premises.risk_tier`` to basis
   points, default ``{"low": 2500, "medium": 5000, "high": 8000}``.
 
+**Status under the default policy.** NTI 0.4.0 asks for an ancestor's status
+under ``ChainPolicy::Required`` and treats "no answer" as ``Unknown``, which
+denies. That is deliberate: a chain must not pass because nothing was checked.
+A deployment therefore has to answer the question, and there are exactly two
+honest ways to do it here: register what the site knows through
+``token_status`` in the policy file, or state the assumption explicitly with
+``ADC_NTI_ASSUME_PARENT_ACTIVE``. Silence denies, and the receipt says so.
+
 Their receipts file (``ADC_RECEIPTS_FILE``) is written in their format as
 before, so ``agentic-datacenter gate verify-receipts`` keeps working. The PQ
 receipts are a second, stronger record: they commit to the engine's input and
-answer and are signed with ML-DSA-87.
+answer and are signed with ML-DSA-87. When one is produced and fits their
+16 KiB limit, it is also returned in the answer's ``receipt`` field, which
+their decision record keeps for cross-checking.
 """
 
 from __future__ import annotations
@@ -60,30 +80,81 @@ def policy_example() -> dict[str, Any]:
         "workload_measurements": [{"actor": "site-agent", "measurement": "sha256:..."}],
         "revoked_tokens": ["tok-1"],
         "risk_tiers": DEFAULT_RISK_TIERS,
+        "chain_policy": "required",
+        "token_status": {"parent-token-id": "active"},
+        "parent_tokens": ["<signed parent token JSON>"],
     }
+
+
+def policy() -> dict[str, Any]:
+    path = os.environ.get("ADC_NTI_POLICY")
+    return json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+
+
+def parent_tokens(config: dict[str, Any]) -> list[dict[str, Any]]:
+    """Parent tokens from the policy file and from ``ADC_NTI_PARENT_FILE``."""
+    found: list[dict[str, Any]] = []
+    for token in config.get("parent_tokens", []):
+        found.append(token)
+    path = os.environ.get("ADC_NTI_PARENT_FILE")
+    if path:
+        loaded = json.loads(Path(path).read_text(encoding="utf-8"))
+        found.extend(loaded if isinstance(loaded, list) else [loaded])
+    return found
+
+
+def chain_policy(config: dict[str, Any]) -> str:
+    return os.environ.get("ADC_NTI_CHAIN_POLICY") or config.get("chain_policy") or "required"
+
+
+def token_status(config: dict[str, Any], parents: list[dict[str, Any]]) -> dict[str, str]:
+    """What the site knows about each parent's status.
+
+    ``ADC_NTI_ASSUME_PARENT_ACTIVE=1`` answers ``active`` for every registered
+    parent. That is an assumption for a simulation with no revocation service,
+    and it is named as one rather than being the silent default.
+    """
+    known = {str(k): str(v) for k, v in (config.get("token_status") or {}).items()}
+    if os.environ.get("ADC_NTI_ASSUME_PARENT_ACTIVE") == "1":
+        for parent in parents:
+            known.setdefault(str(parent.get("id")), "active")
+    return known
 
 
 def engine() -> nti.TrustEngine:
     """Build the engine from ``ADC_NTI_POLICY``. No policy means no grants: deny all."""
     built = nti.TrustEngine()
-    path = os.environ.get("ADC_NTI_POLICY")
-    if not path:
-        return built
-    policy = json.loads(Path(path).read_text(encoding="utf-8"))
-    for grant in policy.get("grants", []):
+    config = policy()
+    for grant in config.get("grants", []):
         built.grant(grant["actor"], grant["capability"])
-    for key in policy.get("issuer_keys", []):
+    for key in config.get("issuer_keys", []):
         built.register_issuer_key(key["id"], bytes.fromhex(key["public_key_hex"]))
-    for key in policy.get("identity_keys", []):
+    for key in config.get("identity_keys", []):
         built.register_pqc_identity_key(
             key["actor"],
             bytes.fromhex(key["public_key_hex"]),
             key.get("workload_measurement"),
         )
-    for entry in policy.get("workload_measurements", []):
+    for entry in config.get("workload_measurements", []):
         built.register_workload_measurement(entry["actor"], entry["measurement"])
-    for token_id in policy.get("revoked_tokens", []):
+    for token_id in config.get("revoked_tokens", []):
         built.revoke_token(token_id)
+
+    parents = parent_tokens(config)
+    for parent in parents:
+        built.register_parent_token(json.dumps(parent))
+    if os.environ.get("ADC_NTI_CONTROL_SKIP_ANCESTOR_STATUS") == "1":
+        # The conformance control. Off unless asked for by name, and loud when on.
+        print(
+            "WARNING: ancestor status checking is disabled (ADC_NTI_CONTROL_SKIP_ANCESTOR_STATUS=1). "
+            "This is the conformance control, not a deployment setting.",
+            file=sys.stderr,
+        )
+        built.set_chain_policy("skip_ancestor_status")
+    else:
+        built.set_chain_policy(chain_policy(config))
+    for token_id, status in token_status(config, parents).items():
+        built.set_status_observation(token_id, status)
     return built
 
 
@@ -240,12 +311,15 @@ def receipt(line: dict[str, Any]) -> None:
 
 def pq_receipt(
     request: dict[str, Any], built: dict[str, Any], result: dict[str, Any], decision: dict[str, Any]
-) -> None:
-    """Append an ML-DSA-87 signed, Merkle-rooted receipt for this decision."""
-    path = os.environ.get("ADC_NTI_RECEIPTS_FILE")
+) -> dict[str, Any] | None:
+    """Build an ML-DSA-87 signed, Merkle-rooted receipt for this decision.
+
+    Written to ``ADC_NTI_RECEIPTS_FILE`` when that is set, and returned so the
+    caller can put it in the answer for their decision record to keep.
+    """
     key = signing_key()
-    if not path or key is None:
-        return
+    if key is None:
+        return None
     signed = nti_receipt.build(
         request=request,
         nti_request=built,
@@ -253,8 +327,11 @@ def pq_receipt(
         decision=decision,
         signing_key=key,
     )
-    with open(path, "a", encoding="utf-8") as out:
-        out.write(json.dumps(signed, sort_keys=True) + "\n")
+    path = os.environ.get("ADC_NTI_RECEIPTS_FILE")
+    if path:
+        with open(path, "a", encoding="utf-8") as out:
+            out.write(json.dumps(signed, sort_keys=True) + "\n")
+    return signed
 
 
 def main() -> int:
@@ -295,7 +372,12 @@ def main() -> int:
         # checks above never asked it, and a receipt would then claim an
         # authorization that did not happen.
         if built is not None and result is not None:
-            pq_receipt(request, built, result, decision)
+            # A copy: the receipt commits to the decision, so attaching the
+            # receipt to that same object would make it contain itself.
+            signed = pq_receipt(request, built, result, dict(decision))
+            # Their decision record keeps this, but only to 16 KiB.
+            if signed is not None and len(nti_receipt.canonical_bytes(signed)) <= 16_384:
+                decision["receipt"] = signed
         print(json.dumps(decision, sort_keys=True))
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         print(f"adapter request error: {error}", file=sys.stderr)

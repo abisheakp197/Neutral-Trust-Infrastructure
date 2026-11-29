@@ -99,6 +99,31 @@ class ChainTest(unittest.TestCase):
         self.assertFalse(ancestor["status_check_required"])
         self.assertIsNone(ancestor["status"])
 
+    def test_never_still_honours_a_locally_known_revocation(self):
+        """`never` means "consult no source", not "ignore what I know"."""
+        parent = self.build_parent()
+        self.engine.register_parent_token(parent)
+        child = self.build_child(parent)
+        self.engine.set_chain_policy("never")
+        self.engine.revoke_token("parent")
+
+        decision = self.decide(child)
+        self.assertEqual(decision["decision"], "Deny")
+        self.assertEqual(decision["reason"], "REVOKED@0")
+
+    def test_the_control_bypass_is_reachable_only_by_name(self):
+        """The conformance control exists, but only when asked for explicitly."""
+        self.engine.set_chain_policy("skip_ancestor_status")
+        parent = self.build_parent()
+        self.engine.register_parent_token(parent)
+        child = self.build_child(parent)
+        self.engine.revoke_token("parent")
+
+        # With the check bypassed, a revoked parent is no longer noticed. That
+        # is what makes a passing suite meaningful, and why this is not a policy.
+        decision = self.decide(child)
+        self.assertEqual(decision["decision"], "Allow")
+
     def test_unknown_policy_name_is_rejected(self):
         with self.assertRaises(ValueError):
             self.engine.set_chain_policy("sometimes")
