@@ -78,3 +78,31 @@ tests only meaningfully run under the `.[dev]` extra.
 
 When verifying published artifacts, pass `--no-cache-dir` and pin exact versions:
 PyPI's CDN can serve a stale `info.version` for a minute or two after upload.
+
+## Tooling that survives `/tmp` wipes
+
+`/tmp` is cleared between sessions here, which silently removed venvs mid-build
+twice. Keep tooling under `$HOME`: `~/.venvs/ci` (maturin, uv, pytest) and a
+per-version install venv such as `~/.venvs/v42` holding the wheel under test.
+`maturin build` needs cargo on `PATH` and the pinned toolchain:
+`PATH="$HOME/.cargo/bin:$PATH" RUSTUP_TOOLCHAIN=1.90.0 maturin build --release --out ../dist`.
+
+The feature that compiles the Python bindings is `python`, not
+`python-bindings`.
+
+## Verifying against Agentic-Datacenter's own tools
+
+`gate check` and `gate advise` are the upstream oracle, and `advise` is stricter
+than the interface suite. Point `ADC_GATE_COMMAND` at the *working tree*, not a
+clone of `main`, or you are testing the last release rather than your change.
+`advise` expects: a sound step allowed, `premises.approval == "one_operator"`
+answered `VERIFY` with one approver, a false `authority(<principal>, <contract>)`
+premise refused with `authority` among `reason_codes`, and an unestablishable
+premise answered `ABSTAIN`. `ADC_GATE_VERIFIES_MANDATES=1` exercises the
+signed-mandate path, which is not implemented.
+
+## Commit messages with backticks
+
+`git commit -m "... `Foo` ..."` in a shell expands the backticks and silently
+deletes the quoted text from the message. Write the message to a file and use
+`git commit -F`, then amend if it already landed.
