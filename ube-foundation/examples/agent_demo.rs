@@ -35,6 +35,7 @@ async fn main() -> Result<(), String> {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };
@@ -57,6 +58,7 @@ async fn main() -> Result<(), String> {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };
@@ -83,6 +85,7 @@ async fn main() -> Result<(), String> {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };

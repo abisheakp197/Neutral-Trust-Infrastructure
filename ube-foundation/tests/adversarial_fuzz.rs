@@ -20,6 +20,7 @@ fn test_adversarial_malformed_pqc_signatures() {
         public_key: None,
         pqc_public_key: Some(vec![1u8; 32]),
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };
@@ -44,6 +45,7 @@ fn test_adversarial_empty_identities() {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };
@@ -71,6 +73,7 @@ fn test_adversarial_merkle_tampering() {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };
@@ -115,6 +118,7 @@ fn test_adversarial_identity_spoofing() {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: Some(IdentityClaim {
             agent_id: "malicious_agent".into(),
             code_identity: CodeIdentity {

@@ -38,6 +38,7 @@ fn test_concurrent_multi_threaded_stress_load() {
                     public_key: None,
                     pqc_public_key: None,
                     token: None,
+                    risk_assertion: None,
                     identity_claim: None,
                     workload_measurement_hash: None,
                 };
@@ -212,6 +213,7 @@ fn test_persisted_state_tampering_detection() {
             public_key: None,
             pqc_public_key: None,
             token: None,
+            risk_assertion: None,
             identity_claim: None,
             workload_measurement_hash: None,
         };

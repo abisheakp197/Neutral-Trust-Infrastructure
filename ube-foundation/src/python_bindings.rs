@@ -43,6 +43,21 @@ impl PyTrustEngine {
             .map_err(pyo3::exceptions::PyValueError::new_err)
     }
 
+    /// Registers a risk issuer whose signed assertions `RiskAttestedBelow` accepts.
+    pub fn register_risk_issuer(
+        &mut self,
+        issuer: String,
+        public_key_bytes: Vec<u8>,
+    ) -> PyResult<()> {
+        if public_key_bytes.len() != 32 {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "a risk issuer key is a raw 32-byte Ed25519 public key",
+            ));
+        }
+        self.inner.register_risk_issuer(issuer, public_key_bytes);
+        Ok(())
+    }
+
     /// Pins the ML-DSA-87 public key that identifies `actor`.
     ///
     /// Required before a PQC-signed request from `actor` can be allowed: the
@@ -465,6 +480,27 @@ impl PyTokenBuilder {
         Ok(())
     }
 
+    /// Requires an attested, request-bound, fresh risk score below `threshold_bps`.
+    ///
+    /// Unlike `risk_below`, which reads whatever number the request carries,
+    /// this refuses unless a registered risk issuer signed the score for this
+    /// exact request within `max_age_secs`.
+    pub fn risk_attested_below(&mut self, threshold_bps: u32, max_age_secs: u64) -> PyResult<()> {
+        if threshold_bps > 10_000 {
+            return Err(PyValueError::new_err(
+                "threshold_bps must be 0..=10000 (basis points, 6500 is 0.65)",
+            ));
+        }
+        self.caveats.push(Caveat {
+            location: None,
+            condition: CaveatType::RiskAttestedBelow {
+                threshold_bps,
+                max_age_secs,
+            },
+        });
+        Ok(())
+    }
+
     pub fn expires(&mut self, timestamp_rfc3339: String) -> PyResult<()> {
         if chrono::DateTime::parse_from_rfc3339(&timestamp_rfc3339).is_err() {
             return Err(PyValueError::new_err(
@@ -600,8 +636,46 @@ impl PyPqcVerifier {
     }
 }
 
+/// Signs a risk assertion over one request, for a registered risk issuer.
+///
+/// `request_json` is the request as the engine will see it, without the
+/// assertion; the returned JSON is that assertion, to be placed in the
+/// request's `risk_assertion` field.
+#[pyfunction]
+#[pyo3(signature = (score_bps, issued_at, request_json, issuer, private_key))]
+fn sign_risk_assertion(
+    score_bps: u32,
+    issued_at: String,
+    request_json: String,
+    issuer: String,
+    private_key: Vec<u8>,
+) -> PyResult<String> {
+    if private_key.len() != 32 {
+        return Err(PyValueError::new_err("private_key must be 32 bytes"));
+    }
+    let request: crate::ActionRequest = serde_json::from_str(&request_json)
+        .map_err(|err| PyValueError::new_err(format!("request_json is not a request: {err}")))?;
+    let signing_key = ed25519_dalek::SigningKey::from_bytes(&{
+        let mut seed = [0u8; 32];
+        seed.copy_from_slice(&private_key);
+        seed
+    });
+    let mut assertion = crate::RiskAssertion {
+        score_bps,
+        issued_at,
+        request_hash: request.content_hash(),
+        issuer,
+        signature: Vec::new(),
+    };
+    use ed25519_dalek::Signer;
+    assertion.signature = signing_key.sign(&assertion.message_to_sign()).to_bytes().to_vec();
+    serde_json::to_string(&assertion)
+        .map_err(|err| PyValueError::new_err(format!("cannot serialize assertion: {err}")))
+}
+
 #[pymodule]
 fn ube_foundation(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(sign_risk_assertion, m)?)?;
     m.add_class::<PyTrustEngine>()?;
     m.add_class::<PyPqcKeyPair>()?;
     m.add_class::<PyPqcVerifier>()?;

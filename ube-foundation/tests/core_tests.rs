@@ -62,6 +62,7 @@ mod tests {
             public_key: None,
             pqc_public_key: None,
             token: Some(valid_token),
+            risk_assertion: None,
             identity_claim: None,
             workload_measurement_hash: None,
         };
@@ -77,6 +78,7 @@ mod tests {
             public_key: None,
             pqc_public_key: None,
             token: Some(expired_token),
+            risk_assertion: None,
             identity_claim: None,
             workload_measurement_hash: None,
         };
@@ -117,6 +119,7 @@ mod tests {
             public_key: None,
             pqc_public_key: None,
             token: Some(token),
+            risk_assertion: None,
             identity_claim: None,
             workload_measurement_hash: None,
         };
@@ -164,6 +167,7 @@ mod tests {
             public_key: None,
             pqc_public_key: None,
             token: None,
+            risk_assertion: None,
             identity_claim: None,
             workload_measurement_hash: None,
         };
@@ -195,6 +199,7 @@ mod tests {
             public_key: None,
             pqc_public_key: None,
             token: None,
+            risk_assertion: None,
             identity_claim: None,
             workload_measurement_hash: None,
         };

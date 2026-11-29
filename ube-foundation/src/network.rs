@@ -211,6 +211,7 @@ impl Module for NetworkModule {
         let client = reqwest::Client::new();
         // In a real network, this request would be signed by the MeshNode
         let req = ActionRequest {
+            risk_assertion: None,
             id: rand::random::<u64>().to_string(),
             actor: "network_orchestrator".into(),
             capability: self.capability.clone(),

@@ -24,6 +24,7 @@ async fn test_adversarial_replay_attack() {
         public_key: Some(public_key_bytes.clone()),
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };
@@ -171,6 +172,7 @@ async fn test_adversarial_identity_spoofing() {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: Some(claim),
         workload_measurement_hash: None,
     };

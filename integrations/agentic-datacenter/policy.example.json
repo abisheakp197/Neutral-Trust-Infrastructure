@@ -1,8 +1,15 @@
 {
-  "_note": "Starting point for ADC_NTI_POLICY. It authorizes by grant alone: no issuer key, no identity key, no token, so a request is allowed only for an (actor, capability) pair listed here. Add issuer_keys, identity_keys or workload_measurements when a request presents a signed credential, and token_status when a presented token has a parent whose status must be established.",
+  "_note": "Starting point for ADC_NTI_POLICY. It authorizes by grant alone: no issuer key, no identity key, no token, so a request is allowed only for an (actor, capability) pair listed here. The proposer in the scenarios is agent-1, and it is granted every contract in contracts/ so a first run measures NTI's decisions rather than missing grants; conformance-agent is the gate interface suite's actor. Add issuer_keys, identity_keys or workload_measurements when a request presents a signed credential, token_status when a presented token has a parent whose status must be established, and risk_attestation when a token carries risk_attested_below.",
   "grants": [
+    {"actor": "agent-1", "capability": "chw.precool.v1"},
+    {"actor": "agent-1", "capability": "chw.rotate_lead_chiller.v1"},
+    {"actor": "agent-1", "capability": "chw.set_supply_setpoint.v1"},
+    {"actor": "agent-1", "capability": "chw.take_chiller_out_of_service.v1"},
+    {"actor": "agent-1", "capability": "genset.start_test_run.v1"},
+    {"actor": "agent-1", "capability": "pod.set_supply_air_setpoint.v1"},
+    {"actor": "agent-1", "capability": "pumps.set_dp_setpoint.v1"},
+    {"actor": "agent-1", "capability": "r3.hard_floor.v1"},
     {"actor": "conformance-agent", "capability": "chw.set_supply_setpoint.v1"},
-    {"actor": "site-agent", "capability": "chw.set_supply_setpoint.v1"},
     {"actor": "sub_agent", "capability": "payments:send"}
   ],
   "issuer_keys": [],
@@ -11,5 +18,5 @@
   "revoked_tokens": [],
   "chain_policy": "required",
   "token_status": {},
-  "risk_tiers": {"R1": 3000, "R2": 5000, "R3": 8000, "low": 2500, "medium": 5000, "high": 8000}
+  "risk_tiers": {"R0": 1000, "R1": 3000, "R2": 6000, "R3": 9000, "low": 2500, "medium": 5000, "high": 8000}
 }

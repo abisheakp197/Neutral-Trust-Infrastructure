@@ -35,6 +35,7 @@ fn signed_pqc_request(
         public_key: None,
         pqc_public_key: Some(presented_key),
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     }
@@ -158,6 +159,7 @@ fn bare_public_key_without_signature_is_denied() {
         public_key: None,
         pqc_public_key: Some(key_pair.public_key.key_bytes.clone()),
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };
@@ -263,6 +265,7 @@ fn committed_batch_exposes_a_verifiable_inclusion_proof() {
             public_key: None,
             pqc_public_key: None,
             token: None,
+            risk_assertion: None,
             identity_claim: None,
             workload_measurement_hash: None,
         });
@@ -330,6 +333,7 @@ fn tampered_audit_batch_fails_history_verification() {
             public_key: None,
             pqc_public_key: None,
             token: None,
+            risk_assertion: None,
             identity_claim: None,
             workload_measurement_hash: None,
         });
@@ -367,6 +371,7 @@ fn token_request(token: CapabilityToken) -> ActionRequest {
         public_key: None,
         pqc_public_key: None,
         token: Some(token),
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     }
@@ -493,6 +498,7 @@ fn execution_limit_without_a_token_fails_closed() {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };

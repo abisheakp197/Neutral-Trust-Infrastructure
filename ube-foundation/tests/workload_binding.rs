@@ -51,6 +51,7 @@ fn signed_request(key_pair: &PqcKeyPair, measurement: Option<String>) -> ActionR
         public_key: None,
         pqc_public_key: Some(key_pair.public_key.key_bytes.clone()),
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: measurement,
     };
@@ -226,6 +227,7 @@ fn workload_binding_applies_without_a_pqc_signature() {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: Some(oci(HEX_A)),
     };

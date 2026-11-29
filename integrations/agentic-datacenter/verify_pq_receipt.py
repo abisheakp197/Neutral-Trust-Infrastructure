@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -32,14 +33,26 @@ import ube_foundation as nti
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("receipt", help="receipt JSON file, or - for standard input")
+    parser.add_argument(
+        "receipt",
+        nargs="?",
+        default="-",
+        help="receipt JSON file, or - for standard input (default: -)",
+    )
     parser.add_argument("--key", help="file holding the issuer's ML-DSA-87 public key as hex")
     parser.add_argument("--key-hex", help="the issuer's ML-DSA-87 public key as hex")
     args = parser.parse_args()
 
-    if not args.key and not args.key_hex:
-        parser.error("give --key or --key-hex: a receipt is checked against a key you already trust")
-    key_hex = args.key_hex or Path(args.key).read_text(encoding="utf-8").strip()
+    # A key you already trust: given here, or named in the environment so this
+    # script can be a bare --verifier command, which is handed one line on stdin
+    # and no arguments.
+    env_key = os.environ.get("ADC_NTI_RECEIPT_KEY_FILE")
+    if not args.key and not args.key_hex and not env_key:
+        parser.error(
+            "give --key, --key-hex or ADC_NTI_RECEIPT_KEY_FILE: "
+            "a receipt is checked against a key you already trust"
+        )
+    key_hex = args.key_hex or Path(args.key or env_key).read_text(encoding="utf-8").strip()
 
     raw = sys.stdin.read() if args.receipt == "-" else Path(args.receipt).read_text(encoding="utf-8")
     try:

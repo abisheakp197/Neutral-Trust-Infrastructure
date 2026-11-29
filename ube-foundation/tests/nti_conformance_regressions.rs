@@ -16,6 +16,7 @@ fn request(token: Option<CapabilityToken>) -> ActionRequest {
         public_key: Some(key.verifying_key().to_bytes().to_vec()),
         pqc_public_key: None,
         token,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };

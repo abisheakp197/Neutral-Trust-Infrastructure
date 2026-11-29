@@ -59,6 +59,7 @@ fn request(token: &CapabilityToken) -> ActionRequest {
         public_key: None,
         pqc_public_key: None,
         token: Some(token.clone()),
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     }

@@ -80,6 +80,7 @@ def build(
     nti_response: dict[str, Any],
     decision: dict[str, Any],
     signing_key: Any,
+    correlation_id: str | None = None,
 ) -> dict[str, Any]:
     """Return a signed receipt. `signing_key` is an `ube_foundation.PqcKeyPair`.
 
@@ -87,10 +88,17 @@ def build(
     the delegation chain, including whether a status check was attempted. A
     verdict alone cannot show that a check took place, and a check never
     attempted produces the same verdict as one that could not establish status.
+
+    `correlation_id` names the step this receipt answers, inside the signature,
+    so a bundle can match receipts to what happened without trusting the file
+    they arrived in.
     """
     leaves = receipt_leaves(request, nti_request, nti_response, decision)
     body: dict[str, Any] = {
         "schema": SCHEMA,
+        # Inside the signed body: a receipt a caller can re-label belongs to no
+        # particular step, and their verify-receipts matches by correlation_id.
+        "correlation_id": correlation_id,
         "merkle_domain": {"leaf_prefix": LEAF_PREFIX, "node_prefix": NODE_PREFIX},
         "leaves": leaves,
         "merkle_root": merkle_root(leaves),

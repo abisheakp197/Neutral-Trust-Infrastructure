@@ -42,6 +42,7 @@ fn request(token: Option<CapabilityToken>) -> ActionRequest {
         pqc_public_key: None,
         identity_claim: None,
         token,
+        risk_assertion: None,
         workload_measurement_hash: None,
     }
 }

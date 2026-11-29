@@ -1,0 +1,107 @@
+{
+  "schema": "nti.risk-cases/1",
+  "version": "0.4.2",
+  "engine": "ube-foundation",
+  "caveat": "risk_attested_below",
+  "threshold_bps": 6500,
+  "max_age_secs": 300,
+  "evaluated_at": "2026-01-01T00:10:00Z",
+  "rows": [
+    {
+      "id": "RK-1",
+      "layer": "adapter",
+      "title": "score attested by a registered issuer, fresh, below the threshold",
+      "expected": {
+        "verdict": "ALLOW",
+        "receipt_verified": true
+      },
+      "observed": {
+        "verdict": "ALLOW",
+        "authority_holds": true,
+        "reason_codes": [
+          "policy"
+        ],
+        "receipt_verified": true,
+        "receipt_detail": ""
+      }
+    },
+    {
+      "id": "RK-2",
+      "layer": "adapter",
+      "title": "no risk issuer configured, so the score is unattested",
+      "expected": {
+        "verdict": "DENY",
+        "reason_codes": [
+          "evidence"
+        ]
+      },
+      "observed": {
+        "verdict": "DENY",
+        "reasons": [
+          "caveat violation: Risk score unattested: no risk assertion accompanies the request"
+        ],
+        "reason_codes": [
+          "evidence"
+        ]
+      }
+    },
+    {
+      "id": "RK-3",
+      "layer": "adapter",
+      "title": "score signed by an issuer the policy does not trust",
+      "expected": {
+        "verdict": "DENY",
+        "reason_contains": "not trusted"
+      },
+      "observed": {
+        "verdict": "DENY",
+        "reasons": [
+          "caveat violation: Risk assertion issuer 'stranger' is not trusted"
+        ],
+        "reason_codes": [
+          "evidence"
+        ]
+      }
+    },
+    {
+      "id": "RK-4",
+      "layer": "engine",
+      "title": "score raised after signing",
+      "expected": {
+        "decision": "Deny",
+        "reason_contains": "signature"
+      },
+      "observed": {
+        "decision": "Deny",
+        "reason": "caveat violation: Risk assertion signature is not valid for its issuer"
+      }
+    },
+    {
+      "id": "RK-5",
+      "layer": "engine",
+      "title": "assertion issued for a different request",
+      "expected": {
+        "decision": "Deny",
+        "reason_contains": "different request"
+      },
+      "observed": {
+        "decision": "Deny",
+        "reason": "caveat violation: Risk assertion was issued for a different request"
+      }
+    },
+    {
+      "id": "RK-6",
+      "layer": "engine",
+      "title": "assertion older than max_age_secs",
+      "expected": {
+        "decision": "Deny",
+        "reason_contains": "stale"
+      },
+      "observed": {
+        "decision": "Deny",
+        "reason": "caveat violation: Risk assertion is stale: 600s old, limit 300s"
+      }
+    }
+  ],
+  "failures": 0
+}

@@ -52,6 +52,7 @@ fn test_caveat_interpreter_edge_cases() {
         public_key: None,
         pqc_public_key: None,
         token: None,
+        risk_assertion: None,
         identity_claim: None,
         workload_measurement_hash: None,
     };

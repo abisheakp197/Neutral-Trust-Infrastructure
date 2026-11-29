@@ -84,6 +84,20 @@ pub enum CaveatType {
     /// missing, non-numeric, non-finite or out-of-range value is a violation,
     /// never a pass.
     RiskBelow(u32),
+    /// Deny unless the risk score is attested, bound to this request, and fresh.
+    ///
+    /// `RiskBelow` reads a number the caller supplies, so it is only as good as
+    /// the caller: any request can claim any score. This variant requires a
+    /// signed assertion over the score, the instant it was issued and the hash
+    /// of the request it was issued for, from an issuer the engine trusts. An
+    /// assertion that is missing, forged, issued for a different request, dated
+    /// in the future or older than `max_age_secs` is a violation, never a pass.
+    RiskAttestedBelow {
+        /// Deny at or above this score, in basis points.
+        threshold_bps: u32,
+        /// How old an assertion may be, in seconds.
+        max_age_secs: u64,
+    },
     /// The parent's own statement about whether its status must be checked.
     ///
     /// `true` requires a status check before the delegation is honoured;
@@ -308,6 +322,57 @@ impl IdentityClaim {
     }
 }
 
+/// A risk issuer's signed statement about one request.
+///
+/// The score is only as trustworthy as its binding: the assertion names the
+/// hash of the request it was issued for, so an assertion for a quiet request
+/// cannot be replayed onto a loud one, and it carries the instant it was made,
+/// so a score from last week cannot stand in for today's.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RiskAssertion {
+    /// The assessed score, in basis points (6500 is 0.65).
+    pub score_bps: u32,
+    /// When the issuer made the assessment, RFC 3339.
+    pub issued_at: String,
+    /// `ActionRequest::content_hash()` of the request this was issued for.
+    pub request_hash: String,
+    /// The issuer's registered name.
+    pub issuer: String,
+    /// Ed25519 signature by the issuer.
+    #[serde(default)]
+    pub signature: Vec<u8>,
+}
+
+impl RiskAssertion {
+    /// Computes the canonical message the issuer signs.
+    pub fn message_to_sign(&self) -> Vec<u8> {
+        let data = (
+            "nti-risk-assertion-v1",
+            &self.score_bps,
+            &self.issued_at,
+            &self.request_hash,
+            &self.issuer,
+        );
+        canonical_json_bytes(&data).unwrap_or_default()
+    }
+
+    /// Verifies the assertion against the issuer's Ed25519 public key.
+    pub fn verify(&self, public_key_bytes: &[u8]) -> bool {
+        let Ok(bytes) = public_key_bytes.try_into() else {
+            return false;
+        };
+        let Ok(public_key) = VerifyingKey::from_bytes(bytes) else {
+            return false;
+        };
+        let Ok(signature) = Signature::from_slice(&self.signature) else {
+            return false;
+        };
+        public_key
+            .verify_strict(&self.message_to_sign(), &signature)
+            .is_ok()
+    }
+}
+
 /// Primary request envelope encapsulating agent action execution payloads.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ActionRequest {
@@ -331,6 +396,13 @@ pub struct ActionRequest {
     pub pqc_public_key: Option<Vec<u8>>,
     /// Optional capability token payload.
     pub token: Option<CapabilityToken>,
+    /// Optional attestation of the risk score, required by `RiskAttestedBelow`.
+    ///
+    /// Deliberately outside [`ActionRequest::message_to_sign`]: the agent's
+    /// signature covers what it asks for, not the assessment of it, and folding
+    /// an assessment into the signed request would let a caller mint its own.
+    #[serde(default)]
+    pub risk_assertion: Option<RiskAssertion>,
     /// Optional code identity claim.
     pub identity_claim: Option<IdentityClaim>,
     /// Optional measurement of the workload that produced this request.
@@ -344,6 +416,13 @@ pub struct ActionRequest {
 }
 
 impl ActionRequest {
+    /// The hash a risk assertion names to bind itself to this request.
+    pub fn content_hash(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(&self.message_to_sign());
+        digest.iter().map(|byte| format!("{:02x}", byte)).collect()
+    }
+
     /// Computes canonical message payload for signing and verifying action requests.
     pub fn message_to_sign(&self) -> Vec<u8> {
         let data = (
@@ -464,6 +543,9 @@ pub struct TrustEngineState {
     pub voter_keys: BTreeMap<String, Vec<u8>>,
     /// Revocation list of invalidated capability token IDs.
     pub revocation_list: BTreeSet<String>,
+    /// Trusted risk issuers, by name.
+    #[serde(default)]
+    pub risk_issuer_keys: BTreeMap<String, Vec<u8>>,
     /// Parent tokens by id.
     #[serde(default)]
     pub parent_tokens: BTreeMap<String, CapabilityToken>,
@@ -506,6 +588,8 @@ pub struct TrustEngine {
     pub workload_measurements: BTreeMap<String, String>,
     /// Registered validator public keys.
     pub voter_keys: BTreeMap<String, Vec<u8>>,
+    /// Trusted risk issuers, by name, whose assertions the engine accepts.
+    pub risk_issuer_keys: BTreeMap<String, Vec<u8>>,
     /// Token revocation set.
     pub revocation_list: BTreeSet<String>,
     /// Parent tokens by id, so a presented child can be checked against its ancestor.
@@ -629,6 +713,77 @@ impl CaveatInterpreter {
                         ));
                     }
                 }
+                CaveatType::RiskAttestedBelow {
+                    threshold_bps,
+                    max_age_secs,
+                } => {
+                    if *threshold_bps > 10_000 {
+                        return OutcomeVerdict::Invalid(format!(
+                            "Risk threshold out of range: {} basis points must be 0..=10000",
+                            threshold_bps
+                        ));
+                    }
+                    let Some(assertion) = request.risk_assertion.as_ref() else {
+                        return OutcomeVerdict::Invalid(
+                            "Risk score unattested: no risk assertion accompanies the request"
+                                .into(),
+                        );
+                    };
+                    let Some(key) = engine.risk_issuer_keys.get(&assertion.issuer) else {
+                        return OutcomeVerdict::Invalid(format!(
+                            "Risk assertion issuer '{}' is not trusted",
+                            assertion.issuer
+                        ));
+                    };
+                    if !assertion.verify(key) {
+                        return OutcomeVerdict::Invalid(
+                            "Risk assertion signature is not valid for its issuer".into(),
+                        );
+                    }
+                    let bound = request.content_hash();
+                    if assertion.request_hash != bound {
+                        return OutcomeVerdict::Invalid(
+                            "Risk assertion was issued for a different request".into(),
+                        );
+                    }
+                    let Ok(issued) = assertion
+                        .issued_at
+                        .parse::<chrono::DateTime<chrono::Utc>>()
+                        .or_else(|_| {
+                            chrono::DateTime::parse_from_rfc3339(&assertion.issued_at)
+                                .map(|dt| dt.with_timezone(&chrono::Utc))
+                        })
+                    else {
+                        return OutcomeVerdict::Invalid(
+                            "Risk assertion issued_at is not RFC 3339".into(),
+                        );
+                    };
+                    let age_secs = now.signed_duration_since(issued).num_seconds();
+                    if age_secs < -60 {
+                        return OutcomeVerdict::Invalid(format!(
+                            "Risk assertion is dated {}s in the future",
+                            -age_secs
+                        ));
+                    }
+                    if age_secs > *max_age_secs as i64 {
+                        return OutcomeVerdict::Invalid(format!(
+                            "Risk assertion is stale: {}s old, limit {}s",
+                            age_secs, max_age_secs
+                        ));
+                    }
+                    if assertion.score_bps > 10_000 {
+                        return OutcomeVerdict::Invalid(format!(
+                            "Risk assertion score {} is outside 0..=10000 bps",
+                            assertion.score_bps
+                        ));
+                    }
+                    if assertion.score_bps >= *threshold_bps {
+                        return OutcomeVerdict::Invalid(format!(
+                            "Risk score {} bps at or above threshold {} bps",
+                            assertion.score_bps, threshold_bps
+                        ));
+                    }
+                }
                 CaveatType::Expires(timestamp) => {
                     let Ok(expiry) =
                         timestamp
@@ -663,6 +818,7 @@ impl TrustEngine {
             pqc_identity_keys: BTreeMap::new(),
             workload_measurements: BTreeMap::new(),
             voter_keys: BTreeMap::new(),
+            risk_issuer_keys: BTreeMap::new(),
             revocation_list: BTreeSet::new(),
             parent_tokens: BTreeMap::new(),
             chain_policy: crate::chain::ChainPolicy::default(),
@@ -691,6 +847,7 @@ impl TrustEngine {
             workload_measurements: self.workload_measurements.clone(),
             voter_keys: self.voter_keys.clone(),
             revocation_list: self.revocation_list.clone(),
+            risk_issuer_keys: self.risk_issuer_keys.clone(),
             parent_tokens: self.parent_tokens.clone(),
             chain_policy: self.chain_policy,
             status_observations: self.status_observations.clone(),
@@ -727,6 +884,7 @@ impl TrustEngine {
             workload_measurements: state.workload_measurements,
             voter_keys: state.voter_keys,
             revocation_list: state.revocation_list,
+            risk_issuer_keys: state.risk_issuer_keys,
             parent_tokens: state.parent_tokens,
             chain_policy: state.chain_policy,
             status_observations: state.status_observations,
@@ -753,6 +911,14 @@ impl TrustEngine {
     /// Revokes a capability token ID, causing subsequent evaluations to be denied.
     pub fn revoke_token(&mut self, token_id: impl Into<String>) {
         self.revocation_list.insert(token_id.into());
+    }
+
+    /// Registers a risk issuer whose signed assertions the engine will accept.
+    ///
+    /// An assertion from an issuer that is not registered here is refused, so
+    /// the trust in a score comes from this list rather than from the request.
+    pub fn register_risk_issuer(&mut self, issuer: impl Into<String>, public_key_bytes: Vec<u8>) {
+        self.risk_issuer_keys.insert(issuer.into(), public_key_bytes);
     }
 
     /// Registers a parent token, so a presented child can be checked against it.

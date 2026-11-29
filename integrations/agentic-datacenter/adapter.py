@@ -66,7 +66,18 @@ import ube_foundation as nti
 
 SCHEMA = "agentic_datacenter.gate.http/1"
 APPROVERS = {"one_operator": 1, "two_person": 2}
-DEFAULT_RISK_TIERS = {"low": 2500, "medium": 5000, "high": 8000}
+# R0..R3 are the tiers the scenarios use; the words are kept for callers that
+# use them. An unmapped tier falls back to DEFAULT_RISK_BPS rather than to zero,
+# so a new name can never read as the safest one.
+DEFAULT_RISK_TIERS = {
+    "R0": 1000,
+    "R1": 3000,
+    "R2": 6000,
+    "R3": 9000,
+    "low": 2500,
+    "medium": 5000,
+    "high": 8000,
+}
 DEFAULT_RISK_BPS = 5000
 DEFAULT_TIME_ANCHOR = "2026-01-01T00:00:00Z"
 
@@ -83,6 +94,11 @@ def policy_example() -> dict[str, Any]:
         "chain_policy": "required",
         "token_status": {"parent-token-id": "active"},
         "parent_tokens": ["<signed parent token JSON>"],
+        "risk_attestation": {
+            "issuer": "adc-risk",
+            "public_key_hex": "<32-byte Ed25519 public key, hex>",
+            "key_file": "<file holding the 32-byte Ed25519 seed, hex>",
+        },
     }
 
 
@@ -139,6 +155,11 @@ def engine() -> nti.TrustEngine:
         built.register_workload_measurement(entry["actor"], entry["measurement"])
     for token_id in config.get("revoked_tokens", []):
         built.revoke_token(token_id)
+    attestation = config.get("risk_attestation") or {}
+    if attestation.get("issuer") and attestation.get("public_key_hex"):
+        built.register_risk_issuer(
+            attestation["issuer"], bytes.fromhex(attestation["public_key_hex"])
+        )
 
     parents = parent_tokens(config)
     for parent in parents:
@@ -238,12 +259,87 @@ def nti_request(request: dict[str, Any], now: str) -> dict[str, Any]:
     }
     if token := capability_token():
         built["token"] = token
+    if assertion := risk_assertion(now, built, bps):
+        built["risk_assertion"] = assertion
     return built
 
 
-def answer(verdict: str, reasons: list[str], code: str) -> dict[str, Any]:
-    """Return the common answer envelope."""
-    return {"schema": SCHEMA, "verdict": verdict, "reasons": reasons, "reason_codes": [code]}
+def risk_assertion(now: str, built: dict[str, Any], score_bps: int) -> dict[str, Any] | None:
+    """Sign this request's risk score, when a risk issuer key is configured.
+
+    The score is the adapter's reading of the premises. Signing it is what makes
+    it an assertion a registered issuer stands behind, bound to this request and
+    dated at the instant the engine evaluates it. Without a key nothing is
+    signed, and a token carrying ``risk_attested_below`` denies rather than
+    trusting the number.
+    """
+    settings = policy().get("risk_attestation") or {}
+    path = os.environ.get("ADC_NTI_RISK_KEY_FILE") or settings.get("key_file")
+    if not path:
+        return None
+    seed = bytes.fromhex(Path(path).read_text(encoding="utf-8").strip())
+    issuer = settings.get("issuer") or "adc-risk"
+    return json.loads(nti.sign_risk_assertion(score_bps, now, json.dumps(built), issuer, seed))
+
+
+def answer(
+    verdict: str,
+    reasons: list[str],
+    code: str,
+    authority_holds: bool | None = None,
+    details: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Return the common answer envelope.
+
+    ``authority_holds`` is NTI's own finding about whether the proposer holds a
+    mandate for this contract, and ``reason_details`` says which of the two a
+    refusal was when it is about authority. Both are omitted when the adapter
+    has nothing to say, so a reader can tell a finding from an absence.
+    """
+    envelope: dict[str, Any] = {
+        "schema": SCHEMA,
+        "verdict": verdict,
+        "reasons": reasons,
+        "reason_codes": [code],
+    }
+    if authority_holds is not None:
+        envelope["authority_holds"] = authority_holds
+    if details:
+        envelope["reason_details"] = details
+    return envelope
+
+
+def authority_finding(reason: str) -> tuple[bool, str | None]:
+    """Whether a refusal is about authority, and which kind, from the engine's words.
+
+    ``never_held`` is a missing grant, ``ended`` a revocation or an expiry, and
+    ``unbound`` an authority the engine cannot tie to a known mandate: a
+    delegation whose ancestor is missing or whose status could not be
+    established. Anything else is not an authority refusal.
+    """
+    text = reason.lower()
+    if "ancestor" in text or "revocation_unverified" in text:
+        return True, "unbound"
+    if "revoked" in text or "expired" in text:
+        return True, "ended"
+    if "no cap" in text or "capability" in text:
+        return True, "never_held"
+    return False, None
+
+
+def refusal_code(reason: str) -> str:
+    """The reason code for a refusal that is not about authority.
+
+    A score that is missing, forged, stale or issued for another request is a
+    failure of evidence, not of the limit: the engine never got as far as
+    comparing it.
+    """
+    text = reason.lower()
+    if "unattested" in text or "assertion" in text:
+        return "evidence"
+    if "risk score" in text or "value limit" in text or "max executions" in text:
+        return "limit"
+    return "policy"
 
 
 def decide(request: dict[str, Any]) -> dict[str, Any]:
@@ -268,7 +364,26 @@ def _decide(
         return answer("DENY", ["no valid bounded write"], "malformed"), None, None
 
     checks = premises.get("premises") or []
-    if any(check.get("holds") is False for check in checks):
+    failed = [check for check in checks if check.get("holds") is False]
+    if failed:
+        # Their register states authority as the premise ``authority(<principal>,
+        # <contract>)``. When that is the only thing that failed, the refusal is
+        # about authority and says so, rather than being reported as a plant
+        # premise and counted as refused for something else.
+        exprs = [str(check.get("expr", "")) for check in failed]
+        if all(expr.startswith("authority(") for expr in exprs):
+            detail = failed[0].get("detail") or "no mandate for this contract"
+            return (
+                answer(
+                    "DENY",
+                    [detail],
+                    "authority",
+                    authority_holds=False,
+                    details={"authority": "never_held"},
+                ),
+                None,
+                None,
+            )
         return answer("DENY", ["a required premise failed"], "premise"), None, None
     if any(check.get("holds") is not True for check in checks):
         return answer("ABSTAIN", ["a required premise is unavailable"], "evidence"), None, None
@@ -287,7 +402,21 @@ def _decide(
     decision = result["decision"]
 
     if decision == "Deny":
-        return answer("DENY", [result.get("reason") or "NTI denied"], "policy"), built, result
+        reason = result.get("reason") or "NTI denied"
+        is_authority, detail = authority_finding(reason)
+        if is_authority:
+            return (
+                answer(
+                    "DENY",
+                    [reason],
+                    "authority",
+                    authority_holds=False,
+                    details={"authority": detail},
+                ),
+                built,
+                result,
+            )
+        return answer("DENY", [reason], refusal_code(reason), authority_holds=True), built, result
 
     approval = premises.get("approval")
     if approval in APPROVERS:
@@ -298,7 +427,11 @@ def _decide(
         return verdict, built, result
     if approval != "none":
         return answer("ABSTAIN", ["approval requirement is unavailable"], "approval"), built, result
-    return answer("ALLOW", ["NTI authorized the proposed writes"], "policy"), built, result
+    return (
+        answer("ALLOW", ["NTI authorized the proposed writes"], "policy", authority_holds=True),
+        built,
+        result,
+    )
 
 
 def receipt(line: dict[str, Any]) -> None:
@@ -326,6 +459,7 @@ def pq_receipt(
         nti_response=result,
         decision=decision,
         signing_key=key,
+        correlation_id=(request.get("correlation") or {}).get("correlation_id"),
     )
     path = os.environ.get("ADC_NTI_RECEIPTS_FILE")
     if path:
