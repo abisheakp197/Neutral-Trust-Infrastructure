@@ -106,3 +106,23 @@ signed-mandate path, which is not implemented.
 `git commit -m "... `Foo` ..."` in a shell expands the backticks and silently
 deletes the quoted text from the message. Write the message to a file and use
 `git commit -F`, then amend if it already landed.
+
+## Agentic-Datacenter agreement, and how to check it
+
+The gate adapter now decides authority from the request's own signed statements
+(`mandate_statements`, `action_authorizations`), not from the policy file. Its
+rules live in `integrations/agentic-datacenter/mandates.py` and
+`authorizations.py`, ports of ADR 0039/0040/0048/0049.
+
+- Vectors are fetched at a pinned commit in `.github/workflows/adc-vectors.yml`
+  (`ADC_COMMIT`). Bump it deliberately: "agrees with upstream" means "agrees with
+  that revision", and a reader can check the claim.
+- Local runs need their published files, not their package:
+  `mandates_vectors.py` takes both mandate vector files; `authorizations_vectors.py`
+  takes the action-authorization file.
+- Their tools drive the adapter by spawning it, so a full `bench run --tier quick`
+  costs ~75 s per scenario here (210 scenarios). Use `--scenario OP-03` for a card
+  in minutes.
+- `ADC_GATE_VERIFIES_MANDATES=1` makes their binding withhold the authority
+  premise; the adapter decides from statements either way and refuses when the
+  premise and the statements disagree.
