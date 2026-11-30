@@ -1,0 +1,29 @@
+{
+  "default": "deny",
+  "allow": [
+    "read_file",
+    "list_directory",
+    "authorize_action",
+    "verify_signature"
+  ],
+  "deny": [
+    "write_file",
+    "delete_file",
+    "move_file",
+    "grant_capability"
+  ],
+  "rules": [
+    {
+      "tool": "read_file",
+      "arg": "path",
+      "match": "prefix",
+      "value": "/srv/data"
+    },
+    {
+      "tool": "list_directory",
+      "arg": "path",
+      "match": "prefix",
+      "value": "/srv/data"
+    }
+  ]
+}
