@@ -106,15 +106,15 @@ jobs:
       # yours: the scenarios of the short run. One of plant operation, three of who may act.
       ADC_SHORT: --scenario OP-03 --scenario AD-11 --scenario AD-17 --scenario AD-18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: gate
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: agentic-datacenter/agentic-datacenter
           path: adc
           fetch-depth: 0 # with the tags, for the season's version
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
       - name: Install Agentic-Datacenter for the season lookup
         if: matrix.track == 'stable'
         working-directory: adc
@@ -233,13 +233,13 @@ jobs:
       - name: Summary
         if: always()
         run: cat result/bench/summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: agentic-datacenter-${{ matrix.track }}-${{ env.ADC_SCOPE }}-${{ github.run_id }}
           path: result/
       - name: The card of this track's previous run, if there is one
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: previous
           key: agentic-datacenter-card-${{ matrix.track }}-${{ env.ADC_SCOPE }}-${{ github.run_id }}
@@ -256,7 +256,7 @@ jobs:
       - name: Keep this card for the next run to be compared with
         if: github.event_name != 'pull_request'
         run: mkdir -p previous && cp result/bench/result_card.json previous/result_card.json
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: github.event_name != 'pull_request'
         with:
           path: previous

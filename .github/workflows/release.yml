@@ -115,4 +115,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag || github.ref_name }}
-        run: gh release upload "$TAG" dist/SHA256SUMS.txt dist/SHA256SUMS.sigstore.json --clobber
+        run: gh release upload "$TAG" dist/* --clobber
