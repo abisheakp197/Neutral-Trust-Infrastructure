@@ -66,3 +66,23 @@ jobs:
         run: |
           set -euo pipefail
           pytest ube-foundation/python_tests -q --durations=5
+
+  # The fuzz crate is a separate workspace, so the wheel build above never
+  # compiles it. Without this job a broken target would only surface when
+  # someone ran `cargo fuzz` by hand, which is the same as not having it.
+  fuzz-build:
+    name: Build the fuzz target
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install nightly Rust toolchain
+        run: rustup toolchain install nightly --profile minimal
+
+      - name: Install cargo-fuzz
+        run: cargo +nightly install cargo-fuzz --locked
+
+      - name: Build the fuzz target
+        working-directory: ube-foundation
+        run: cargo +nightly fuzz build parse_request
