@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           docker build -t nti-verify:test deploy/nti-verify
-          docker run --rm nti-verify:test demo | tee /tmp/demo.txt
+          docker run --rm nti-verify:test verify.py demo | tee /tmp/demo.txt
           grep -q "decision': 'Allow'" /tmp/demo.txt
           grep -q "decision': 'Deny'" /tmp/demo.txt
           grep -q "verify -> True" /tmp/demo.txt
