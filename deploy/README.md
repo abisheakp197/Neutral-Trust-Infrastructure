@@ -51,6 +51,29 @@ Decisions match `TrustEngine.evaluate()`:
 | capability not granted | `{"decision":"Deny","reason":"no cap"}` |
 | granted but over the value limit | `{"decision":"Deny","reason":"over_limit"}` |
 
+## Listing in the Docker MCP Catalog
+
+`deploy/mcp-registry/` holds the exact entry for
+[docker/mcp-registry](https://github.com/docker/mcp-registry):
+`server.yaml` (pinned to this repo's commit, `directory: deploy/nti-verify`,
+`run.command: mcp_server.py`) and `pr-body.md`.
+
+Open the listing PR with your own GitHub login — the CI token cannot create
+forks:
+
+```bash
+gh auth login                 # once, as abisheakp197
+deploy/mcp-registry/submit.sh
+```
+
+The script forks `docker/mcp-registry`, adds `servers/nti/server.yaml`, commits
+with sign-off, pushes, and opens the PR. Docker's CI then builds the image from
+this repository and runs it to list tools. The server starts with no
+configuration, so that step passes.
+
+A listing only affects discoverability. The image on GHCR already works for
+anyone who has the reference.
+
 ## Publishing
 
 `.github/workflows/publish-images.yml` runs on every published release and on
