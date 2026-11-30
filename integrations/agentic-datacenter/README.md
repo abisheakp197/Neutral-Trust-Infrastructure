@@ -73,7 +73,8 @@ export ADC_NTI_POLICY="$PWD/policy.example.json"
 agentic-datacenter gate check command_gate
 ADC_GATE_VERIFIES_MANDATES=1 agentic-datacenter gate advise command_gate
 
-# the two case corpora this repository ships
-python ar/run_ar_cases.py
-python risk/run_risk_cases.py
+# the three case corpora this repository ships
+python ar/run_ar_cases.py       # ancestor revocation: a parent that is revoked or unknown
+python ar/run_fc_cases.py       # freshness and completeness, from the AAE draft
+python risk/run_risk_cases.py   # a risk score that arrives from outside the engine
 ```

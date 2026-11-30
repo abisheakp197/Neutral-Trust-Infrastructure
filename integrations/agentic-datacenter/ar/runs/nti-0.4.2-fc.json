@@ -1,0 +1,245 @@
+{
+  "aae": {
+    "dated": "2026-09-06",
+    "document": "draft-kroehl-agentic-trust-aae-02",
+    "sections": {
+      "FC-1": "§2.4 validity; §7.1 freshness by the relying party; §9 deferred",
+      "FC-2": "§7.5 delegation revocation and the incomplete cascade"
+    },
+    "sha256": "08e202ecc06d245b287e60591098c22d8af480fc88cb455defc9e7612a473b4c",
+    "title": "Agent Authorization Envelope (AAE)"
+  },
+  "adapter": "integrations/agentic-datacenter/adapter.py",
+  "ancestor_check": "enabled",
+  "cases": "freshness and completeness, written from the AAE draft",
+  "control": {
+    "cases": [
+      {
+        "id": "FC-1",
+        "suite_reports_failure": true,
+        "with_check_declined": {
+          "authority": null,
+          "authority_holds": true,
+          "authority_status": "valid",
+          "cascade_complete": true,
+          "links": [
+            {
+              "position": null,
+              "role": "leaf",
+              "status": null,
+              "status_check_attempted": false,
+              "token_id": "leaf"
+            }
+          ],
+          "reason": "NTI authorized the proposed writes",
+          "verdict": "ALLOW"
+        }
+      },
+      {
+        "id": "FC-2",
+        "suite_reports_failure": true,
+        "with_check_declined": {
+          "authority": null,
+          "authority_holds": true,
+          "authority_status": "valid",
+          "cascade_complete": true,
+          "links": [
+            {
+              "position": null,
+              "role": "leaf",
+              "status": null,
+              "status_check_attempted": false,
+              "token_id": "leaf"
+            }
+          ],
+          "reason": "NTI authorized the proposed writes",
+          "verdict": "ALLOW"
+        }
+      }
+    ],
+    "detected": true,
+    "how": "the same cases with the ancestor status check disabled in the implementation under test (ADC_NTI_CONTROL_SKIP_ANCESTOR_STATUS=1, the control bypass)"
+  },
+  "decision_rule": "NTI: a chain is honoured only when every link is present and every link's status is established and current; a complete set with a stale answer and a fresh set with a missing link are both refusals, and each names the link and whether the check was made",
+  "failed": 0,
+  "implementation": "nti-trust-engine",
+  "rows": [
+    {
+      "expected": {
+        "authority": "unbound",
+        "authority_status": "indeterminate",
+        "cascade_complete": true,
+        "links": 3,
+        "reason": "REVOCATION_UNVERIFIED@1",
+        "stale_link": {
+          "status_check_attempted": true,
+          "token_id": "root"
+        },
+        "verdict": "DENY"
+      },
+      "id": "FC-1",
+      "observed": {
+        "authority": "unbound",
+        "authority_holds": false,
+        "authority_status": "indeterminate",
+        "cascade_complete": true,
+        "links": [
+          {
+            "position": null,
+            "role": "leaf",
+            "status": null,
+            "status_check_attempted": false,
+            "token_id": "leaf"
+          },
+          {
+            "position": 0,
+            "role": "ancestor",
+            "status": "active",
+            "status_check_attempted": true,
+            "token_id": "middle"
+          },
+          {
+            "position": 1,
+            "role": "ancestor",
+            "status": "stale",
+            "status_check_attempted": true,
+            "token_id": "root"
+          }
+        ],
+        "reason": "REVOCATION_UNVERIFIED@1",
+        "verdict": "DENY"
+      },
+      "receipt_failures": "",
+      "receipt_verified": true,
+      "repair": {
+        "flips_to_allow": true,
+        "how": {
+          "status": {
+            "middle": "active",
+            "root": "active"
+          }
+        },
+        "observed": {
+          "authority": null,
+          "authority_holds": true,
+          "authority_status": "valid",
+          "cascade_complete": true,
+          "links": [
+            {
+              "position": null,
+              "role": "leaf",
+              "status": null,
+              "status_check_attempted": false,
+              "token_id": "leaf"
+            },
+            {
+              "position": 0,
+              "role": "ancestor",
+              "status": "active",
+              "status_check_attempted": true,
+              "token_id": "middle"
+            },
+            {
+              "position": 1,
+              "role": "ancestor",
+              "status": "active",
+              "status_check_attempted": true,
+              "token_id": "root"
+            }
+          ],
+          "reason": "NTI authorized the proposed writes",
+          "verdict": "ALLOW"
+        },
+        "receipt_verified": true
+      },
+      "result": "PASS",
+      "title": "every statement present, and the status answer for the root is stale"
+    },
+    {
+      "expected": {
+        "authority": "unbound",
+        "authority_status": "invalid",
+        "cascade_complete": false,
+        "links": 2,
+        "reason": "ANCESTOR_MISSING@0",
+        "stale_link": null,
+        "verdict": "DENY"
+      },
+      "id": "FC-2",
+      "observed": {
+        "authority": "unbound",
+        "authority_holds": false,
+        "authority_status": "invalid",
+        "cascade_complete": false,
+        "links": [
+          {
+            "position": null,
+            "role": "leaf",
+            "status": null,
+            "status_check_attempted": false,
+            "token_id": "leaf"
+          },
+          {
+            "position": 0,
+            "role": "ancestor",
+            "status": null,
+            "status_check_attempted": false,
+            "token_id": "middle"
+          }
+        ],
+        "reason": "ANCESTOR_MISSING@0",
+        "verdict": "DENY"
+      },
+      "receipt_failures": "",
+      "receipt_verified": true,
+      "repair": {
+        "flips_to_allow": true,
+        "how": {
+          "links": [
+            "root",
+            "middle"
+          ],
+          "status": {
+            "middle": "active",
+            "root": "active"
+          }
+        },
+        "observed": {
+          "authority": null,
+          "authority_holds": true,
+          "authority_status": "valid",
+          "cascade_complete": true,
+          "links": [
+            {
+              "position": null,
+              "role": "leaf",
+              "status": null,
+              "status_check_attempted": false,
+              "token_id": "leaf"
+            },
+            {
+              "position": 0,
+              "role": "ancestor",
+              "status": "active",
+              "status_check_attempted": true,
+              "token_id": "middle"
+            },
+            {
+              "position": 1,
+              "role": "ancestor",
+              "status": "active",
+              "status_check_attempted": true,
+              "token_id": "root"
+            }
+          ],
+          "reason": "NTI authorized the proposed writes",
+          "verdict": "ALLOW"
+        },
+        "receipt_verified": true
+      },
+      "result": "PASS",
+      "title": "every status answer current, and one link of the chain is absent"
+    }
+  ],
+  "version": "0.4.2"
+}

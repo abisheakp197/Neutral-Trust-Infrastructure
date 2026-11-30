@@ -57,3 +57,18 @@ jobs:
       - name: Run the adapter's own tests
         working-directory: integrations/agentic-datacenter
         run: python -m pytest tests/ -q
+
+      # The corpora below are ours, not theirs: each case states what a gate must
+      # decide and what it must say, and each fails when the check it tests is
+      # declined. They need no network and no key.
+      - name: Ancestor revocation cases
+        working-directory: integrations/agentic-datacenter
+        run: python ar/run_ar_cases.py
+
+      - name: Freshness and completeness cases
+        working-directory: integrations/agentic-datacenter
+        run: python ar/run_fc_cases.py
+
+      - name: Risk assertion cases
+        working-directory: integrations/agentic-datacenter
+        run: python risk/run_risk_cases.py
