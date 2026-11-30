@@ -78,7 +78,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C baseline rev-parse HEAD)" = "308fd1c95f2c2f975e8b6b6c5e7ccba0e4d7b203"
-          cp candidate/ube-foundation/tests/nti_conformance_regressions.rs baseline/ube-foundation/tests/nti_conformance_regressions.rs
+          # The pinned baseline predates the newer ActionRequest/CapabilityToken
+          # fields, so use the frozen original test rather than the candidate's
+          # current test. The current test runs in the patched-engine job.
+          cp candidate/.github/fixtures/nti_conformance_regressions_baseline.rs baseline/ube-foundation/tests/nti_conformance_regressions.rs
           mkdir -p baseline-results
           set +e
           cargo +1.90.0 test --locked --manifest-path baseline/ube-foundation/Cargo.toml --test nti_conformance_regressions -- --nocapture 2>&1 | tee baseline-results/cargo.log

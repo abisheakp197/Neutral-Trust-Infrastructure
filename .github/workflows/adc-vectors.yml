@@ -72,3 +72,7 @@ jobs:
       - name: Risk assertion cases
         working-directory: integrations/agentic-datacenter
         run: python risk/run_risk_cases.py
+
+      - name: Replay protection cases
+        working-directory: integrations/agentic-datacenter
+        run: python risk/run_replay_cases.py

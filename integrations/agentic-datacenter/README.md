@@ -50,7 +50,16 @@ A signature that does not cover the values asked for is refused citing
 | `ADC_NTI_RISK_KEY_FILE` | Ed25519 seed for the risk assertion this gate issues |
 | `ADC_NTI_RISK_TIERS` | JSON mapping of the site's risk tiers to basis points |
 | `ADC_NTI_RECEIPT_KEY_FILE` | ML-DSA seed for signing receipts |
+| `ADC_NTI_REPLAY_CACHE` | SQLite file for single-use execution ids; unset disables replay protection |
+| `ADC_NTI_REPLAY_WINDOW_SECS` | Replay freshness window in seconds, default `300` |
 | `ADC_NTI_MEASUREMENT` | `production` to evaluate without a simulated clock |
+
+Replay protection is off unless `ADC_NTI_REPLAY_CACHE` names a writable SQLite
+file. When it is set, the gate reserves each request's `execution_id` (or a
+digest of the request when none is supplied) and refuses a second use inside
+`ADC_NTI_REPLAY_WINDOW_SECS` with `REPLAY_DETECTED`. If the file cannot be
+opened, the gate denies with `REPLAY_CACHE_UNAVAILABLE` rather than proceeding
+unprotected.
 
 ## Checking it
 
@@ -73,8 +82,9 @@ export ADC_NTI_POLICY="$PWD/policy.example.json"
 agentic-datacenter gate check command_gate
 ADC_GATE_VERIFIES_MANDATES=1 agentic-datacenter gate advise command_gate
 
-# the three case corpora this repository ships
+# the case corpora this repository ships
 python ar/run_ar_cases.py       # ancestor revocation: a parent that is revoked or unknown
 python ar/run_fc_cases.py       # freshness and completeness, from the AAE draft
 python risk/run_risk_cases.py   # a risk score that arrives from outside the engine
+python risk/run_replay_cases.py # the same signed request twice: ALLOW then REPLAY_DETECTED
 ```
