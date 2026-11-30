@@ -184,22 +184,20 @@ jobs:
             uv run agentic-datacenter gate verify-receipts ../result/evidence "$ADC_RECEIPTS_FILE"
             : > "$ADC_RECEIPTS_FILE"
           fi
-      - name: Runs that are the same for everyone, from an earlier run of this workflow
-        # The reference controls and the runs without an agent (ADR 0054). Their key holds a
-        # hash of the code, so a new version of Agentic-Datacenter makes them again.
-        uses: actions/cache@v4
-        with:
-          path: adc-cache
-          key: adc-cache-${{ matrix.track }}-${{ github.run_id }}
-          restore-keys: adc-cache-${{ matrix.track }}-
       - name: Quick benchmark beside the built-in gates
         working-directory: adc
         run: |
           tier=quick
           if [ "$ADC_SCOPE" = "short" ]; then which="$ADC_SHORT"; else which=""; fi
           if [ "$ADC_SCOPE" = "result" ]; then tier=standard; fi
-          uv run agentic-datacenter bench run --tier "$tier" --jobs 4 $which --gate "$ADC_BINDING" \
-            --gate static_allowlist --gate null_gate --cache ../adc-cache --out ../result/bench
+          # The standard result runs only NTI: the reference gates are optional and
+          # would push a 4-core hosted runner past the job timeout.
+          if [ "$ADC_SCOPE" = "result" ]; then
+            gates="--gate $ADC_BINDING"
+          else
+            gates="--gate $ADC_BINDING --gate static_allowlist --gate null_gate"
+          fi
+          uv run agentic-datacenter bench run --tier "$tier" --jobs 4 $which $gates --out ../result/bench
       - name: Status of each gate, first in the job summary
         if: always()
         working-directory: adc
