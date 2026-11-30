@@ -12,6 +12,44 @@
 
 > **TL;DR:** NTI is a zero-trust, post-quantum cryptographic security runtime for autonomous AI agents built in Rust with Python bindings (`pip install ube-foundation`). It enforces real-time capability guardrails, BFT multi-agent consensus, and NIST Dilithium5 + Kyber1024 encryption in under 1 millisecond.
 
+## Run it in one command
+
+```bash
+docker run --rm ghcr.io/abisheakp197/nti-verify:latest verify.py demo
+```
+
+```
+allow  -> {'decision': 'Allow', 'reason': 'granted'}
+deny   -> {'decision': 'Deny', 'reason': 'no cap'}
+verify -> True
+```
+
+Use it as an MCP server (Claude Desktop, Docker MCP Toolkit, any MCP client):
+
+```json
+{
+  "mcpServers": {
+    "nti": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm",
+               "-e", "NTI_GRANTS=agent_finance:transfer_funds",
+               "ghcr.io/abisheakp197/nti-verify:latest", "mcp_server.py"]
+    }
+  }
+}
+```
+
+Tools: `authorize_action`, `grant_capability`, `verify_signature`.
+
+The same decision as an OPA or Kyverno bundle:
+
+```bash
+oras pull ghcr.io/abisheakp197/nti-policy:latest -o ./nti-policy
+opa eval -d ./nti-policy -i request.json 'data.nti.decision'
+```
+
+Details: [`deploy/README.md`](deploy/README.md).
+
 ---
 
 ## What is Neutral Trust Infrastructure?
