@@ -6,11 +6,11 @@ This playbook contains exact, copy-paste ready templates and step-by-step instru
 
 ## 📌 Step 1: GitHub Repository Optimization
 
-1. Navigate to your repository homepage: `https://github.com/abisheakp197/ube`
+1. Navigate to your repository homepage: `https://github.com/abisheakp197/Neutral-Trust-Infrastructure`
 2. Click the ⚙️ **Gear Icon** next to **About** (top right of repo page).
 3. Fill in the fields:
    * **Description:** `Zero-trust, post-quantum cryptographic security runtime for autonomous AI agents. Built in Rust with Python SDK.`
-   * **Website:** `https://abisheakp197.github.io/ube/`
+   * **Website:** `https://abisheakp197.github.io/nti-spec/`
    * **Topics (add all of these):** `ai-agents`, `post-quantum-cryptography`, `pqc`, `dilithium5`, `kyber1024`, `zero-trust`, `rust`, `python`, `bft-consensus`, `agent-security`, `llm-security`.
 
 ---
@@ -81,20 +81,20 @@ assert!(keypair.verify(b"critical_agent_payload", &signature));
 * **Category:** Cryptography or Security
 * **Markdown entry:**
   ```markdown
-  * [ube-foundation](https://github.com/abisheakp197/ube) - Post-quantum cryptographic trust engine and BFT consensus runtime for autonomous AI agents.
+  * [ube-foundation](https://github.com/abisheakp197/Neutral-Trust-Infrastructure) - Post-quantum cryptographic trust engine and BFT consensus runtime for autonomous AI agents.
   ```
 
 ### B. Pull Request to `awesome-python` (`https://github.com/vinta/awesome-python`)
 * **Category:** Security or Science / Machine Learning
 * **Markdown entry:**
   ```markdown
-  * [ube-foundation](https://github.com/abisheakp197/ube) - Python bindings for zero-trust post-quantum cryptographic AI agent governance.
+  * [ube-foundation](https://github.com/abisheakp197/Neutral-Trust-Infrastructure) - Python bindings for zero-trust post-quantum cryptographic AI agent governance.
   ```
 
 ### C. Direct Listing Submissions
 * **LibHunt Python:** Submit `ube-foundation` at `https://python.libhunt.com/submit`
 * **AlternativeTo:** Create page for "Neutral Trust Infrastructure" as a secure alternative to raw API keys / prompt guardrails.
-* **DevHunt:** Submit `https://abisheakp197.github.io/ube/` at `https://devhunt.org`
+* **DevHunt:** Submit `https://abisheakp197.github.io/nti-spec/` at `https://devhunt.org`
 
 ---
 
@@ -103,7 +103,7 @@ assert!(keypair.verify(b"critical_agent_payload", &signature));
 ### A. "This Week in Rust" Submission
 * **Form:** Submit via `https://this-week-in-rust.org` or PR to their GitHub repo (`rust-lang/this-week-in-rust`).
 * **Headline:** `ube-foundation 0.1.0: Zero-Trust Post-Quantum Cryptographic Trust Engine for Autonomous AI Agents`
-* **URL:** `https://github.com/abisheakp197/ube`
+* **URL:** `https://github.com/abisheakp197/Neutral-Trust-Infrastructure`
 
 ### B. "PyCoder's Weekly" & "Python Weekly" Submission
 * **Email:** `news@pycoders.com` / `submissions@pythonweekly.com`
@@ -114,4 +114,4 @@ assert!(keypair.verify(b"critical_agent_payload", &signature));
   > We released `ube-foundation`, a zero-trust post-quantum security runtime for AI agents built in Rust with Python PyO3 bindings. It enforces real-time capability guardrails, BFT multi-agent consensus, and NIST Dilithium5 signatures in <1ms.
   >
   > PyPI: https://pypi.org/project/ube-foundation/
-  > GitHub: https://github.com/abisheakp197/ube
+  > GitHub: https://github.com/abisheakp197/Neutral-Trust-Infrastructure

@@ -14,9 +14,9 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.urls]
-Homepage = "https://abisheakp197.github.io/ube/"
-Documentation = "https://github.com/abisheakp197/ube#readme"
-Repository = "https://github.com/abisheakp197/ube"
+Homepage = "https://abisheakp197.github.io/nti-spec/"
+Documentation = "https://abisheakp197.github.io/nti-spec/"
+Repository = "https://github.com/abisheakp197/Neutral-Trust-Infrastructure"
 
 [tool.maturin]
 features = ["python"]

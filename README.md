@@ -92,7 +92,7 @@ request = {
 decision = json.loads(engine.evaluate(json.dumps(request)))
 print("Policy Decision:", decision["decision"]) # Output: Allow
 
-pqc = PqcKeyPair.generate()
+pqc = PqcKeyPair()
 sig = pqc.sign(b"Authorize Trade")
 print("PQC Dilithium5 Signature Valid:", pqc.verify(b"Authorize Trade", sig))
 ```
