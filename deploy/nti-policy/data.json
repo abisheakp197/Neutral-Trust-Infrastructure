@@ -1,0 +1,9 @@
+{
+  "grants": {
+    "agent_finance": ["transfer_funds", "read_metrics"],
+    "agent_ops": ["read_metrics"]
+  },
+  "value_limits": {
+    "transfer_funds": 1000
+  }
+}
