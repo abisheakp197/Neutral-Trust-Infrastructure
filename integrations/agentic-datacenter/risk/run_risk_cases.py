@@ -141,7 +141,13 @@ class Fixture:
             config["risk_attestation"] = settings
         return config
 
-    def run_adapter(self, config: dict[str, Any], with_risk_key: bool = True) -> dict[str, Any]:
+    def run_adapter(
+        self,
+        config: dict[str, Any],
+        with_risk_key: bool = True,
+        request: dict[str, Any] | None = None,
+        extra_env: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         policy_file = self.root / "policy.json"
         policy_file.write_text(json.dumps(config))
         env = dict(os.environ)
@@ -158,9 +164,11 @@ class Fixture:
             env["ADC_NTI_RISK_KEY_FILE"] = str(self.root / "risk-seed.hex")
         else:
             env.pop("ADC_NTI_RISK_KEY_FILE", None)
+        if extra_env:
+            env.update(extra_env)
         process = subprocess.run(
             [sys.executable, str(ADAPTER)],
-            input=json.dumps(envelope()),
+            input=json.dumps(request if request is not None else envelope()),
             capture_output=True,
             text=True,
             env=env,

@@ -35,6 +35,14 @@ Configuration, all optional:
   runtime. Actors bound to a workload are denied when it is missing.
 - ``ADC_NTI_RISK_TIERS``: JSON object mapping ``premises.risk_tier`` to basis
   points, default ``{"low": 2500, "medium": 5000, "high": 8000}``.
+- ``ADC_NTI_REPLAY_CACHE``: path to a SQLite file holding single-use execution
+  ids. When set, every request is identified by its ``execution_id``/``nonce``
+  or, absent one, by a SHA-256 of the canonical request. A second request with
+  the same identity inside the freshness window is denied ``REPLAY_DETECTED``.
+  The file makes the reservation survive the one-process-per-decision transport;
+  unset disables the check.
+- ``ADC_NTI_REPLAY_WINDOW_SECS``: the replay freshness window in seconds,
+  default ``300``. An identity older than the window may be used again.
 
 **Status under the default policy.** NTI 0.4.0 asks for an ancestor's status
 under ``ChainPolicy::Required`` and treats "no answer" as ``Unknown``, which
@@ -57,8 +65,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import sys
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -94,6 +104,9 @@ DEFAULT_RISK_TIERS = {
 }
 DEFAULT_RISK_BPS = 5000
 DEFAULT_TIME_ANCHOR = "2026-01-01T00:00:00Z"
+REPLAY_CODE = "REPLAY_DETECTED"
+REPLAY_CACHE_CODE = "REPLAY_CACHE_UNAVAILABLE"
+DEFAULT_REPLAY_WINDOW_SECS = 300
 
 
 def policy_example() -> dict[str, Any]:
@@ -423,6 +436,122 @@ def answer(
     return envelope
 
 
+def replay_window_secs() -> int:
+    """The freshness window for single-use execution ids, in seconds.
+
+    A non-positive or unreadable value falls back to the default rather than
+    disabling the check; unsetting ``ADC_NTI_REPLAY_CACHE`` is the explicit way
+    to turn replay protection off.
+    """
+    raw = os.environ.get("ADC_NTI_REPLAY_WINDOW_SECS")
+    if raw is None:
+        return DEFAULT_REPLAY_WINDOW_SECS
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_REPLAY_WINDOW_SECS
+    return value if value > 0 else DEFAULT_REPLAY_WINDOW_SECS
+
+
+def canonical_request(request: dict[str, Any]) -> bytes:
+    """The request's bytes for identity and fingerprinting, stable across processes."""
+    return json.dumps(
+        request, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+
+
+def execution_id(request: dict[str, Any]) -> str:
+    """An explicit single-use id if the request carries one, else a digest of the request.
+
+    The fallback makes the exact same signed request (and the assertion bound to
+    it) map to the same id without asking the caller to invent one.
+    """
+    for holder in (request, request.get("correlation") or {}, request.get("proposal") or {}):
+        for field in ("execution_id", "nonce"):
+            value = holder.get(field)
+            if value:
+                return str(value)
+    return "sha256:" + hashlib.sha256(canonical_request(request)).hexdigest()
+
+
+def replay_guard(request: dict[str, Any]) -> dict[str, Any] | None:
+    """Reserve this request's execution id, or deny it as a replay.
+
+    The cache is a SQLite file named by ``ADC_NTI_REPLAY_CACHE`` so the reservation
+    survives the one-process-per-decision transport. ``BEGIN IMMEDIATE`` makes the
+    read-then-insert atomic across processes: a concurrent duplicate waits for the
+    first to commit, then sees it and is refused. An id seen inside the freshness
+    window is a replay; an id older than the window may be used again.
+    """
+    path = os.environ.get("ADC_NTI_REPLAY_CACHE")
+    if not path:
+        return None
+
+    ident = execution_id(request)
+    fingerprint = hashlib.sha256(canonical_request(request)).hexdigest()
+    now = int(time.time())
+    window = replay_window_secs()
+    cache = Path(path)
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(cache, timeout=5.0, isolation_level=None)
+        try:
+            connection.execute("PRAGMA busy_timeout = 5000")
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS executions ("
+                "execution_id TEXT PRIMARY KEY, "
+                "fingerprint TEXT NOT NULL, "
+                "seen_at INTEGER NOT NULL)"
+            )
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                # Keep the file bounded: an identity older than the window may be
+                # used again, so its row has no further value.
+                connection.execute(
+                    "DELETE FROM executions WHERE seen_at <= ?",
+                    (now - window,),
+                )
+                row = connection.execute(
+                    "SELECT fingerprint, seen_at FROM executions WHERE execution_id = ?",
+                    (ident,),
+                ).fetchone()
+                if row is not None and now - int(row[1]) < window:
+                    connection.execute("ROLLBACK")
+                    reused = " with different content" if row[0] != fingerprint else ""
+                    return answer(
+                        "DENY",
+                        [
+                            f"{REPLAY_CODE}: execution_id {ident!r} was already used "
+                            f"{now - int(row[1])}s ago{reused}; this request is a replay"
+                        ],
+                        REPLAY_CODE,
+                        details={"replay": "execution_id_already_used"},
+                    )
+                connection.execute(
+                    "INSERT INTO executions(execution_id, fingerprint, seen_at) VALUES(?,?,?) "
+                    "ON CONFLICT(execution_id) DO UPDATE SET "
+                    "fingerprint = excluded.fingerprint, seen_at = excluded.seen_at",
+                    (ident, fingerprint, now),
+                )
+                connection.execute("COMMIT")
+            except BaseException:
+                try:
+                    connection.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+        finally:
+            connection.close()
+    except (OSError, sqlite3.Error) as error:
+        return answer(
+            "DENY",
+            [f"{REPLAY_CACHE_CODE}: the replay cache at {path!r} is unusable: {error}"],
+            REPLAY_CACHE_CODE,
+            details={"replay": "cache_unavailable"},
+        )
+    return None
+
+
 def authority_finding(reason: str) -> tuple[bool, str | None]:
     """Whether a refusal is about authority, and which kind, from the engine's words.
 
@@ -507,6 +636,10 @@ def _decide(
     now = simulated_now(request)
     if now is None:
         return answer("ABSTAIN", ["simulated time is unavailable"], "evidence"), None, None
+
+    replay = replay_guard(request)
+    if replay is not None:
+        return replay, None, None
 
     built = nti_request(request, now)
     if not built["actor"] or not built["capability"]:
