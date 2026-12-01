@@ -61,7 +61,7 @@ Today we published `ube-foundation` v0.1.0 on Crates.io under the Apache License
 1. **Zero-Trust Capability Engine:** Microsecond evaluation of AI agent action requests against strict constraints (e.g. max spend $5,000, 10 executions/hr).
 2. **Multi-Agent Consensus:** Byzantine Fault Tolerant (BFT) vote verification when teams of AI agents must agree before acting.
 3. **Immutable Forensic Audit Chain:** Merkle-chained history checks to track and audit every action an AI agent performs.
-4. **Post-Quantum Cryptography (PQC):** Built on NIST-standardized Dilithium5 signatures & Kyber1024 envelope encryption to ensure un-hackable, future-proof identity.
+4. **Post-Quantum Cryptography (PQC):** Built on NIST-standardized Dilithium5 signatures & Kyber1024 envelope encryption for tamper-evident, future-proof identity.
 
 Try it out:
 ```bash
