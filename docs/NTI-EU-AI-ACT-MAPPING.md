@@ -73,18 +73,21 @@ receipts written over a period and reports what it verified:
 
 ```bash
 python nti_report.py receipts.jsonl --key-file issuer-public.hex \
-    --observed 6 --out report.json --sign-key issuer-key.json
+    --observed 6 --out report.json
 ```
 
 ```
 window     2026-11-02T08:14:03Z .. 2026-11-27T16:22:30Z  (receipts)
-issuer     sha256:02c2dc0ad2ad12bb5d41cc4b4602a362c67f7dc42daee2e4bcc7686497337492
+issuer     sha256:fefce0212106b3065f8bffba1ab52279c5a718f40bdab88617df124aa48b755e
 receipts   5  verified 5  failed 0
 verdicts   ALLOW=3, DENY=2
 root       17463e6ea45464778711b1a03f004900ca74f4dcee3fd8f1687076324da81da2
 coverage   5 recorded / 6 observed  (operator)
-signature  sha256:02c2dc0ad2ad12bb5d41cc4b4602a362c67f7dc42daee2e4bcc7686497337492
 ```
+
+That output is from the pack shipped in `docs/eu-article-12/`: `receipts.jsonl`,
+`issuer-public-key.hex` and `report.json`. The report there is unsigned, because
+the signing key stays with the operator; `--sign-key` adds the signature line.
 
 What each line answers:
 
@@ -95,8 +98,8 @@ What each line answers:
   so the pack covers this file and no other.
 - **coverage** — receipts recorded against actions the operator observed. The
   tool does not observe the system; it states whose count it is using.
-- **signature** — the report itself is signed, so the summary can be checked the
-  same way as the receipts it summarises.
+- **signature** — when `--sign-key` is used, the report itself is signed, so the
+  summary can be checked the same way as the receipts it summarises.
 
 The window is read from the receipts themselves: `recorded_at` sits inside the
 signed body of every schema v3 receipt, so the period cannot be widened or

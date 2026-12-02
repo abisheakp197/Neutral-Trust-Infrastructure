@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Article 12 evidence you can check yourself</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--border:#30363d;--text:#c9d1d9;--head:#f0f6fc;--accent:#58a6ff;--code:#010409;--green:#3fb950;--amber:#d29922}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  body{background:var(--bg);color:var(--text);line-height:1.65}
+  .wrap{max-width:860px;margin:0 auto;padding:56px 22px}
+  h1{color:var(--head);font-size:2.1rem;line-height:1.25;margin-bottom:14px}
+  h2{color:var(--head);font-size:1.25rem;margin:38px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+  p{margin:12px 0}
+  .lede{font-size:1.06rem;color:var(--text)}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86rem}
+  code{background:var(--code);border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+  pre{background:var(--code);border:1px solid var(--border);border-radius:8px;padding:16px;overflow-x:auto;margin:14px 0}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:.92rem}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{color:var(--head);font-weight:600}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .files{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:16px 0}
+  .file{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 16px}
+  .file strong{color:var(--head);display:block;margin-bottom:4px}
+  .file span{font-size:.84rem;color:var(--text)}
+  .ok{color:var(--green)}
+  .warn{color:var(--amber)}
+  .muted{color:#8b949e;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Article 12 evidence you can check yourself</h1>
+
+<p class="lede">A high-risk AI system under Annex III has had to keep Article 12 records
+since 2 August 2026. This page ships a real evidence pack and the commands that
+check it. Nothing here needs an account, a private key, or trust in whoever
+produced the file.</p>
+
+<h2>The pack</h2>
+
+<div class="files">
+  <div class="file"><strong><a href="receipts.jsonl">receipts.jsonl</a></strong><span>Five decisions, one signed receipt per line.</span></div>
+  <div class="file"><strong><a href="issuer-public-key.hex">issuer-public-key.hex</a></strong><span>The only thing needed to verify them.</span></div>
+  <div class="file"><strong><a href="report.json">report.json</a></strong><span>The summary a period report produces.</span></div>
+</div>
+
+<p class="muted">The receipts are synthetic: a demonstration system, not a customer. The
+cryptography is real, and the checks below are the same ones you would run on a
+production export.</p>
+
+<h2>Check it</h2>
+
+<pre>pip install ube-foundation
+git clone https://github.com/abisheakp197/Neutral-Trust-Infrastructure
+cd Neutral-Trust-Infrastructure
+
+python integrations/agentic-datacenter/nti_report.py \
+    docs/eu-article-12/receipts.jsonl \
+    --key-file docs/eu-article-12/issuer-public-key.hex \
+    --observed 6</pre>
+
+<pre>window     2026-11-02T08:14:03Z .. 2026-11-27T16:22:30Z  (receipts)
+issuer     sha256:fefce0212106b3065f8bffba1ab52279c5a718f40bdab88617df124aa48b755e
+receipts   5  verified 5  failed 0
+verdicts   ALLOW=3, DENY=2
+root       17463e6ea45464778711b1a03f004900ca74f4dcee3fd8f1687076324da81da2
+coverage   5 recorded / 6 observed  (operator)</pre>
+
+<p>One receipt at a time, if you prefer:</p>
+
+<pre>head -1 docs/eu-article-12/receipts.jsonl &gt; /tmp/one.json
+python integrations/agentic-datacenter/verify_pq_receipt.py /tmp/one.json \
+    --key docs/eu-article-12/issuer-public-key.hex</pre>
+
+<pre>key_id      sha256:fefce0212106b3065f8bffba1ab52279c5a718f40bdab88617df124aa48b755e
+merkle_root 2146e2fe65552bc43c707fe6279b25bb6d8c5a331123709e73bffc5beb6fd37f
+leaves      4
+verdict     ALLOW  []
+<span class="ok">OK          root recomputed, signature verified</span></pre>
+
+<h2>What a pass means</h2>
+
+<table>
+  <tr><th>Check</th><th>What it establishes</th></tr>
+  <tr><td>The root recomputes from the four leaves</td><td>The receipt's inputs — the request, the engine's input and answer, the decision — are the ones that were signed. Editing any of them changes the root.</td></tr>
+  <tr><td>The signature verifies with the public key</td><td>The decision was made by the holder of the private key, and the receipt was not altered afterwards.</td></tr>
+  <tr><td>The window is read from the receipts</td><td>Each receipt carries <code>recorded_at</code> inside the signed body, so the period cannot be widened or narrowed after the fact.</td></tr>
+  <tr><td>The archive root covers the file</td><td>This report covers these receipts and no others. Adding, removing or reordering a line changes the root.</td></tr>
+</table>
+
+<h2>What it does not mean</h2>
+
+<table>
+  <tr><th>Limit</th><th>Why it matters to you</th></tr>
+  <tr><td>Coverage is the operator's count</td><td><code>--observed 6</code> was supplied by the operator. The tool does not watch the system, so it cannot prove that every action produced a receipt. Ask for the gateway log alongside the pack.</td></tr>
+  <tr><td>A denial is not proof the action failed</td><td>A <code>DENY</code> receipt proves a decision to refuse was recorded and signed. It is not evidence that the action did not happen by another route.</td></tr>
+  <tr><td>No quality system, no risk file</td><td>Article 12 is one obligation. This produces evidence for it, and does not touch Article 9, 10, 17 or Annex IV.</td></tr>
+  <tr><td>Not a legal opinion</td><td>Whether a system is high-risk, and whether this evidence satisfies your assessment, is a judgement for the deployer and the assessor.</td></tr>
+</table>
+
+<h2>Mapping</h2>
+
+<table>
+  <tr><th>Obligation</th><th>What the pack contains</th></tr>
+  <tr><td>Art. 12(1) — automatic recording</td><td>one receipt written per decision; <code>receipts.jsonl</code></td></tr>
+  <tr><td>Art. 12(2)(a) — situations presenting a risk</td><td><code>DENY</code> receipts, filterable, with the policy that produced them</td></tr>
+  <tr><td>Art. 12(2)(b) — post-market monitoring</td><td>any receipt re-verifiable later from the public key alone</td></tr>
+  <tr><td>Art. 12(2)(c) — monitoring operation</td><td><code>correlation_id</code> per step, plus the coverage line</td></tr>
+  <tr><td>Art. 19 / 26(6) — retention</td><td>append-only JSONL, one archive root per report</td></tr>
+  <tr><td>Art. 15 — integrity</td><td>ML-DSA-87 signature over a Merkle root</td></tr>
+</table>
+
+<h2>On your own logs</h2>
+
+<p>Point the same command at your own export. If a receipt was altered, the report
+names it by index and exits non-zero — it never drops a failing line to make the
+summary look clean.</p>
+
+<pre>python integrations/agentic-datacenter/nti_report.py your-receipts.jsonl \
+    --key-file your-issuer-public-key.hex --observed &lt;actions-in-window&gt; \
+    --out report.json --sign-key your-signing-key.json</pre>
+
+<p class="muted">Full reasoning, including the parts this deliberately does not
+cover: <a href="https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/NTI-EU-AI-ACT-MAPPING.md">NTI-EU-AI-ACT-MAPPING.md</a>.</p>
+
+</div>
+</body>
+</html>
