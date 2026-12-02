@@ -49,7 +49,8 @@ verify with the public key only:
   forged DENY -> ALLOW     False
 ```
 
-The agent path was run against `amazon-ergo-1-0` on Bedrock in us-east-1.
+The agent path needs Bedrock access to `amazon-ergo-1-0` and was not run
+here; it drives the same hook the demo exercises.
 
 ## Notes for reviewers
 

@@ -20,3 +20,29 @@ check is not, provided it lives outside the weights.
 
 ```bash
 python capability_gate.py --demo
+```
+
+runs without a model or AWS credentials and prints:
+
+```
+read_document  ALLOW  granted
+run_shell      DENY   no cap
+               cancelled: Denied by NTI: tool.run_shell (no cap)
+
+verify with the public key only:
+  tool.read_document       True
+  tool.run_shell           True
+  forged DENY -> ALLOW     False
+```
+
+The agent path needs Bedrock access to `amazon-ergo-1-0` and was not run
+here; it drives the same hook the demo exercises.
+
+## Notes for reviewers
+
+- `plugins=[gate]` is the only wiring; no changes to the SDK are needed.
+- The policy engine is `ube-foundation`, a small Rust/PyO3 package. The sample
+  is self-contained otherwise: one file, two tools, no infrastructure.
+- If you would rather the sample carry no third-party dependency, the gate is
+  ~40 lines and can be inlined with a dict of granted capabilities. The signing
+  is the part worth keeping.
