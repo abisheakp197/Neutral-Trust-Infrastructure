@@ -56,6 +56,23 @@ def verdict_of(receipt: dict[str, Any]) -> str:
     return "UNKNOWN"
 
 
+def _window(
+    receipts: list[dict[str, Any]], supplied: dict[str, str] | None
+) -> tuple[dict[str, Any], list[str], int]:
+    stamps = sorted(
+        r["recorded_at"] for r in receipts if isinstance(r.get("recorded_at"), str)
+    )
+    if supplied:
+        start, end = supplied.get("from"), supplied.get("to")
+        outside = sum(
+            1 for s in stamps if (start and s < start) or (end and s > end)
+        )
+        return {**supplied, "source": "operator"}, stamps, outside
+    if stamps:
+        return {"from": stamps[0], "to": stamps[-1], "source": "receipts"}, stamps, 0
+    return {"source": "not supplied"}, stamps, 0
+
+
 def build_report(
     receipts: list[dict[str, Any]],
     public_key_hex: str,
@@ -84,10 +101,22 @@ def build_report(
         coverage["ratio"] = round(len(receipts) / observed, 4) if observed else None
         coverage["complete"] = len(receipts) >= observed
 
+    resolved_window, stamps, outside = _window(receipts, window)
+    notes = ["the archive root commits to the order and content of the receipt roots in this file"]
+    untimed = len(receipts) - len(stamps)
+    if untimed:
+        notes.append(
+            f"{untimed} receipt(s) carry no recorded_at (schema v2); counted, but not placed in time"
+        )
+    if resolved_window["source"] == "receipts":
+        notes.append("the window is the earliest and latest recorded_at in the file")
+    if resolved_window["source"] == "operator" and outside:
+        notes.append(f"{outside} receipt(s) fall outside the supplied window")
+
     return {
         "schema": SCHEMA,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "window": {**(window or {}), "source": "operator"},
+        "window": resolved_window,
         "issuer": {"key_id": verifier.key_id(), "public_key_hex": verifier.public_key_hex()},
         "receipts": {
             "count": len(receipts),
@@ -98,10 +127,7 @@ def build_report(
         "archive_root": archive_root,
         "coverage": coverage,
         "failures": failures,
-        "notes": [
-            "receipts carry no timestamp: the window is supplied by the operator, not read from the file",
-            "the archive root commits to the order and content of the receipt roots in this file",
-        ],
+        "notes": notes,
     }
 
 

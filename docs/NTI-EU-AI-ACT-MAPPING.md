@@ -73,18 +73,17 @@ receipts written over a period and reports what it verified:
 
 ```bash
 python nti_report.py receipts.jsonl --key-file issuer-public.hex \
-    --observed 6 --from 2026-11-01 --to 2026-11-30 \
-    --out report.json --sign-key issuer-key.json
+    --observed 6 --out report.json --sign-key issuer-key.json
 ```
 
 ```
-window     2026-11-01 .. 2026-11-30  (operator)
-issuer     sha256:c1b85e9a1313aa34b5bfa331a5860f74757b757437cb2ec9c4ffda620dc0d75d
+window     2026-11-02T08:14:03Z .. 2026-11-27T16:22:30Z  (receipts)
+issuer     sha256:02c2dc0ad2ad12bb5d41cc4b4602a362c67f7dc42daee2e4bcc7686497337492
 receipts   5  verified 5  failed 0
 verdicts   ALLOW=3, DENY=2
 root       17463e6ea45464778711b1a03f004900ca74f4dcee3fd8f1687076324da81da2
 coverage   5 recorded / 6 observed  (operator)
-signature  sha256:c1b85e9a1313aa34b5bfa331a5860f74757b757437cb2ec9c4ffda620dc0d75d
+signature  sha256:02c2dc0ad2ad12bb5d41cc4b4602a362c67f7dc42daee2e4bcc7686497337492
 ```
 
 What each line answers:
@@ -99,9 +98,15 @@ What each line answers:
 - **signature** — the report itself is signed, so the summary can be checked the
   same way as the receipts it summarises.
 
-Two limits are printed rather than papered over. The window is supplied by the
-operator, because receipts do not yet carry a timestamp. Coverage is a
-comparison against a count the operator supplies, not a measurement.
+The window is read from the receipts themselves: `recorded_at` sits inside the
+signed body of every schema v3 receipt, so the period cannot be widened or
+narrowed after the fact without breaking the signature. Receipts written before
+v3 carry no timestamp; they are counted, and the report says how many could not
+be placed in time.
+
+One limit is printed rather than papered over: coverage is a comparison against
+a count the operator supplies, not a measurement by this tool. The tool does not
+watch the system, and says so.
 
 ## 6. What this does not cover
 
@@ -115,11 +120,10 @@ Being precise here is what makes the rest credible:
 - **Receipts record decisions, not effects.** A `deny` receipt is evidence that
   an action was refused. It is not evidence that the action did not happen
   anyway.
-- **Receipts do not yet carry a timestamp.** The period a report covers is
-  supplied by the operator, so the pack shows which decisions were
-  recorded, not when each one happened. A receipt format that records
-  the time inside the signed body is the next change this document
-  needs; until then, pair the pack with the gateway's own clock.
+- **Schema v2 receipts carry no timestamp.** Version 3 puts `recorded_at`
+  inside the signed body, so a period cannot be re-drawn after the fact. A
+  receipt written before v3 is still verifiable, but it cannot be placed in
+  time; the report counts those separately rather than guessing.
 - **Post-quantum signatures are not required by the regulation.** ML-DSA-87 is a
   hedge against a future verification failure, not a compliance requirement.
   Ed25519 would satisfy Article 15 today; the receipts would not survive the

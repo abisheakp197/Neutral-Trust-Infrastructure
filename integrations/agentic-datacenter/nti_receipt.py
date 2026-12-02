@@ -18,9 +18,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime, timezone
 from typing import Any
 
-SCHEMA = "nti.receipt.pq/2"
+SCHEMA = "nti.receipt.pq/3"
+LEGACY_SCHEMAS = frozenset({"nti.receipt.pq/2"})
 LEAF_PREFIX = "nti-s5-leaf-v1:"
 NODE_PREFIX = "nti-s5-node-v1:"
 ALGORITHM = "ML-DSA-87"
@@ -81,6 +83,7 @@ def build(
     decision: dict[str, Any],
     signing_key: Any,
     correlation_id: str | None = None,
+    recorded_at: str | None = None,
 ) -> dict[str, Any]:
     """Return a signed receipt. `signing_key` is an `ube_foundation.PqcKeyPair`.
 
@@ -92,10 +95,16 @@ def build(
     `correlation_id` names the step this receipt answers, inside the signature,
     so a bundle can match receipts to what happened without trusting the file
     they arrived in.
+
+    Version 3 adds `recorded_at` inside the signed body. Without it a receipt
+    says a decision was made but not when, which leaves the reporting window to
+    whoever holds the file. It defaults to now, in UTC, and a caller replaying a
+    recorded session can pass the time that session simulated.
     """
     leaves = receipt_leaves(request, nti_request, nti_response, decision)
     body: dict[str, Any] = {
         "schema": SCHEMA,
+        "recorded_at": recorded_at or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         # Inside the signed body: a receipt a caller can re-label belongs to no
         # particular step, and their verify-receipts matches by correlation_id.
         "correlation_id": correlation_id,
@@ -114,6 +123,16 @@ def build(
     return body
 
 
+def _valid_timestamp(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
 def verify(receipt: dict[str, Any], verifier: Any) -> list[str]:
     """Check a receipt against a public key. Returns failures; empty means valid.
 
@@ -121,8 +140,12 @@ def verify(receipt: dict[str, Any], verifier: Any) -> list[str]:
     """
     failures: list[str] = []
 
-    if receipt.get("schema") != SCHEMA:
-        failures.append(f"schema is {receipt.get('schema')!r}, expected {SCHEMA!r}")
+    schema = receipt.get("schema")
+    if schema != SCHEMA and schema not in LEGACY_SCHEMAS:
+        failures.append(f"schema is {schema!r}, expected {SCHEMA!r}")
+        return failures
+    if schema == SCHEMA and not _valid_timestamp(receipt.get("recorded_at")):
+        failures.append(f"recorded_at is {receipt.get('recorded_at')!r}, expected an RFC 3339 UTC timestamp")
         return failures
 
     domain = receipt.get("merkle_domain") or {}

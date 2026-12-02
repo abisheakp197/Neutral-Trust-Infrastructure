@@ -11,7 +11,7 @@ import nti_report
 import ube_foundation
 
 
-def make_receipt(key, verdict: str, n: int) -> dict:
+def make_receipt(key, verdict: str, n: int, recorded_at: str | None = None) -> dict:
     nti_request = {"id": f"r{n}", "actor": "agent", "capability": "tool.read", "action": "invoke"}
     response = {"decision": verdict.title(), "reason": "granted" if verdict == "ALLOW" else "no cap"}
     decision = {"schema": "nti.decision/1", "verdict": verdict, "reasons": [response["reason"]]}
@@ -22,6 +22,7 @@ def make_receipt(key, verdict: str, n: int) -> dict:
         decision=decision,
         signing_key=key,
         correlation_id=f"r{n}",
+        recorded_at=recorded_at,
     )
 
 
@@ -66,7 +67,7 @@ def test_coverage_is_operator_supplied_and_says_so(key):
 
     assert supplied["coverage"] == {"recorded": 1, "observed": 4, "source": "operator", "ratio": 0.25, "complete": False}
     assert missing["coverage"]["source"] == "not supplied"
-    assert any("no timestamp" in note for note in missing["notes"])
+    assert missing["window"]["source"] == "receipts"
 
 
 def test_a_signed_report_verifies_and_a_tampered_one_does_not(key):
@@ -86,3 +87,42 @@ def test_a_receipt_from_another_key_fails(key):
     report = nti_report.build_report([make_receipt(other, "ALLOW", 1)], key.public_key_hex())
 
     assert report["receipts"]["failed"] == 1
+
+
+def test_the_window_is_read_from_the_receipts(key):
+    receipts = [
+        make_receipt(key, "ALLOW", 1, recorded_at="2026-11-03T09:00:00Z"),
+        make_receipt(key, "DENY", 2, recorded_at="2026-11-01T07:30:00Z"),
+        make_receipt(key, "ALLOW", 3, recorded_at="2026-11-28T22:15:00Z"),
+    ]
+    report = nti_report.build_report(receipts, key.public_key_hex())
+
+    assert report["window"] == {
+        "from": "2026-11-01T07:30:00Z",
+        "to": "2026-11-28T22:15:00Z",
+        "source": "receipts",
+    }
+    assert report["receipts"]["failed"] == 0
+
+
+def test_an_operator_window_flags_receipts_outside_it(key):
+    receipts = [
+        make_receipt(key, "ALLOW", 1, recorded_at="2026-10-31T23:59:59Z"),
+        make_receipt(key, "ALLOW", 2, recorded_at="2026-11-10T12:00:00Z"),
+    ]
+    report = nti_report.build_report(
+        receipts, key.public_key_hex(), window={"from": "2026-11-01T00:00:00Z", "to": "2026-11-30T23:59:59Z"}
+    )
+
+    assert report["window"]["source"] == "operator"
+    assert any("outside the supplied window" in note for note in report["notes"])
+
+
+def test_untimed_receipts_are_counted_but_not_placed(key):
+    window, stamps, outside = nti_report._window(
+        [{"recorded_at": "2026-11-01T00:00:00Z"}, {"schema": "nti.receipt.pq/2"}], None
+    )
+
+    assert window == {"from": "2026-11-01T00:00:00Z", "to": "2026-11-01T00:00:00Z", "source": "receipts"}
+    assert stamps == ["2026-11-01T00:00:00Z"]
+    assert outside == 0
