@@ -13,7 +13,15 @@ Send two today, two tomorrow. Never all four in one hour — it reads as a campa
 first ANAB-accredited ISO 42001 certification body; has written publicly on what
 ISO 42001 auditors actually test.
 
-To: rfp@schellman.com
+**Address verified:** `danny.manimbo@schellman.com`, printed in his written
+testimony to the New York State Senate (January 2026), together with direct line
+866.254.0000 x156:
+<https://www.nysenate.gov/sites/default/files/admin/structure/media/manage/filefile/a/2026-01/danny-manimbo-schellman-testimony_0.pdf>
+
+This is the only personal address in Tier 1 that is published anywhere verifiable.
+`rfp@schellman.com` is the intake queue — use it only if the direct address bounces.
+
+To: danny.manimbo@schellman.com  (verified — see note)
 Subject: ISO 42001 audits — do you accept operator-signed evidence for AI logs?
 
 > Danny,
@@ -80,7 +88,14 @@ Subject: ISO/IEC 42001 — evidence for AI logs that a client cannot rewrite
 **Context:** Global Product Line Manager for Cybersecurity & AI Certification at
 TÜV SÜD; the named product lead on their ISO/IEC 42001 certification service.
 
-To: info-us@tuvsud.com
+**Address not published.** Searched his author pages, white papers, webinar pages
+and conference bios — no `tuvsud.com` address appears. Data-broker listings
+(RocketReach, WhitePages) offer guesses such as `al@tuvsud.com`; those are
+inferences, not sources, and a bounce costs sender reputation. Route: the verified
+North America inbox with "Attn: Ali Behbahani" in the subject, or register for one
+of his TÜV SÜD webinars and ask in the Q&A.
+
+To: info-us@tuvsud.com  (verified inbox; no personal address published)
 Subject: Attn Ali Behbahani — anchoring requirement for AI Act Article 12 evidence
 
 > Ali,

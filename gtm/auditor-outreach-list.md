@@ -23,7 +23,7 @@ a personal email within a day of appearing.
 
 | Organisation | Contact person (public) | Email | Verify URL | Notes |
 |---|---|---|---|---|
-| Schellman | Danny Manimbo, Managing Principal, AI & ISO practices; Joe Sigman, Manager, AI Assessments & ISO Certification Services | rfp@schellman.com | <https://www.schellman.com/contact-us> | First ANAB-accredited ISO 42001 certification body. 866.254.0000 |
+| Schellman | Danny Manimbo, Managing Principal, AI & ISO practices; Joe Sigman, Manager, AI Assessments & ISO Certification Services | danny.manimbo@schellman.com (personal, published); rfp@schellman.com (intake) | <https://www.nysenate.gov/sites/default/files/admin/structure/media/manage/filefile/a/2026-01/danny-manimbo-schellman-testimony_0.pdf> | First ANAB-accredited ISO 42001 certification body. Direct line 866.254.0000 x156. Address printed in his NY Senate testimony, Jan 2026 |
 | BSI | — | inquiry.msamericas@bsigroup.com; consulting@bsigroup.com | <https://www.bsigroup.com/en-US/contact-us/> | First UKAS-accredited ISO 42001 body; states 100+ ISO 42001 clients |
 | TÜV SÜD | Ali Behbahani, Global Product Line Manager, Cybersecurity & AI Certification | info-us@tuvsud.com | <https://www.tuvsud.com/en/services/management-system-certification/iso-iec-42001> | Publishes a named AI certification product lead |
 | Prescient Assurance | — | saleshelp@prescientassurance.com | <https://www.prescientassurance.com/> | US, SOC 2 and ISO; small enough to answer |
