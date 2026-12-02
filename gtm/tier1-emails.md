@@ -1,0 +1,177 @@
+# Tier 1 emails, ready to send
+
+One email per recipient, individually. Same question every time, different context
+paragraph. No attachments, no CC, plain text.
+
+Send two today, two tomorrow. Never all four in one hour — it reads as a campaign.
+
+---
+
+## 1. Danny Manimbo
+
+**Context:** Managing Principal at Schellman, leads the AI and ISO practices; the
+first ANAB-accredited ISO 42001 certification body; has written publicly on what
+ISO 42001 auditors actually test.
+
+To: rfp@schellman.com
+Subject: ISO 42001 audits — do you accept operator-signed evidence for AI logs?
+
+> Danny,
+>
+> You have written about what ISO 42001 auditors test in practice, which is why I
+> am asking you rather than a sales address.
+>
+> I built a small pack for the AI Act Article 12 side of this: one signed receipt
+> per decision, a Merkle root per period, verifiable offline with only the issuer's
+> public key. It closes "the operator edited the log afterwards". It does not close
+> "the operator chose not to log it", or "the operator set the clock".
+>
+> The question: when your auditors test logging and monitoring controls, is
+> tamper-evidence against the operator's own record enough, or do you expect the
+> root anchored to something the client cannot write — a qualified timestamp or an
+> external log?
+>
+> The pack, if it makes the question concrete (five receipts, two commands, no
+> account): https://abisheakp197.github.io/Neutral-Trust-Infrastructure/eu-article-12/
+>
+> Nothing for sale in this email. I want the assessment view.
+>
+> Abisheak
+
+---
+
+## 2. BSI — Regulatory Services AI team
+
+**Context:** BSI was the first UKAS-accredited body for ISO/IEC 42001 and states
+more than 100 clients working toward it; their ISO 42001 pages refer enquiries to
+the "Regulatory Services AI team".
+
+To: inquiry.msamericas@bsigroup.com
+Cc: —
+Subject: ISO/IEC 42001 — evidence for AI logs that a client cannot rewrite
+
+> Hello,
+>
+> Your ISO/IEC 42001 pages refer AI certification enquiries to the Regulatory
+> Services AI team, so I am writing to that team.
+>
+> I built a small, openly verifiable evidence pack for AI Act Article 12
+> record-keeping: one signed receipt per decision, a Merkle root per reporting
+> period, verification offline with only the issuer's public key. It closes "the
+> operator edited the log afterwards". It does not close "the operator chose not to
+> log it", or "the operator set the clock".
+>
+> The question: in an ISO 42001 or Article 12 assessment, does a client's
+> tamper-evident log suffice, or do your auditors expect the root anchored outside
+> the client's control — a qualified timestamp, an external log, an escrowed root?
+>
+> The pack (five receipts, two commands, no account):
+> https://abisheakp197.github.io/Neutral-Trust-Infrastructure/eu-article-12/
+>
+> Nothing is for sale in this email. I am trying to find out what an assessor signs
+> off on, and yours is the body with the most ISO 42001 clients in view.
+>
+> Abisheak
+
+---
+
+## 3. Ali Behbahani
+
+**Context:** Global Product Line Manager for Cybersecurity & AI Certification at
+TÜV SÜD; the named product lead on their ISO/IEC 42001 certification service.
+
+To: info-us@tuvsud.com
+Subject: Attn Ali Behbahani — anchoring requirement for AI Act Article 12 evidence
+
+> Ali,
+>
+> You are the named product lead for AI certification at TÜV SÜD, so this is a
+> product question rather than a sales one.
+>
+> Article 12 record-keeping has applied to Annex III systems since 2 August 2026. I
+> built a small verifiable pack for it: one signed receipt per decision, a Merkle
+> root per period, verification offline with only the issuer's public key. It closes
+> "the operator edited the log afterwards". It does not close "the operator chose
+> not to log it", or "the operator set the clock".
+>
+> The question: in your AI certification work, is a client's tamper-evident log
+> accepted as Article 12 evidence, or do you require the root anchored to something
+> the client cannot write — a qualified timestamp, an external log, an escrowed
+> root? And if anchoring is required, which mechanism do you accept today?
+>
+> The pack, if useful (five receipts, two commands, no account):
+> https://abisheakp197.github.io/Neutral-Trust-Infrastructure/eu-article-12/
+>
+> Nothing for sale here — I want the certification view before I build the next
+> piece.
+>
+> Abisheak
+
+---
+
+## 4. Prescient Assurance
+
+**Context:** US certification body, SOC 2 and ISO practice; small enough that a
+question reaches the person who does the work.
+
+To: saleshelp@prescientassurance.com
+Subject: Question for your ISO 42001 auditors — operator-signed AI logs
+
+> Hello,
+>
+> A question for whoever runs your ISO 42001 assessments, rather than a sales
+> enquiry.
+>
+> Article 12 record-keeping has applied to Annex III AI systems since 2 August 2026.
+> I built a small verifiable pack for it: one signed receipt per decision, a Merkle
+> root per period, verification offline with only the issuer's public key. It closes
+> "the operator edited the log afterwards". It does not close "the operator chose
+> not to log it", or "the operator set the clock".
+>
+> The question: in your AI assessments, is a client's tamper-evident log accepted,
+> or do your auditors expect the root anchored outside the client's control — a
+> qualified timestamp, an external log, an escrowed root?
+>
+> The pack (five receipts, two commands, no account):
+> https://abisheakp197.github.io/Neutral-Trust-Infrastructure/eu-article-12/
+>
+> Nothing is for sale in this email. I am collecting the assessment view, and small
+> firms tend to answer it straight.
+>
+> Abisheak
+
+---
+
+## 5. Web-form version — A-LIGN, BARR, DNV, DEKRA, Bureau Veritas, SGS, Intertek, Lloyd's Register, TÜV Rheinland
+
+Their contact forms ask for a message and a "how can we help" field. Paste this,
+put "ISO 42001 / AI Act Article 12 evidence" in the subject field.
+
+> I have a question for your ISO 42001 or AI assurance auditors, not a sales
+> enquiry.
+>
+> Article 12 record-keeping has applied to Annex III AI systems since 2 August 2026.
+> I built a small verifiable pack for it: one signed receipt per decision, a Merkle
+> root per period, verification offline with only the issuer's public key. It closes
+> "the operator edited the log afterwards" but not "the operator chose not to log
+> it" or "the operator set the clock".
+>
+> Does your assessment accept a client's tamper-evident log, or do you require the
+> root anchored outside the client's control — a qualified timestamp, an external
+> log, an escrowed root?
+>
+> The pack, if useful: https://abisheakp197.github.io/Neutral-Trust-Infrastructure/eu-article-12/
+>
+> Nothing for sale. I am trying to learn what an assessor signs off on.
+
+---
+
+## What to do with a reply
+
+Any answer that mentions a mechanism (TSA, transparency log, escrow) is a buying
+signal for the next build. Reply with the anchoring follow-up email in
+`gtm/auditor-outreach-list.md`, and end it with the ask that matters: *"if you have
+a client preparing an Annex III file, I will produce the pack from their export at
+no cost."*
+
+Log three columns: sent, replied, forwarded. A forwarded email is worth ten replies.
