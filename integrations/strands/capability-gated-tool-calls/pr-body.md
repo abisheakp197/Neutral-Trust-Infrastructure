@@ -40,9 +40,9 @@ here; it drives the same hook the demo exercises.
 
 ## Notes for reviewers
 
-- `plugins=[gate]` is the only wiring; no changes to the SDK are needed.
-- The policy engine is `ube-foundation`, a small Rust/PyO3 package. The sample
-  is self-contained otherwise: one file, two tools, no infrastructure.
-- If you would rather the sample carry no third-party dependency, the gate is
-  ~40 lines and can be inlined with a dict of granted capabilities. The signing
-  is the part worth keeping.
+- `plugins=[gate]` is the only wiring; no SDK changes, no subclassing.
+- No third-party dependency: `strands-agents` only. An earlier revision used an
+  external policy engine; that is gone. `signed_decisions.py` is an optional
+  extra that installs one, and deleting it leaves the sample working.
+- `samples-catalog.json` is updated and `samples.json` is the regenerated
+  output, so `node generate-samples-manifest.mjs` is a no-op on this branch.

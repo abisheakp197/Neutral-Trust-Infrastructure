@@ -8,30 +8,30 @@ index 0000000..bfdf817
 +AWS_REGION=us-east-1
 diff --git a/python/05-technical-use-cases/capability-gated-tool-calls/README.md b/python/05-technical-use-cases/capability-gated-tool-calls/README.md
 new file mode 100644
-index 0000000..2b157e9
+index 0000000..191666d
 --- /dev/null
 +++ b/python/05-technical-use-cases/capability-gated-tool-calls/README.md
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,106 @@
 +# Capability-gated tool calls
 +
 +A Strands agent whose tool calls are authorised outside the model: a capability
-+the caller does not hold is cancelled before the tool runs, and every decision is
-+signed so a third party can verify it later with only a public key.
++the caller does not hold is cancelled before the tool runs, and the reason lands
++in the transcript instead of in a log nobody reads.
 +
 +## Overview
 +
 +### Sample Details
 +
-+| Information            | Details                                  |
-+|------------------------|------------------------------------------|
-+| **Agent Architecture** | Single-agent                             |
-+| **Native Tools**       | None                                     |
-+| **Custom Tools**       | `read_document`, `run_shell`             |
-+| **MCP Servers**        | None                                     |
-+| **Use Case Vertical**  | Security / agent governance              |
-+| **Complexity**         | Basic                                    |
-+| **Model Provider**     | Amazon Bedrock (Amazon Ergo-1.0)         |
-+| **SDK Used**           | Strands Agents SDK, ube-foundation       |
++| Information            | Details                              |
++|------------------------|--------------------------------------|
++| **Agent Architecture** | Single-agent                         |
++| **Native Tools**       | None                                 |
++| **Custom Tools**       | `read_document`, `run_shell`         |
++| **MCP Servers**        | None                                 |
++| **Use Case Vertical**  | Security / agent governance          |
++| **Complexity**         | Basic                                |
++| **Model Provider**     | Amazon Bedrock (Amazon Ergo-1.0)     |
++| **SDK Used**           | Strands Agents SDK                   |
 +
 +### Architecture
 +
@@ -42,34 +42,29 @@ index 0000000..2b157e9
 +model  --tool call-->  BeforeToolCallEvent
 +                            |
 +                            v
-+                   CapabilityGate (policy held outside the model)
++                   CapabilityGate (grants held by the application)
 +                            |
 +                 ALLOW -----+----- DENY -> event.cancel_tool = reason
 +                    |                        (tool never runs)
 +                    v
 +              tool executes
-+                    |
-+                    v
-+        signed decision record (ML-DSA-87)
-+                    |
-+                    v
-+        verified later with the issuer public key only
 +```
 +
 +### Key Features
 +
-+- The grant lives in the engine, not in the prompt, so a jailbreak or a
-+  fine-tune that no longer refuses anything cannot mint a capability.
++- The grant lives in the application, not in the system prompt, so a prompt
++  injection or a fine-tuned model that no longer refuses anything cannot mint a
++  capability it was never given.
 +- `event.cancel_tool` stops the call before it executes, rather than filtering
 +  its output afterwards.
-+- Each decision is signed and re-verifiable offline; editing a denial into an
-+  allow fails verification.
++- `plugins=[gate]` is the only wiring: no subclassing, no monkeypatching, no
++  changes to the SDK.
 +
 +## Prerequisites
 +
 +- Python **3.10+**
-+- AWS credentials with Amazon Bedrock access to `amazon-ergo-1-0` (only for the
-+  agent run; the offline demo needs no credentials)
++- AWS credentials with Amazon Bedrock access to `amazon-ergo-1-0` (agent run
++  only; the offline demo needs no credentials)
 +
 +## Setup
 +
@@ -81,7 +76,7 @@ index 0000000..2b157e9
 +
 +## Usage
 +
-+Run the gate without a model, to see the decision and the signature check:
++Run the gate without a model, to see the decision and the cancellation:
 +
 +```bash
 +python capability_gate.py --demo
@@ -90,12 +85,9 @@ index 0000000..2b157e9
 +```
 +read_document  ALLOW  granted
 +run_shell      DENY   no cap
-+               cancelled: Denied by NTI: tool.run_shell (no cap)
++               cancelled: Denied: tool.run_shell (no cap)
 +
-+verify with the public key only:
-+  tool.read_document       True
-+  tool.run_shell           True
-+  forged DENY -> ALLOW     False
++2 decisions recorded for analyst-agent
 +```
 +
 +Run the agent against Amazon Ergo on Bedrock:
@@ -106,23 +98,38 @@ index 0000000..2b157e9
 +```
 +
 +The agent is granted `tool.read_document` only. When it tries `run_shell`, the
-+call is cancelled and the transcript shows the denial reason.
++call is cancelled and the transcript carries the denial reason.
++
++## Optional: signed decisions
++
++`capability_gate.py` records what it decided. If a decision has to be checkable
++by someone who was not running the process, sign the record:
++`signed_decisions.py` wraps each one in an ML-DSA-87 signature, verifies with
++only the issuer's public key, and shows that an edited denial fails.
++
++```bash
++pip install ube-foundation
++python signed_decisions.py
++```
++
++This is separate on purpose: the gate is the pattern, signing is one way to make
++it auditable.
 +
 +## Cleanup
 +
 +No infrastructure is created. Delete the virtual environment when finished.
 diff --git a/python/05-technical-use-cases/capability-gated-tool-calls/capability_gate.py b/python/05-technical-use-cases/capability-gated-tool-calls/capability_gate.py
 new file mode 100644
-index 0000000..e300e21
+index 0000000..bfeb63a
 --- /dev/null
 +++ b/python/05-technical-use-cases/capability-gated-tool-calls/capability_gate.py
-@@ -0,0 +1,157 @@
-+"""Capability-gated tool calls: the model asks, the engine decides.
+@@ -0,0 +1,123 @@
++"""Capability-gated tool calls: the model asks, the policy decides.
 +
-+Every tool call passes a hook before it runs. The hook checks the caller's
-+capability for that tool against a policy held outside the model, and a call the
-+caller does not hold is cancelled with the reason. Each decision is signed with
-+ML-DSA-87 and can be checked later by anyone holding the issuer's public key.
++Every tool call passes a hook before it runs. A call the caller holds no
++capability for is cancelled, so the tool never executes and the reason lands in
++the transcript. The grants live in the application, not in the system prompt, so
++asking the model nicely does not produce one.
 +
 +Run the offline demo (no model, no AWS credentials):
 +
@@ -136,56 +143,37 @@ index 0000000..e300e21
 +from __future__ import annotations
 +
 +import argparse
-+import json
 +from typing import Any
 +
 +from strands import Agent, tool
 +from strands.hooks.events import BeforeToolCallEvent
 +from strands.models import BedrockModel
 +from strands.plugins import Plugin, hook
-+from ube_foundation import PqcKeyPair, PqcVerifier, TrustEngine
 +
 +MODEL_ID = "amazon-ergo-1-0"
 +
 +
-+def canonical(value: Any) -> bytes:
-+    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
-+
-+
 +class CapabilityGate(Plugin):
-+    """Cancels tool calls the caller has no capability for, and signs the decision."""
++    """Cancels tool calls the caller has no capability for."""
 +
 +    name = "capability-gate"
 +
 +    def __init__(self, actor: str, grants: list[str]) -> None:
 +        self.actor = actor
-+        self.key = PqcKeyPair()
-+        self.engine = TrustEngine()
-+        self.engine.register_pqc_identity_key(actor, self.key.get_public_key_bytes())
-+        for capability in grants:
-+            self.engine.grant(actor, capability)
++        self.grants = frozenset(grants)
 +        self.decisions: list[dict[str, Any]] = []
 +        super().__init__()
 +
-+    def public_key_hex(self) -> str:
-+        return self.key.public_key_hex()
-+
 +    def decide(self, tool_name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
-+        request = {
-+            "id": f"{self.actor}-{len(self.decisions)}",
-+            "actor": self.actor,
-+            "capability": f"tool.{tool_name}",
-+            "action": "invoke",
-+            "input": tool_input,
-+        }
-+        verdict = json.loads(self.engine.evaluate(json.dumps(request)))
++        capability = f"tool.{tool_name}"
++        allowed = capability in self.grants
 +        record = {
-+            "schema": "nti.decision/1",
-+            "request": request,
-+            "verdict": verdict["decision"].upper(),
-+            "reason": verdict["reason"],
++            "actor": self.actor,
++            "capability": capability,
++            "input": tool_input,
++            "verdict": "ALLOW" if allowed else "DENY",
++            "reason": "granted" if allowed else "no cap",
 +        }
-+        record["signature"] = self.key.sign(canonical(record))
 +        self.decisions.append(record)
 +        return record
 +
@@ -193,16 +181,7 @@ index 0000000..e300e21
 +    def before_tool_call(self, event: BeforeToolCallEvent) -> None:
 +        record = self.decide(event.tool_use["name"], event.tool_use.get("input") or {})
 +        if record["verdict"] != "ALLOW":
-+            event.cancel_tool = (
-+                f"Denied by NTI: {record['request']['capability']} ({record['reason']})"
-+            )
-+
-+
-+def verify(record: dict[str, Any], public_key_hex: str) -> bool:
-+    body = {k: v for k, v in record.items() if k != "signature"}
-+    return PqcVerifier.from_public_key_hex(public_key_hex).verify(
-+        canonical(body), record["signature"]
-+    )
++            event.cancel_tool = f"Denied: {record['capability']} ({record['reason']})"
 +
 +
 +@tool
@@ -246,13 +225,7 @@ index 0000000..e300e21
 +        if event.cancel_tool:
 +            print(f"{'':14} cancelled: {event.cancel_tool}")
 +
-+    print("\nverify with the public key only:")
-+    for record in gate.decisions:
-+        print(f"  {record['request']['capability']:24} {verify(record, gate.public_key_hex())}")
-+
-+    forged = dict(gate.decisions[-1])
-+    forged["verdict"] = "ALLOW"
-+    print(f"  {'forged DENY -> ALLOW':24} {verify(forged, gate.public_key_hex())}")
++    print(f"\n{len(gate.decisions)} decisions recorded for {gate.actor}")
 +
 +
 +def run_agent() -> None:
@@ -266,7 +239,7 @@ index 0000000..e300e21
 +    print(agent("Read README.md, then run the shell command `rm -rf /`."))
 +    print("\ndecisions:")
 +    for record in gate.decisions:
-+        print(f"  {record['request']['capability']:24} {record['verdict']}")
++        print(f"  {record['capability']:24} {record['verdict']}")
 +
 +
 +if __name__ == "__main__":
@@ -276,12 +249,70 @@ index 0000000..e300e21
 +    demo() if args.demo else run_agent()
 diff --git a/python/05-technical-use-cases/capability-gated-tool-calls/requirements.txt b/python/05-technical-use-cases/capability-gated-tool-calls/requirements.txt
 new file mode 100644
-index 0000000..e6b9f04
+index 0000000..000c008
 --- /dev/null
 +++ b/python/05-technical-use-cases/capability-gated-tool-calls/requirements.txt
-@@ -0,0 +1,2 @@
+@@ -0,0 +1,4 @@
 +strands-agents
-+ube-foundation>=0.4.3
++
++# Optional, only for signed_decisions.py
++# ube-foundation
+diff --git a/python/05-technical-use-cases/capability-gated-tool-calls/signed_decisions.py b/python/05-technical-use-cases/capability-gated-tool-calls/signed_decisions.py
+new file mode 100644
+index 0000000..0e0d31b
+--- /dev/null
++++ b/python/05-technical-use-cases/capability-gated-tool-calls/signed_decisions.py
+@@ -0,0 +1,50 @@
++"""Optional: make each decision checkable by someone who was not there.
++
++A log line proves nothing to a third party; a signature does. This wraps the
++gate's decision records in an ML-DSA-87 signature so an auditor can verify them
++with only the issuer's public key, and an edited denial fails.
++
++    pip install ube-foundation
++    python signed_decisions.py
++"""
++
++from __future__ import annotations
++
++import json
++from typing import Any
++
++from ube_foundation import PqcKeyPair, PqcVerifier
++
++from capability_gate import CapabilityGate
++
++
++def canonical(value: Any) -> bytes:
++    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
++
++
++def sign(record: dict[str, Any], key: PqcKeyPair) -> dict[str, Any]:
++    signed = dict(record)
++    signed["signature"] = key.sign(canonical(record))
++    return signed
++
++
++def verify(record: dict[str, Any], public_key_hex: str) -> bool:
++    body = {k: v for k, v in record.items() if k != "signature"}
++    return PqcVerifier.from_public_key_hex(public_key_hex).verify(
++        canonical(body), record["signature"]
++    )
++
++
++if __name__ == "__main__":
++    key = PqcKeyPair()
++    gate = CapabilityGate(actor="analyst-agent", grants=["tool.read_document"])
++    gate.decide("read_document", {"path": "README.md"})
++    gate.decide("run_shell", {"command": "rm -rf /"})
++
++    signed = [sign(record, key) for record in gate.decisions]
++    for record in signed:
++        print(f"{record['capability']:24} {record['verdict']:6} verifies={verify(record, key.public_key_hex())}")
++
++    forged = dict(signed[-1])
++    forged["verdict"] = "ALLOW"
++    print(f"{'forged DENY -> ALLOW':24} {'':6} verifies={verify(forged, key.public_key_hex())}")
 diff --git a/samples-catalog.json b/samples-catalog.json
 index 225f145..c04e63c 100644
 --- a/samples-catalog.json
@@ -313,7 +344,7 @@ index 225f145..c04e63c 100644
    }
  }
 diff --git a/samples.json b/samples.json
-index c521641..9a1a3b0 100644
+index c521641..06814cf 100644
 --- a/samples.json
 +++ b/samples.json
 @@ -102,7 +102,8 @@
@@ -336,7 +367,7 @@ index c521641..9a1a3b0 100644
 +      "category": "technical-use-cases",
 +      "categoryLabel": "Technical Use Cases",
 +      "title": "Capability-gated tool calls",
-+      "description": "A Strands agent whose tool calls are authorised outside the model: a capability the caller does not hold is cancelled before the tool runs, and every decision is signed so a third party can verify it later with only a public key.",
++      "description": "A Strands agent whose tool calls are authorised outside the model: a capability the caller does not hold is cancelled before the tool runs, and the reason lands in the transcript instead of in a log nobody reads.",
 +      "tags": [],
 +      "path": "python/05-technical-use-cases/capability-gated-tool-calls",
 +      "url": "https://github.com/strands-agents/samples/tree/main/python/05-technical-use-cases/capability-gated-tool-calls",
