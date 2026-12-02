@@ -103,7 +103,7 @@ Subject: Attn Ali Behbahani — anchoring requirement for AI Act Article 12 evid
 > You are the named product lead for AI certification at TÜV SÜD, so this is a
 > product question rather than a sales one.
 >
-> Article 12 record-keeping has applied to Annex III systems since 2 August 2026. I
+> Article 12 record-keeping for Annex III systems applies from 2 December 2027. I
 > built a small verifiable pack for it: one signed receipt per decision, a Merkle
 > root per period, verification offline with only the issuer's public key. It closes
 > "the operator edited the log afterwards". It does not close "the operator chose
@@ -137,7 +137,7 @@ Subject: Question for your ISO 42001 auditors — operator-signed AI logs
 > A question for whoever runs your ISO 42001 assessments, rather than a sales
 > enquiry.
 >
-> Article 12 record-keeping has applied to Annex III AI systems since 2 August 2026.
+> Article 12 record-keeping for Annex III AI systems applies from 2 December 2027.
 > I built a small verifiable pack for it: one signed receipt per decision, a Merkle
 > root per period, verification offline with only the issuer's public key. It closes
 > "the operator edited the log afterwards". It does not close "the operator chose
@@ -165,7 +165,7 @@ put "ISO 42001 / AI Act Article 12 evidence" in the subject field.
 > I have a question for your ISO 42001 or AI assurance auditors, not a sales
 > enquiry.
 >
-> Article 12 record-keeping has applied to Annex III AI systems since 2 August 2026.
+> Article 12 record-keeping for Annex III AI systems applies from 2 December 2027.
 > I built a small verifiable pack for it: one signed receipt per decision, a Merkle
 > root per period, verification offline with only the issuer's public key. It closes
 > "the operator edited the log afterwards" but not "the operator chose not to log

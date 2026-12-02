@@ -23,10 +23,15 @@ Article 12(2) requires that logging enable the recording of events relevant for:
 Articles 19 and 26(6) require the logs to be kept for at least six months.
 Article 15 requires accuracy, robustness and cybersecurity.
 
-These obligations apply from **2 August 2026** for Annex III systems, and
-that date has passed: a deployer of an Annex III high-risk system needs
-Article 12 evidence now, not in a future release. Systems covered by
-Article 6(1) follow on **2 August 2027**.
+These obligations apply from **2 December 2027** for Annex III systems, and
+from **2 August 2028** for systems covered by Article 6(1). Regulation (EU)
+2026/1744, the Digital Omnibus on AI, moved both dates from 2 August 2026 and
+2 August 2027 respectively; it entered into force on 27 July 2026.
+
+The deferral removes the crisis, not the lead time. A notified-body engagement
+plus the technical documentation of Annex IV runs 12 to 18 months, and notified
+bodies are still being designated, so a deployer preparing an Annex III file
+starts now rather than in 2027.
 
 ## 2. What is hard about it
 
