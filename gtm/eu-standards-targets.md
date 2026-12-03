@@ -58,3 +58,51 @@ Subject: JTC 21 — what makes a log acceptable to someone who does not trust th
 > If it is already addressed in a document I have missed, a pointer is all I need.
 >
 > Abisheak P
+
+## Who is actively seeking input, with a route
+
+| Person | Body | Address | Evidence they want contact |
+|---|---|---|---|
+| Alexandra Horn | DIN (German standards body), AI standardisation | `alexandra.horn@din.de` | Published as a `mailto` on Bundesnetzagentur's AI standardisation page, in the sentence: "Companies interested in playing a direct part in AI standardisation activities are invited to contact DIN by email." DIN holds the secretariat of NA 043-01-42 GA, the German mirror of JTC 21 |
+| Amelie Victoria Buss | DIN, AI Act standards | not published (postal address only) | Named as "Ihr Kontakt" on DIN's page on the role of European standards in the AI Act |
+
+## Open EU windows, checked 2026-12-03
+
+| Window | Deadline | Fit |
+|---|---|---|
+| FRIA template pilot (AI Office) | 4 Dec 2026 | deployers of high-risk systems only; not applicable |
+| Copyright targeted consultation | 3 Dec 2026 | off-topic |
+| Digital Fairness Act feedback | 15 Jan 2027 | off-topic |
+
+No open Commission call is asking for input on evidence quality. The channel that
+is open, recurring and has real deadlines is the standards route: national mirror
+committees comment on each draft, and the drafts go out for enquiry with a date.
+
+## Email 2 — Alexandra Horn
+
+Subject: Commenting on a JTC 21 draft from outside the national member system
+
+> Ms Horn,
+>
+> Your address is published on the Bundesnetzagentur page inviting companies to
+> contact DIN about taking part in AI standardisation, so I hope this is the right
+> place for a procedural question.
+>
+> I am not in Germany and not a member of a national standards body, so I cannot
+> join NA 043-01-42 GA. I would still like to comment on the AI Act harmonised
+> standards, specifically on how the QMS and conformity assessment drafts treat
+> the evidence a deployer keeps under Article 12 and Article 26(6): whether an
+> operator-signed record is sufficient, or whether the root must be anchored
+> outside the operator's control.
+>
+> Two questions:
+>
+> 1. Is there a route for a non-member to submit a comment on a JTC 21 draft, for
+>    example through a public enquiry or a national body's open consultation?
+> 2. Which of the AI Act drafts currently has an open comment period, and until
+>    when?
+>
+> A pointer to the right page is enough. I would rather use the official channel
+> than write to the committee chair directly.
+>
+> Abisheak P
