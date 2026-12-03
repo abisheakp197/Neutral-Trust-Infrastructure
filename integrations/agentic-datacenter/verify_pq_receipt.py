@@ -12,7 +12,10 @@ Exit status is 0 only when every check passes. What is checked:
 2. the Merkle root recomputes from the leaves it carries (RFC 6962 shape,
    odd node promoted unchanged, with this project's domain prefixes);
 3. the ML-DSA-87 signature verifies over the receipt body, using only the
-   public key, and that key is the one named in the receipt's `key_id`.
+   public key, and that key is the one named in the receipt's `key_id`;
+4. if the receipt carries an RFC 3161 anchor, the timestamp covers this body and
+   was signed by the TSA certificate given with --tsa-cert. Without that
+   certificate an anchored receipt is refused rather than half-checked.
 
 A pass means the decision the receipt records is the decision that was signed
 and that its inputs were not altered afterwards. It does not mean the plant
@@ -33,6 +36,10 @@ import ube_foundation as nti
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--tsa-cert",
+        help="PEM certificate of the timestamp authority, required for an anchored receipt",
+    )
     parser.add_argument(
         "receipt",
         nargs="?",
@@ -62,7 +69,10 @@ def main() -> int:
         print(f"cannot read receipt or key: {error}", file=sys.stderr)
         return 1
 
-    failures = nti_receipt.verify(receipt, verifier)
+    certificate = None
+    if args.tsa_cert:
+        certificate = Path(args.tsa_cert).read_bytes()
+    failures = nti_receipt.verify(receipt, verifier, tsa_certificate_pem=certificate)
     decision = receipt.get("decision") or {}
     print(f"schema      {receipt.get('schema')}")
     print(f"key_id      {verifier.key_id()}")

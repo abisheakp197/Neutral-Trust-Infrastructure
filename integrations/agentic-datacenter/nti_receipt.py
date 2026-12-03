@@ -16,10 +16,13 @@ verifier refuses a receipt naming any other pair.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Any
+
+import rfc3161
 
 SCHEMA = "nti.receipt.pq/3"
 LEGACY_SCHEMAS = frozenset({"nti.receipt.pq/2"})
@@ -84,6 +87,7 @@ def build(
     signing_key: Any,
     correlation_id: str | None = None,
     recorded_at: str | None = None,
+    anchor_token: bytes | None = None,
 ) -> dict[str, Any]:
     """Return a signed receipt. `signing_key` is an `ube_foundation.PqcKeyPair`.
 
@@ -95,6 +99,13 @@ def build(
     `correlation_id` names the step this receipt answers, inside the signature,
     so a bundle can match receipts to what happened without trusting the file
     they arrived in.
+
+    `anchor_token` is a DER RFC 3161 timestamp over the body, from a timestamp
+    authority the issuer does not control. It closes what `recorded_at` cannot:
+    the issuer can backdate its own timestamp, and cannot backdate a token the
+    TSA signed. The imprint covers the body before the anchor is added, and the
+    anchor is inside the signature, so neither can be swapped without breaking
+    the other.
 
     Version 3 adds `recorded_at` inside the signed body. Without it a receipt
     says a decision was made but not when, which leaves the reporting window to
@@ -114,6 +125,15 @@ def build(
         "decision": decision,
         "diagnostics": nti_response.get("chain"),
     }
+    if anchor_token is not None:
+        parsed = rfc3161.parse_token(anchor_token)
+        body["anchor"] = {
+            "kind": "rfc3161",
+            "imprint": rfc3161.imprint(body),
+            "gen_time": parsed["gen_time"],
+            "token_b64": base64.b64encode(anchor_token).decode("ascii"),
+        }
+
     public_hex = signing_key.public_key_hex()
     body["signature"] = {
         "alg": ALGORITHM,
@@ -133,7 +153,11 @@ def _valid_timestamp(value: Any) -> bool:
     return True
 
 
-def verify(receipt: dict[str, Any], verifier: Any) -> list[str]:
+def verify(
+    receipt: dict[str, Any],
+    verifier: Any,
+    tsa_certificate_pem: bytes | str | None = None,
+) -> list[str]:
     """Check a receipt against a public key. Returns failures; empty means valid.
 
     `verifier` is an `ube_foundation.PqcVerifier`, which needs no secret key.
@@ -175,5 +199,9 @@ def verify(receipt: dict[str, Any], verifier: Any) -> list[str]:
     body = {key: value for key, value in receipt.items() if key != "signature"}
     if not verifier.verify(canonical_bytes(body), signature.get("value", "")):
         failures.append("ML-DSA-87 signature does not verify over the receipt body")
+
+    if "anchor" in receipt:
+        without_anchor = {key: value for key, value in body.items() if key != "anchor"}
+        failures.extend(rfc3161.verify_anchor(receipt, without_anchor, tsa_certificate_pem))
 
     return failures
