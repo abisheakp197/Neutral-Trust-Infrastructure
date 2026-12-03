@@ -90,6 +90,7 @@ verdict     ALLOW  []
   <tr><td>The root recomputes from the four leaves</td><td>The receipt's inputs — the request, the engine's input and answer, the decision — are the ones that were signed. Editing any of them changes the root.</td></tr>
   <tr><td>The signature verifies with the public key</td><td>The decision was made by the holder of the private key, and the receipt was not altered afterwards.</td></tr>
   <tr><td>The window is read from the receipts</td><td>Each receipt carries <code>recorded_at</code> inside the signed body, so the period cannot be widened or narrowed after the fact.</td></tr>
+  <tr><td>A receipt can be anchored to a third-party timestamp</td><td>An RFC 3161 token from a timestamp authority covers the receipt body and sits inside the signature, so a record the authority signed cannot be backdated afterwards. A verifier refuses an anchored receipt unless it is given that authority's certificate, because an unverified token proves nothing.</td></tr>
   <tr><td>The archive root covers the file</td><td>This report covers these receipts and no others. Adding, removing or reordering a line changes the root.</td></tr>
 </table>
 
@@ -97,6 +98,7 @@ verdict     ALLOW  []
 
 <table>
   <tr><th>Limit</th><th>Why it matters to you</th></tr>
+  <tr><td>Without an anchor, the clock is the issuer's</td><td><code>recorded_at</code> records what the operator asserted, not when the record existed. Where the time itself is disputed, ask for an RFC 3161 token from an authority the operator does not control.</td></tr>
   <tr><td>Coverage is the operator's count</td><td><code>--observed 6</code> was supplied by the operator. The tool does not watch the system, so it cannot prove that every action produced a receipt. Ask for the gateway log alongside the pack.</td></tr>
   <tr><td>A denial is not proof the action failed</td><td>A <code>DENY</code> receipt proves a decision to refuse was recorded and signed. It is not evidence that the action did not happen by another route.</td></tr>
   <tr><td>No quality system, no risk file</td><td>Article 12 is one obligation. This produces evidence for it, and does not touch Article 9, 10, 17 or Annex IV.</td></tr>
