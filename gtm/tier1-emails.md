@@ -88,6 +88,12 @@ Subject: ISO/IEC 42001 — evidence for AI logs that a client cannot rewrite
 **Context:** Global Product Line Manager for Cybersecurity & AI Certification at
 TÜV SÜD; the named product lead on their ISO/IEC 42001 certification service.
 
+**Title verified 2026-12-03:** tuvsud.com's own ISO/IEC 42001 page prints "Ali
+Behbahani, Global Product Line Manager, Cybersecurity & AI Certification". His
+LinkedIn describes designing "certification services for emerging AI standards,
+including ISO 42001 and EU AI Act", and lists him in Atlanta — so the North
+America inbox is the correct route, not a fallback.
+
 **Address not published.** Searched his author pages, white papers, webinar pages
 and conference bios — no `tuvsud.com` address appears. Data-broker listings
 (RocketReach, WhitePages) offer guesses such as `al@tuvsud.com`; those are
@@ -100,25 +106,36 @@ Subject: Attn Ali Behbahani — anchoring requirement for AI Act Article 12 evid
 
 > Ali,
 >
-> You are the named product lead for AI certification at TÜV SÜD, so this is a
-> product question rather than a sales one.
+> You lead TÜV SÜD's AI certification portfolio and are already building services
+> against the EU AI Act, so this is a question about assessment criteria rather
+> than a sales note.
 >
-> Article 12 record-keeping for Annex III systems applies from 2 December 2027. I
-> built a small verifiable pack for it: one signed receipt per decision, a Merkle
-> root per period, verification offline with only the issuer's public key. It closes
-> "the operator edited the log afterwards". It does not close "the operator chose
-> not to log it", or "the operator set the clock".
+> Article 12 requires high-risk systems to record events, and the obligation
+> applies to Annex III systems from 2 December 2027. When a client brings you a
+> log as evidence, someone has to decide what makes it acceptable. Three
+> possibilities exist and they are not equivalent:
 >
-> The question: in your AI certification work, is a client's tamper-evident log
-> accepted as Article 12 evidence, or do you require the root anchored to something
-> the client cannot write — a qualified timestamp, an external log, an escrowed
-> root? And if anchoring is required, which mechanism do you accept today?
+> - the operator's own log, unanchored;
+> - records signed by the operator, so an edit is detectable;
+> - records anchored outside the operator's control, so deletion and rewriting are
+>   visible too.
 >
-> The pack, if useful (five receipts, two commands, no account):
+> The first is what most clients have. The second is achievable today and cheap.
+> The third needs a qualified timestamp or an external log, and costs more.
+>
+> The question: which of these does TÜV SÜD accept as Article 12 evidence today,
+> and where is the line drawn in your assessment? A one-line answer is enough.
+>
+> For context, not as a pitch: I built a worked example of the second class —
+> five signed receipts, a Merkle root per period, verified offline with only the
+> issuer's public key, no account needed. It shows what "signed by the operator"
+> buys, and explicitly what it does not: it cannot prove an action was recorded at
+> all, and it cannot prove the clock was honest.
+>
 > https://abisheakp197.github.io/Neutral-Trust-Infrastructure/eu-article-12/
 >
-> Nothing for sale here — I want the certification view before I build the next
-> piece.
+> I am not selling certification software. I want to know what a certificate will
+> require before building the next piece.
 >
 > Abisheak
 
