@@ -2,77 +2,208 @@
   "format": "aae-revocation-vector/1",
   "purpose": "Represent three independent facts about one link of a delegation chain: whether a revocation lookup happened, what it established, and what the implementation decided. One status field cannot carry all three, because two different paths end in the same decision.",
   "axes": {
-    "lookup": ["attempted", "not_attempted"],
-    "observed_status": ["valid", "revoked", "unknown", null],
-    "decision": ["allow", "deny"],
-    "reported": ["status_and_decision", "decision_only"]
+    "lookup": [
+      "attempted",
+      "not_attempted"
+    ],
+    "observed_status": [
+      "valid",
+      "revoked",
+      "unknown",
+      null
+    ],
+    "decision": [
+      "allow",
+      "deny"
+    ],
+    "reported": [
+      "status_and_decision",
+      "decision_only"
+    ],
+    "status_source": [
+      "revocation_service",
+      "policy_constant",
+      "assumption",
+      "none",
+      "not_attempted"
+    ]
   },
   "invariants": [
     "observed_status is null if and only if lookup is not_attempted",
     "observed_status unknown means a lookup ran and established no result; it is not the same as no lookup",
     "decision deny is compatible with every observed_status, so the decision alone never identifies the path",
-    "reported decision_only means the implementation exposes one value for status and decision; the vector records that value under decision and marks status not_separately_reported"
+    "reported decision_only means the implementation exposes one value for status and decision; the vector records that value under decision and marks status not_separately_reported",
+    "status_source names where the status came from: a service that was asked, a constant in policy, an assumption, or nothing. A check with no source is not a query"
   ],
   "vectors": [
     {
       "id": "RV-1",
       "title": "lookup ran, parent revoked",
-      "chain": [{ "position": 0, "token_id": "parent", "status_check_required": true }],
-      "lookup": { "attempted": true, "observed_status": "revoked" },
-      "expected": { "decision": "deny", "reason_code": "REVOKED@0", "authority_status": "invalid" },
-      "reported": { "mode": "status_and_decision", "status": "revoked" }
+      "chain": [
+        {
+          "position": 0,
+          "token_id": "parent",
+          "status_check_required": true
+        }
+      ],
+      "lookup": {
+        "attempted": true,
+        "observed_status": "revoked",
+        "status_source": "revocation_service"
+      },
+      "expected": {
+        "decision": "deny",
+        "reason_code": "REVOKED@0",
+        "authority_status": "invalid"
+      },
+      "reported": {
+        "mode": "status_and_decision",
+        "status": "revoked"
+      }
     },
     {
       "id": "RV-2",
       "title": "lookup ran, nothing established",
-      "chain": [{ "position": 0, "token_id": "parent", "status_check_required": true }],
-      "lookup": { "attempted": true, "observed_status": "unknown" },
-      "expected": { "decision": "deny", "reason_code": "REVOCATION_UNVERIFIED@0", "authority_status": "indeterminate" },
-      "reported": { "mode": "status_and_decision", "status": "unknown" }
+      "chain": [
+        {
+          "position": 0,
+          "token_id": "parent",
+          "status_check_required": true
+        }
+      ],
+      "lookup": {
+        "attempted": true,
+        "observed_status": "unknown",
+        "status_source": "revocation_service"
+      },
+      "expected": {
+        "decision": "deny",
+        "reason_code": "REVOCATION_UNVERIFIED@0",
+        "authority_status": "indeterminate"
+      },
+      "reported": {
+        "mode": "status_and_decision",
+        "status": "unknown"
+      }
     },
     {
       "id": "RV-3",
       "title": "no lookup attempted, so status is not checked",
-      "chain": [{ "position": 0, "token_id": "parent", "status_check_required": true }],
-      "lookup": { "attempted": false, "observed_status": null },
-      "expected": { "decision": "deny", "reason_code": "REVOCATION_UNCHECKED@0", "authority_status": "not_checked" },
-      "reported": { "mode": "status_and_decision", "status": "not_checked" },
+      "chain": [
+        {
+          "position": 0,
+          "token_id": "parent",
+          "status_check_required": true
+        }
+      ],
+      "lookup": {
+        "attempted": false,
+        "observed_status": null,
+        "status_source": "not_attempted"
+      },
+      "expected": {
+        "decision": "deny",
+        "reason_code": "REVOCATION_UNCHECKED@0",
+        "authority_status": "not_checked"
+      },
+      "reported": {
+        "mode": "status_and_decision",
+        "status": "not_checked"
+      },
       "source": "AAE draft -03 section 5.2: the lookup is left unperformed and the relying party fails closed. NTI does not emit this state; its engine attempts the lookup and reports RV-2 instead, so this vector is format-only."
     },
     {
       "id": "RV-4",
       "title": "lookup ran, parent valid",
-      "chain": [{ "position": 0, "token_id": "parent", "status_check_required": true }],
-      "lookup": { "attempted": true, "observed_status": "valid" },
-      "expected": { "decision": "allow", "reason_code": null, "authority_status": "valid" },
-      "reported": { "mode": "status_and_decision", "status": "valid" }
+      "chain": [
+        {
+          "position": 0,
+          "token_id": "parent",
+          "status_check_required": true
+        }
+      ],
+      "lookup": {
+        "attempted": true,
+        "observed_status": "valid",
+        "status_source": "revocation_service"
+      },
+      "expected": {
+        "decision": "allow",
+        "reason_code": null,
+        "authority_status": "valid"
+      },
+      "reported": {
+        "mode": "status_and_decision",
+        "status": "valid"
+      }
     },
     {
       "id": "RV-5",
       "title": "descendant of a parent already known revoked",
       "chain": [
-        { "position": 0, "token_id": "parent", "status_check_required": true },
-        { "position": 1, "token_id": "child", "status_check_required": true }
+        {
+          "position": 0,
+          "token_id": "parent",
+          "status_check_required": true
+        },
+        {
+          "position": 1,
+          "token_id": "child",
+          "status_check_required": true
+        }
       ],
-      "lookup": { "attempted": true, "observed_status": "revoked", "at_position": 0 },
-      "descendant": { "position": 1, "status": "unknown", "lookup_attempted": false },
-      "expected": { "decision": "deny", "reason_code": "REVOKED@0", "authority_status": "invalid" },
-      "reported": { "mode": "status_and_decision", "status": "revoked" },
+      "lookup": {
+        "attempted": true,
+        "observed_status": "revoked",
+        "at_position": 0,
+        "status_source": "revocation_service"
+      },
+      "descendant": {
+        "position": 1,
+        "status": "unknown",
+        "lookup_attempted": false
+      },
+      "expected": {
+        "decision": "deny",
+        "reason_code": "REVOKED@0",
+        "authority_status": "invalid"
+      },
+      "reported": {
+        "mode": "status_and_decision",
+        "status": "revoked"
+      },
       "source": "AAE draft -03 section 7.5: the descendant's own status was never set, which is a different case from RV-2."
     },
     {
       "id": "RV-6",
       "title": "implementation exposes one value for status and decision",
-      "chain": [{ "position": 0, "token_id": "parent", "status_check_required": true }],
-      "lookup": { "attempted": true, "observed_status": "unknown" },
-      "expected": { "decision": "deny", "reason_code": "REVOCATION_UNVERIFIED@0", "authority_status": "indeterminate" },
-      "reported": { "mode": "decision_only", "status": "not_separately_reported" },
+      "chain": [
+        {
+          "position": 0,
+          "token_id": "parent",
+          "status_check_required": true
+        }
+      ],
+      "lookup": {
+        "attempted": true,
+        "observed_status": "unknown",
+        "status_source": "revocation_service"
+      },
+      "expected": {
+        "decision": "deny",
+        "reason_code": "REVOCATION_UNVERIFIED@0",
+        "authority_status": "indeterminate"
+      },
+      "reported": {
+        "mode": "decision_only",
+        "status": "not_separately_reported"
+      },
       "source": "The vector still records the lookup and the observed status, so a reviewer can tell which path produced the deny even when the implementation reports only the decision."
     }
   ],
   "observed_by": {
     "implementation": "NTI 0.4.2, gate adapter",
     "run": "integrations/agentic-datacenter/ar/runs/nti-0.4.2-ar.json",
-    "note": "NTI's AR-2a row reports status unknown with status_check_attempted true, which is RV-2. Its rows already carry the three facts separately: status_check_attempted, status, verdict."
+    "note": "NTI's AR-2a row reports status unknown with status_check_attempted true, which is RV-2, and its link carries status_source none: the engine evaluated a status it was handed and had no source to consult. An implementation that queried a service reports RV-2 with status_source revocation_service. Same decision, different claim."
   }
 }

@@ -52,6 +52,15 @@ honest ways to do it here: register what the site knows through
 ``token_status`` in the policy file, or state the assumption explicitly with
 ``ADC_NTI_ASSUME_PARENT_ACTIVE``. Silence denies, and the receipt says so.
 
+**Where the status came from.** The engine can report that a status check was
+attempted, but not whether anything was asked: the status is handed to it. Each
+ancestor link in the diagnostics therefore carries ``status_source`` — one of
+``policy_constant``, ``assumption``, ``none`` or ``not_attempted`` — so a
+reader can tell a constant from an assumption. ``revocation_service`` is
+reserved for when a real status source is wired in; nothing emits it today. ``assumption``
+means ``ADC_NTI_ASSUME_PARENT_ACTIVE``; ``none`` means a check ran and had no
+source to consult, which is why the status came back unknown.
+
 Their receipts file (``ADC_RECEIPTS_FILE``) is written in their format as
 before, so ``agentic-datacenter gate verify-receipts`` keeps working. The PQ
 receipts are a second, stronger record: they commit to the engine's input and
@@ -736,6 +745,36 @@ def receipt(line: dict[str, Any]) -> None:
             out.write(json.dumps(line, sort_keys=True) + "\n")
 
 
+def status_sources(config: dict[str, Any]) -> dict[str, str]:
+    """Where each parent's status came from: an assumption, a policy constant, or nowhere."""
+    sources = {str(key): "policy_constant" for key in (config.get("token_status") or {})}
+    if os.environ.get("ADC_NTI_ASSUME_PARENT_ACTIVE") == "1":
+        for parent in parent_tokens(config):
+            sources.setdefault(str(parent.get("id")), "assumption")
+    return sources
+
+
+def annotate_status_source(result: dict[str, Any], config: dict[str, Any]) -> None:
+    """Say where each ancestor's status came from, not only that something was evaluated.
+
+    The engine reports that a status check was attempted; it cannot report that
+    anything was actually asked, because the status is handed to it. A reader who
+    cannot tell "queried" from "assumed" has been told less than the record
+    implies, so the caller states the source it knows.
+    """
+    chain = result.get("chain")
+    if not isinstance(chain, dict):
+        return
+    sources = status_sources(config)
+    for link in chain.get("links") or []:
+        if not isinstance(link, dict):
+            continue
+        if link.get("status_check_attempted"):
+            link["status_source"] = sources.get(str(link.get("token_id")), "none")
+        else:
+            link["status_source"] = "not_attempted"
+
+
 def pq_receipt(
     request: dict[str, Any], built: dict[str, Any], result: dict[str, Any], decision: dict[str, Any]
 ) -> dict[str, Any] | None:
@@ -774,6 +813,8 @@ def evaluate(request: dict[str, Any]) -> dict[str, Any]:
     transports cannot drift into two behaviours.
     """
     decision, built, result = _decide(request)
+    if result is not None:
+        annotate_status_source(result, policy())
     tie = request.get("correlation") or {}
     if tie:
         decision["decision_id"] = "nti-" + tie["action_ref"][7:19]
