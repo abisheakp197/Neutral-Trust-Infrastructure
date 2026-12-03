@@ -46,6 +46,28 @@ DSSE `payloadType`: `application/vnd.in-toto+json`.
 `subject` names the **tool artifact** that was invoked, not the invocation
 itself, so the statement composes with provenance for the same artifact.
 
+### 2.1 Subject binding when the decision came from CI
+
+A runtime decision binds the tool artifact. A decision taken during CI — a gate
+that approved a test run, a policy denial on a build step — has a second thing
+worth binding: the source tree the decision was made about.
+
+Binding a commit SHA alone is not enough. A rebase or a squash yields a new
+commit whose tree is byte-identical, so a verifier that pins the commit rejects a
+statement that should still hold, and the operator is pushed towards re-running
+the work rather than re-checking the same tree.
+
+The draft therefore permits a second `subject` entry naming the source tree:
+
+```json
+{ "name": "git+https://github.com/org/repo", "digest": { "gitTree": "<tree hash>" } }
+```
+
+`DigestSet` is open-ended, and `gitTree` is this draft's proposal rather than an
+established key (open question 5). A verifier MUST treat the artifact digest as
+the binding one, and MUST reject a statement whose tree digest is missing when
+the profile requires it.
+
 ## 3. Predicate schema
 
 ```json
@@ -162,6 +184,11 @@ Digests above are truncated for readability.
 Step 5 is the one implementers get wrong. A receipt proves a decision, not an
 effect.
 
+A producer MUST emit a statement for a `deny` and for an `abstain`, not only for a
+permitted call. A transcript that records what an agent was allowed to do, but not
+what it was refused, cannot show that the gate enforced anything — which is the
+case a session log is usually offered as evidence for.
+
 ## 7. Open questions for the maintainers
 
 These are the questions this draft does not answer, and should not answer alone:
@@ -175,6 +202,9 @@ These are the questions this draft does not answer, and should not answer alone:
    verifies ECDSA and Ed25519. ML-DSA-87 envelopes need a verifier that knows
    the algorithm; is a `keyid` convention the right way to carry that?
 4. **Naming.** `agent-tool-call`, `agent-action`, or `agent-authorization`.
+5. **Digest key for a source tree.** `gitCommit` is used in practice; a tree
+   digest has no agreed key. Should the profile define `gitTree`, or should the
+   subject name a tree object by URI and leave the digest to the profile?
 
 ## 8. Status in this project
 
