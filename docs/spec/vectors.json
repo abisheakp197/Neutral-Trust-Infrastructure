@@ -1,0 +1,122 @@
+{
+  "specification": "nti.receipt.pq/3",
+  "version": 1,
+  "generated_by": "integrations/agentic-datacenter/nti_receipt.py",
+  "note": "Leaf values are hex of SHA-256 over the labels 'leaf-0' ... 'leaf-5' so an implementer can reproduce them without this repository.",
+  "canonicalisation": {
+    "rule": "json.dumps(obj, sort_keys=True, separators=(',',':'), ensure_ascii=False).encode('utf-8')",
+    "vectors": [
+      {
+        "object": {
+          "b": 2,
+          "a": 1
+        },
+        "canonical": "{\"a\":1,\"b\":2}",
+        "sha256": "43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777"
+      },
+      {
+        "object": {
+          "verdict": "Allow",
+          "reasons": [
+            "granted"
+          ],
+          "policy": {
+            "id": "p-1",
+            "version": 3
+          }
+        },
+        "canonical": "{\"policy\":{\"id\":\"p-1\",\"version\":3},\"reasons\":[\"granted\"],\"verdict\":\"Allow\"}",
+        "sha256": "7ba2011e2a81b63b45a58b9c4ce272383c34f97478186b3c828a0e1d5ed4b3a4"
+      },
+      {
+        "object": {
+          "note": "café — ünïcode",
+          "n": 1.5,
+          "flag": true,
+          "none": null
+        },
+        "canonical": "{\"flag\":true,\"n\":1.5,\"none\":null,\"note\":\"café — ünïcode\"}",
+        "sha256": "33da7827896a9a1adbc51a6bd75a16dc1fffff357f00591df44896b11487e26d"
+      },
+      {
+        "object": {
+          "nested": {
+            "z": [
+              3,
+              2,
+              1
+            ],
+            "y": {
+              "x": "end"
+            }
+          }
+        },
+        "canonical": "{\"nested\":{\"y\":{\"x\":\"end\"},\"z\":[3,2,1]}}",
+        "sha256": "101933208a63443a8002bc85a12f1430479fec7cc074b4dbe74ea47d64cc16b8"
+      }
+    ]
+  },
+  "merkle": {
+    "leaf_prefix": "nti-s5-leaf-v1:",
+    "node_prefix": "nti-s5-node-v1:",
+    "vectors": [
+      {
+        "count": 1,
+        "leaves": [
+          "d2dbf006f96dd05044a8f63d8f118f23925ba4cc5750f8b6c8e287fd506c8188"
+        ],
+        "root": "73111d3023b82b3a12ad630e25bf503a0da66a1db6dbf1fbc4e5b216c406bb33"
+      },
+      {
+        "count": 2,
+        "leaves": [
+          "d2dbf006f96dd05044a8f63d8f118f23925ba4cc5750f8b6c8e287fd506c8188",
+          "4140bf0e8569ed03ec838871ff2f190e9b3ea86bc083d7e9901049f75f00e855"
+        ],
+        "root": "057abcbd6a970b2385b5a2d682b60dbdc68dc647fd74bacd4509f82e9902dbb5"
+      },
+      {
+        "count": 3,
+        "leaves": [
+          "d2dbf006f96dd05044a8f63d8f118f23925ba4cc5750f8b6c8e287fd506c8188",
+          "4140bf0e8569ed03ec838871ff2f190e9b3ea86bc083d7e9901049f75f00e855",
+          "649837ddcb7e1967086d7d35aaef7b975c513815d96fc6e70015e93a2bfe0f9a"
+        ],
+        "root": "be882d442617fe96f7b74c6e1eefe6a6ef96b6484ea2711adc1104055922a74e"
+      },
+      {
+        "count": 4,
+        "leaves": [
+          "d2dbf006f96dd05044a8f63d8f118f23925ba4cc5750f8b6c8e287fd506c8188",
+          "4140bf0e8569ed03ec838871ff2f190e9b3ea86bc083d7e9901049f75f00e855",
+          "649837ddcb7e1967086d7d35aaef7b975c513815d96fc6e70015e93a2bfe0f9a",
+          "9fde56c376760bd399b82eb8569229a2dff19219411ac71154dfeab2cf502454"
+        ],
+        "root": "08259dc26510219553ced401d1b9aa5d7a86b676eb2dbab00bc817eec2482b5c"
+      },
+      {
+        "count": 5,
+        "leaves": [
+          "d2dbf006f96dd05044a8f63d8f118f23925ba4cc5750f8b6c8e287fd506c8188",
+          "4140bf0e8569ed03ec838871ff2f190e9b3ea86bc083d7e9901049f75f00e855",
+          "649837ddcb7e1967086d7d35aaef7b975c513815d96fc6e70015e93a2bfe0f9a",
+          "9fde56c376760bd399b82eb8569229a2dff19219411ac71154dfeab2cf502454",
+          "697f943b9ec5f90eddda8ae7473f5eb688187e3467f312fefa8677dde255042c"
+        ],
+        "root": "56dadb3895ca11af2995ac3ea7fb8db975571a943d7317fb11a83600c3a045fe"
+      },
+      {
+        "count": 6,
+        "leaves": [
+          "d2dbf006f96dd05044a8f63d8f118f23925ba4cc5750f8b6c8e287fd506c8188",
+          "4140bf0e8569ed03ec838871ff2f190e9b3ea86bc083d7e9901049f75f00e855",
+          "649837ddcb7e1967086d7d35aaef7b975c513815d96fc6e70015e93a2bfe0f9a",
+          "9fde56c376760bd399b82eb8569229a2dff19219411ac71154dfeab2cf502454",
+          "697f943b9ec5f90eddda8ae7473f5eb688187e3467f312fefa8677dde255042c",
+          "fb1ec199d052a3ce6d141a28c2d706a51b99f09c2a8d61243062a046f06b68f1"
+        ],
+        "root": "6da926605baf6b58d6c9684ba94d327058600580b6e70af1f08fcbe74b536416"
+      }
+    ]
+  }
+}

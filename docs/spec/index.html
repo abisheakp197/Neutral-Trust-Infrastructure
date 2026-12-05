@@ -109,6 +109,10 @@ merkle_root      = fold over the level, promoting the last node when the count i
 <h2>8. Versioning</h2>
 <p><code>pq/2</code> receipts remain verifiable. <code>pq/3</code> added <code>recorded_at</code> inside the signed body. A change that alters the signed body or the commitment requires a new schema identifier; a change that adds an algorithm does not.</p>
 
+<h2>9. Conformance vectors</h2>
+<p><a href="vectors.json">vectors.json</a> carries four canonicalisation vectors and six Merkle vectors, with the expected root for one to six leaves. Leaf values are the hex SHA-256 of the labels <code>leaf-0</code> to <code>leaf-5</code>, so an implementer can reproduce every vector without this repository.</p>
+<p>Each root was re-derived by a second implementation written independently of the reference code, and all ten vectors agree. The odd-count case is included because promoting the last node and duplicating it produce different roots, and an implementation that duplicates will pass every even-length test.</p>
+
 <div class="note">
 <strong>Contact.</strong> Comments on this draft: open an issue at
 <a href="https://github.com/abisheakp197/Neutral-Trust-Infrastructure/issues">github.com/abisheakp197/Neutral-Trust-Infrastructure</a>.
