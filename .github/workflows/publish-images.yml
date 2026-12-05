@@ -12,10 +12,12 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   nti-verify:
+    permissions:
+      contents: read
+      packages: write
     name: nti-verify image
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -58,6 +60,9 @@ jobs:
             ${{ env.IMAGE }}:latest
 
   nti-policy:
+    permissions:
+      contents: read
+      packages: write
     name: nti-policy bundle
     runs-on: ubuntu-latest
     timeout-minutes: 15
