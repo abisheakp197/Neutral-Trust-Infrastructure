@@ -11,8 +11,10 @@ Exit status is 0 only when every check passes. What is checked:
 1. the receipt names a schema and Merkle domain this code implements;
 2. the Merkle root recomputes from the leaves it carries (RFC 6962 shape,
    odd node promoted unchanged, with this project's domain prefixes);
-3. the ML-DSA-87 signature verifies over the receipt body, using only the
-   public key, and that key is the one named in the receipt's `key_id`;
+3. the signature verifies over the receipt body, using only the public key,
+   and that key is the one named in the receipt's `key_id`. The algorithm is
+   read from the receipt; --alg says which algorithm the key you supply is for,
+   and a receipt naming an algorithm this build cannot check is refused;
 4. if the receipt carries an RFC 3161 anchor, the timestamp covers this body and
    was signed by the TSA certificate given with --tsa-cert. Without that
    certificate an anchored receipt is refused rather than half-checked.
@@ -30,8 +32,8 @@ import os
 import sys
 from pathlib import Path
 
+import nti_algorithms
 import nti_receipt
-import ube_foundation as nti
 
 
 def main() -> int:
@@ -46,8 +48,14 @@ def main() -> int:
         default="-",
         help="receipt JSON file, or - for standard input (default: -)",
     )
-    parser.add_argument("--key", help="file holding the issuer's ML-DSA-87 public key as hex")
-    parser.add_argument("--key-hex", help="the issuer's ML-DSA-87 public key as hex")
+    parser.add_argument("--key", help="file holding the issuer's public key as hex")
+    parser.add_argument("--key-hex", help="the issuer's public key as hex")
+    parser.add_argument(
+        "--alg",
+        default=nti_algorithms.DEFAULT,
+        help="algorithm the supplied key is for (default: %(default)s); "
+        + "the receipt must name the same one",
+    )
     args = parser.parse_args()
 
     # A key you already trust: given here, or named in the environment so this
@@ -64,7 +72,7 @@ def main() -> int:
     raw = sys.stdin.read() if args.receipt == "-" else Path(args.receipt).read_text(encoding="utf-8")
     try:
         receipt = json.loads(raw)
-        verifier = nti.PqcVerifier.from_public_key_hex(key_hex)
+        verifier = nti_algorithms.verifier(args.alg, key_hex)
     except ValueError as error:
         print(f"cannot read receipt or key: {error}", file=sys.stderr)
         return 1
@@ -75,6 +83,7 @@ def main() -> int:
     failures = nti_receipt.verify(receipt, verifier, tsa_certificate_pem=certificate)
     decision = receipt.get("decision") or {}
     print(f"schema      {receipt.get('schema')}")
+    print(f"alg         {verifier.algorithm}")
     print(f"key_id      {verifier.key_id()}")
     print(f"merkle_root {receipt.get('merkle_root')}")
     print(f"leaves      {len(receipt.get('leaves') or [])}")

@@ -22,13 +22,14 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+import nti_algorithms
 import rfc3161
 
 SCHEMA = "nti.receipt.pq/3"
 LEGACY_SCHEMAS = frozenset({"nti.receipt.pq/2"})
 LEAF_PREFIX = "nti-s5-leaf-v1:"
 NODE_PREFIX = "nti-s5-node-v1:"
-ALGORITHM = "ML-DSA-87"
+ALGORITHM = nti_algorithms.DEFAULT
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -88,8 +89,14 @@ def build(
     correlation_id: str | None = None,
     recorded_at: str | None = None,
     anchor_token: bytes | None = None,
+    algorithm: str | None = None,
 ) -> dict[str, Any]:
-    """Return a signed receipt. `signing_key` is an `ube_foundation.PqcKeyPair`.
+    """Return a signed receipt.
+
+    `signing_key` is an `ube_foundation.PqcKeyPair` (ML-DSA-87, the default) or
+    an `ube_foundation.Ed25519KeyPair`. `algorithm` names which, and must agree
+    with the key: the receipt records the name it was signed under, and a
+    verifier refuses a receipt whose name it cannot check.
 
     Version 2 adds `diagnostics`: what the engine established about each link of
     the delegation chain, including whether a status check was attempted. A
@@ -134,11 +141,11 @@ def build(
             "token_b64": base64.b64encode(anchor_token).decode("ascii"),
         }
 
-    public_hex = signing_key.public_key_hex()
+    signer = nti_algorithms.signer(signing_key, algorithm)
     body["signature"] = {
-        "alg": ALGORITHM,
-        "key_id": "sha256:" + sha256_hex(bytes.fromhex(public_hex)),
-        "value": signing_key.sign(canonical_bytes(body)),
+        "alg": signer.algorithm,
+        "key_id": signer.key_id(),
+        "value": signer.sign(canonical_bytes(body)),
     }
     return body
 
@@ -160,7 +167,10 @@ def verify(
 ) -> list[str]:
     """Check a receipt against a public key. Returns failures; empty means valid.
 
-    `verifier` is an `ube_foundation.PqcVerifier`, which needs no secret key.
+    `verifier` is an `ube_foundation.PqcVerifier` (ML-DSA-87) or
+    `nti_algorithms.verifier(...)` for another algorithm; neither needs a secret
+    key. The algorithm comes from the receipt, so a receipt naming an algorithm
+    this build cannot check is refused, never half-checked.
     """
     failures: list[str] = []
 
@@ -190,15 +200,27 @@ def verify(
         failures.append(f"merkle root is {receipt.get('merkle_root')}, recomputed {expected_root}")
 
     signature = receipt.get("signature") or {}
-    if signature.get("alg") != ALGORITHM:
-        failures.append(f"signature alg is {signature.get('alg')!r}, expected {ALGORITHM!r}")
+    try:
+        named = nti_algorithms.resolve(signature.get("alg"))
+        checker = nti_algorithms.adapt(verifier)
+    except (nti_algorithms.UnknownAlgorithm, TypeError) as error:
+        failures.append(str(error))
         return failures
-    if signature.get("key_id") != verifier.key_id():
+    if checker.algorithm != named.name:
+        failures.append(f"receipt is signed with {named.name}, verifier implements {checker.algorithm}")
+        return failures
+    if not named.implemented:
+        failures.append(
+            f"{named.name} is registered but this build cannot verify it; "
+            "a receipt naming it is refused rather than half-checked"
+        )
+        return failures
+    if signature.get("key_id") != checker.key_id():
         failures.append("receipt was signed by a key other than the one supplied")
 
     body = {key: value for key, value in receipt.items() if key != "signature"}
-    if not verifier.verify(canonical_bytes(body), signature.get("value", "")):
-        failures.append("ML-DSA-87 signature does not verify over the receipt body")
+    if not checker.verify(canonical_bytes(body), signature.get("value", "")):
+        failures.append(f"{named.name} signature does not verify over the receipt body")
 
     if "anchor" in receipt:
         without_anchor = {key: value for key, value in body.items() if key != "anchor"}
