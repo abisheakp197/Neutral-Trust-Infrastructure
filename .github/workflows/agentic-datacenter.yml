@@ -108,7 +108,7 @@ jobs:
           repository: agentic-datacenter/agentic-datacenter
           path: adc
           fetch-depth: 0 # with the tags, for the season's version
-      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - name: Install Agentic-Datacenter for the season lookup
         if: matrix.track == 'stable'
         working-directory: adc
