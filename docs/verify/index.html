@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify an NTI receipt</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfbfa; --fg:#1a1a19; --muted:#6b6b68; --line:#dcdcd7; --ok:#1d6f42; --bad:#a3251f; --panel:#ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --fg:#ececea; --muted:#9a9a96; --line:#2e2e2c; --ok:#6fd08c; --bad:#f08a80; --panel:#1c1c1b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 62rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+  h1 { font-size: 1.6rem; letter-spacing:-0.02em; margin:0 0 .4rem; }
+  .lede { color: var(--muted); margin: 0 0 2rem; max-width: 46rem; }
+  label { display:block; font-size:.82rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:.4rem; }
+  textarea, input { width:100%; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.7rem .8rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.82rem; }
+  textarea { min-height: 18rem; resize: vertical; }
+  .row { display:grid; grid-template-columns: 1fr; gap:1rem; margin-bottom:1rem; }
+  .actions { display:flex; gap:.6rem; flex-wrap:wrap; margin: 1.2rem 0 2rem; }
+  button { font:inherit; font-size:.9rem; padding:.55rem 1.1rem; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+  button:disabled { opacity:.5; cursor:default; }
+  #verdict { font-family: ui-monospace, monospace; font-size:1.05rem; font-weight:600; margin-bottom:1rem; min-height:1.6rem; }
+  #verdict.ok { color:var(--ok); } #verdict.bad { color:var(--bad); }
+  ul.checks { list-style:none; padding:0; margin:0; border-top:1px solid var(--line); }
+  ul.checks li { display:grid; grid-template-columns: 3.2rem 1fr auto; gap:.8rem; padding:.55rem 0; border-bottom:1px solid var(--line); font-size:.88rem; align-items:baseline; }
+  ul.checks .mark { font-family: ui-monospace, monospace; font-weight:600; }
+  ul.checks .mark.ok { color:var(--ok); } ul.checks .mark.bad { color:var(--bad); }
+  ul.checks .detail { color:var(--muted); font-family: ui-monospace, monospace; font-size:.78rem; }
+  footer { margin-top:2.5rem; color:var(--muted); font-size:.82rem; max-width:46rem; }
+  code { font-family: ui-monospace, monospace; font-size:.85em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Verify an NTI receipt</h1>
+  <p class="lede">Paste a receipt and the issuer's public key. Everything runs in this page: the signature, the Merkle root and the committed decision are checked against the bytes you pasted. No server, no account, no private key.</p>
+
+  <div class="row">
+    <div>
+      <label for="receipt">Receipt (JSON)</label>
+      <textarea id="receipt" spellcheck="false" placeholder="{ ... }"></textarea>
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label for="pubkey">Issuer public key (hex, ML-DSA-87)</label>
+      <input id="pubkey" spellcheck="false" placeholder="2592-byte public key as hex">
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="verify">Verify</button>
+    <button id="sample">Load sample</button>
+  </div>
+
+  <div id="verdict"></div>
+  <ul class="checks" id="checks"></ul>
+
+  <footer>
+    The sample is a receipt this project generated and signed; its private key was discarded. Editing any field makes verification fail, which is the point.
+    Verification uses <code>@noble/post-quantum</code> for ML-DSA-87, vendored in <code>vendor/ml-dsa.js</code>.
+  </footer>
+</main>
+
+<script type="module">
+  import { verifyReceipt } from "./nti-verify.mjs";
+
+  const $ = (id) => document.getElementById(id);
+  const verdict = $("verdict");
+  const checks = $("checks");
+
+  function render(result) {
+    verdict.className = result.ok ? "ok" : "bad";
+    verdict.textContent = result.ok ? "VERIFIED" : "NOT VERIFIED";
+    checks.innerHTML = "";
+    for (const c of result.checks) {
+      const li = document.createElement("li");
+      const mark = document.createElement("span");
+      mark.className = "mark " + (c.ok ? "ok" : "bad");
+      mark.textContent = c.ok ? "PASS" : "FAIL";
+      const name = document.createElement("span");
+      name.textContent = c.name;
+      const detail = document.createElement("span");
+      detail.className = "detail";
+      detail.textContent = c.detail;
+      li.append(mark, name, detail);
+      checks.append(li);
+    }
+  }
+
+  async function run() {
+    verdict.className = "";
+    verdict.textContent = "checking…";
+    checks.innerHTML = "";
+    try {
+      const receipt = JSON.parse($("receipt").value);
+      render(await verifyReceipt(receipt, $("pubkey").value));
+    } catch (err) {
+      verdict.className = "bad";
+      verdict.textContent = "NOT VERIFIED";
+      const li = document.createElement("li");
+      li.textContent = "Could not read the input: " + err.message;
+      checks.append(li);
+    }
+  }
+
+  $("verify").addEventListener("click", run);
+
+  $("sample").addEventListener("click", async () => {
+    const [r, k] = await Promise.all([
+      fetch("./sample-receipt.json").then((x) => x.text()),
+      fetch("./sample-pubkey.txt").then((x) => x.text()),
+    ]);
+    $("receipt").value = r.trim();
+    $("pubkey").value = k.trim();
+    run();
+  });
+</script>
+</body>
+</html>
