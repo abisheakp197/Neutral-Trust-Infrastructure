@@ -5,5 +5,8 @@
   "description": "Pinned CI tooling for the Jules automation workflow. Not a published package.",
   "devDependencies": {
     "@google/jules": "0.1.42"
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }
