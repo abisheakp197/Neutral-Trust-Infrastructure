@@ -3,9 +3,16 @@ name: nti-otel
 on:
   push:
     branches: [main]
-    paths: ['integrations/otel-python/**']
+    paths:
+      - 'integrations/otel-python/**'
+      - '.github/workflows/otel-python.yml'
+      - 'requirements/otel-python-*.txt'
   pull_request:
-    paths: ['integrations/otel-python/**']
+    paths:
+      - 'integrations/otel-python/**'
+      - '.github/workflows/otel-python.yml'
+      - 'requirements/otel-python-*.txt'
+  workflow_dispatch:
 
 permissions:
   contents: read
