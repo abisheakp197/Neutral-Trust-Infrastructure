@@ -16,3 +16,4 @@ __pycache__/
 .openhands/
 deploy/nti-proxy/receipts.jsonl
 demo-out/
+*.pdf

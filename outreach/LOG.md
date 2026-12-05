@@ -5,7 +5,7 @@
 | 2026-12-05 | BIS LITD 30 (email to litd30@bis.gov.in) | none issued | sent | Await reply; ask for current wide-circulation document numbers |
 | 2026-12-05 | IndiaAI Safe & Trusted AI (email to fellow2.gpai-india@meity.gov.in) | none issued | sent | Await eligibility answer for individual participation |
 | 2026-12-05 | AI Act Service Desk | **SIP0001645** | submitted, acknowledgement pending | Wait for the written answer; then quote the case number in any follow-up and in the Article 27 submission |
-| — | Article 27 FRIA consultation (EUSurvey) | — | **not submitted** — only the form was printed | Complete and submit; give follow-up consent |
+| 2026-12-05 | Article 27 FRIA consultation (EUSurvey) | **d4c450c5-d087-4da3-a3f1-308d4bf95358** | submitted; contribution ID issued | Keep the PDF of the submitted answers privately; follow-up consent given |
 
 ## Rules that apply to every entry
 
