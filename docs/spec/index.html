@@ -34,6 +34,10 @@
 <p>This document specifies the receipt that NTI issues for each decision an authorisation engine makes about an automated action. A receipt is a record that a decision was made, what it covered, and when — signed so that a third party holding only the issuer's public key can check it without access to the issuer's systems.</p>
 
 <div class="note">
+<strong>Status.</strong> This is a draft specification maintained by a Linux Foundation lab. It has not been adopted by any standards body, and it is not an input to any standardisation process. Comments are welcome; the section below on conformance vectors exists so that an implementer can check an implementation against this text without trusting either.
+</div>
+
+<div class="note">
 <strong>What a receipt proves.</strong> That the recorded decision is the decision that was signed, that its inputs were not altered afterwards, and that the signature was made by the holder of the named key. It does <em>not</em> prove the decision was correct, nor that the action was carried out. Those are separate questions, answered by the engine and the outcome record respectively.
 </div>
 
