@@ -6,7 +6,6 @@ category: info
 submissiontype: IETF
 ipr: trust200902
 area: sec
-workgroup: none
 keyword:
   - post-quantum
   - ML-DSA
