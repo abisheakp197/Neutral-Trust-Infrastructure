@@ -3,14 +3,19 @@
 
 [![License](https://img.shields.io/github/license/abisheakp197/Neutral-Trust-Infrastructure)](LICENSE)
 [![Spec License](https://img.shields.io/badge/Spec%20License-CSL%201.0-lightgrey)](LICENSE-SPEC)
+[![Core build](https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/workflows/python-bindings.yml/badge.svg)](https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/workflows/python-bindings.yml)
+[![PyPI](https://img.shields.io/pypi/v/ube-foundation)](https://pypi.org/project/ube-foundation/)
 [![OpenSSF Best Practices](https://bestpractices.coreinfrastructure.org/projects/10506/badge)](https://bestpractices.coreinfrastructure.org/projects/10506)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/abisheakp197/Neutral-Trust-Infrastructure/badge)](https://scorecard.dev/viewer/?uri=github.com/abisheakp197/Neutral-Trust-Infrastructure)
 [![SLSA Level 1](https://img.shields.io/badge/SLSA-Level%201-blue)](RELEASE.md)
-[![Build Status](https://img.shields.io/badge/Build-Passing-brightgreen.svg)]()
-[![PQC Standard](https://img.shields.io/badge/PQC-NIST%20Dilithium5%20%26%20Kyber1024-purple.svg)]()
-[![SDKs](https://img.shields.io/badge/SDK-Rust%20%26%20Python-orange.svg)]()
+[![Signatures](https://img.shields.io/badge/signatures-ML--DSA--87%20%28FIPS%20204%29-purple)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/)
+[![Spec](https://img.shields.io/badge/spec-pq%2F3-informational)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/)
+[![Vectors](https://img.shields.io/badge/vectors-10%20published-informational)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/vectors.json)
+[![Verifier](https://img.shields.io/badge/verify-in%20your%20browser-success)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/)
 
-> **TL;DR:** NTI is a zero-trust, post-quantum cryptographic security runtime for autonomous AI agents built in Rust with Python bindings (`pip install ube-foundation`). It enforces real-time capability guardrails, BFT multi-agent consensus, and NIST Dilithium5 + Kyber1024 encryption in under 1 millisecond.
+> **Status.** A draft specification maintained by a Linux Foundation lab. It has not been adopted by any standards body, and no approval should be read into the badges above. The core is `ube-foundation` 0.5.0; the schema is `nti.receipt.pq/3`.
+
+> **TL;DR:** NTI is a zero-trust, post-quantum cryptographic security runtime for autonomous AI agents built in Rust with Python bindings (`pip install ube-foundation`). It enforces real-time capability guardrails, BFT multi-agent consensus, and NIST ML-DSA-87 (FIPS 204) signatures and Kyber1024 key encapsulation in under 1 millisecond.
 
 ## Run it in one command
 
