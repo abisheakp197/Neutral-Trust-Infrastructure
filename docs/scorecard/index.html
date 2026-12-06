@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The AI Agent Audit Log Scorecard</title>
+<style>
+  :root { --bg:#0d1117; --fg:#e6edf3; --dim:#8b949e; --line:#30363d; --no:#d29922; --accent:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 56px 24px 96px; }
+  h1 { font-size: 2.1rem; line-height:1.2; margin: 0 0 12px; letter-spacing:-0.02em; }
+  .sub { color:var(--dim); font-size:1.15rem; margin:0 0 8px; }
+  .date { color:var(--dim); font-size:0.9rem; margin:0 0 40px; }
+  h2 { font-size:1.05rem; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:48px 0 14px; }
+  table { width:100%; border-collapse:collapse; font-size:0.95rem; }
+  th, td { text-align:left; padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:600; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; }
+  td.no { color:var(--no); }
+  p { margin: 0 0 14px; }
+  ul { margin:0 0 14px; padding-left:22px; }
+  li { margin-bottom:8px; }
+  a { color:var(--accent); }
+  pre { background:#161b22; border:1px solid var(--line); padding:14px; border-radius:8px; overflow-x:auto; font-size:.86rem; }
+  .note { border-left:3px solid var(--line); padding-left:16px; color:var(--dim); }
+  footer { margin-top:56px; padding-top:20px; border-top:1px solid var(--line); color:var(--dim); font-size:.85rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The AI Agent Audit Log Scorecard</h1>
+<p class="sub">Which of the nine signatories of the 2 December 2026 post-quantum statement can cryptographically prove their agent logs have not been altered?</p>
+<p class="date">Measured 6 December 2026 &middot; corrected whenever evidence appears</p>
+
+<h2>Result</h2>
+<table>
+  <thead>
+    <tr><th>Signatory</th><th>Public verifiable artifact</th><th>What was checked</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Amazon</td><td class="no">No public verifiable artifact found</td><td>security pages, PQC guidance, repository history</td></tr>
+    <tr><td>Anthropic</td><td class="no">No public verifiable artifact found</td><td>disclosure policy, research posts, repository history</td></tr>
+    <tr><td>Apple</td><td class="no">No public verifiable artifact found</td><td>platform security guide, PQ3 documentation, security pages</td></tr>
+    <tr><td>Cloudflare</td><td class="no">No public verifiable artifact found</td><td>research posts, PQC deployment data, repository history</td></tr>
+    <tr><td>Google</td><td class="no">No public verifiable artifact found</td><td>PQC roadmap, transparency reports, repository history</td></tr>
+    <tr><td>Meta</td><td class="no">No public verifiable artifact found</td><td>security and transparency pages, repository history</td></tr>
+    <tr><td>Microsoft</td><td class="no">No public verifiable artifact found</td><td>SymCrypt repository, security pages, trust documentation</td></tr>
+    <tr><td>OpenAI</td><td class="no">No public verifiable artifact found</td><td>security and trust pages, repository history</td></tr>
+    <tr><td>Oracle</td><td class="no">No public verifiable artifact found</td><td>security alerts, PQC guidance, repository history</td></tr>
+  </tbody>
+</table>
+
+<p class="note">NVIDIA and xAI are not signatories of the 2 December 2026 statement and are not scored here. An inaccurate page is worth nothing to anyone.</p>
+
+<h2>What counts as an artifact</h2>
+<p>Something a third party can check without asking the company for permission:</p>
+<ul>
+  <li>a published signature together with its public key and the exact message bytes, verifiable by an implementation the signer did not supply;</li>
+  <li>a Merkle-rooted receipt or log that anyone can verify against a published root;</li>
+  <li>conformance vectors that let a customer test a delivered system before accepting it.</li>
+</ul>
+<p>Marketing claims, audit reports, and statements that a system "supports ML-DSA-87" do not count. A name is a claim. An artifact is evidence.</p>
+
+<h2>Why this matters</h2>
+<p>Post-quantum signature implementations can name one algorithm while computing another. The pre-standardisation Dilithium variant and FIPS 204 ML-DSA produce identical public key and signature sizes, so no length check, no schema check and no self-test separates them. We found exactly that in our own code: correct OID, correct 2592-byte key, correct 4627-byte signature, every self-test passing, every independent verifier rejecting.</p>
+<p>An acceptance criterion of the form "must support ML-DSA-87" is therefore confirmed by the supplier's own code, and a supplier that verifies itself always agrees with itself.</p>
+
+<h2>Check it yourself</h2>
+<p>One command, an implementation the signer did not write:</p>
+<pre>pip install nti-conformance &amp;&amp; nti-conformance \
+  --alg ML-DSA-87 --public-key pub.bin --signature sig.bin --message msg.bin</pre>
+<p>Exit code 0 means an independent FIPS 204 implementation verified the signature. 1 means it did not.</p>
+
+<h2>How to get listed as Yes</h2>
+<p>Publish one artifact and open an issue with the link. It will be verified with the tool above, and the row updated with the artifact URL and the date. Correcting this page is the intended outcome, not a concession.</p>
+
+<footer>
+  <p>This page records what could be found in public sources on the date shown. It is a measurement of published artifacts, not a claim about internal practice: a company may hold exactly such an artifact and simply not publish it. Absence here means "not published where a customer can reach it", which is the only thing a customer can rely on.</p>
+  <p><a href="../verify/">Browser verifier</a> &middot; <a href="../spec/">Specification</a> &middot; <a href="https://github.com/abisheakp197/Neutral-Trust-Infrastructure/issues">Correction: open an issue</a></p>
+</footer>
+
+</main>
+</body>
+</html>

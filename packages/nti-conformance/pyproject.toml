@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nti-conformance"
+version = "0.1.0"
+description = "Verify an ML-DSA signature with an implementation the signer did not write."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+keywords = ["post-quantum", "ML-DSA", "FIPS 204", "conformance", "interoperability"]
+dependencies = ["dilithium-py>=1.5.0"]
+
+[project.scripts]
+nti-conformance = "nti_conformance.cli:main"
+
+[project.urls]
+Homepage = "https://abisheakp197.github.io/Neutral-Trust-Infrastructure/"
+Repository = "https://github.com/abisheakp197/Neutral-Trust-Infrastructure"
+
+[tool.setuptools.packages.find]
+where = ["src"]
