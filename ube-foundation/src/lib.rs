@@ -1,7 +1,7 @@
 //! Neutral Trust Infrastructure (NTI) — Zero-Trust Post-Quantum Runtime & Governance Engine.
 //!
 //! Provides cryptographic capabilities for autonomous AI agents, including post-quantum
-//! Dilithium5 (FIPS 204 ML-DSA-87) signatures, Kyber1024 (FIPS 203 ML-KEM-1024) hybrid AEAD encryption,
+//! ML-DSA-87 (FIPS 204) signatures, Kyber1024 (FIPS 203 ML-KEM-1024) hybrid AEAD encryption,
 //! Ed25519 capabilities, Merkle-tree audit trails, and BFT consensus governance.
 
 pub mod chain;
@@ -15,15 +15,13 @@ use chacha20poly1305::{
     ChaCha20Poly1305, Key, Nonce,
 };
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
-use pqcrypto_dilithium::dilithium5;
+use fips204::ml_dsa_87;
+use fips204::ml_dsa_87::{PrivateKey as MlDsaPrivateKey, PublicKey as MlDsaPublicKey};
+use fips204::traits::{SerDes as FipsSerDes, Signer as FipsSigner, Verifier as FipsVerifier};
 use pqcrypto_kyber::kyber1024;
 use pqcrypto_traits::kem::{
     Ciphertext as KemCiphertextTrait, PublicKey as KemPublicKeyTrait,
     SecretKey as KemSecretKeyTrait, SharedSecret as KemSharedSecretTrait,
-};
-use pqcrypto_traits::sign::{
-    DetachedSignature as SignDetachedSignatureTrait, PublicKey as SignPublicKeyTrait,
-    SecretKey as SignSecretKeyTrait,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1227,7 +1225,7 @@ impl TrustEngine {
     /// Pass `None` to authorize on key possession alone, which is the pre-0.2.0
     /// behaviour and is not recommended for agents holding real authority.
     ///
-    /// The key must be a well-formed ML-DSA-87 (Dilithium5) public key and the
+    /// The key must be a well-formed ML-DSA-87 public key and the
     /// measurement must be a SHA-256 digest. Returns an error for either so a
     /// caller cannot silently pin garbage and then be denied later with no
     /// explanation.
@@ -1237,7 +1235,11 @@ impl TrustEngine {
         public_key_bytes: Vec<u8>,
         workload_measurement_hash: Option<String>,
     ) -> Result<(), String> {
-        dilithium5::PublicKey::from_bytes(&public_key_bytes)
+        let key: [u8; 2592] = public_key_bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| "Invalid ML-DSA-87 identity public key".to_string())?;
+        MlDsaPublicKey::try_from_bytes(key)
             .map_err(|_| "Invalid ML-DSA-87 identity public key".to_string())?;
         let normalized = match &workload_measurement_hash {
             Some(raw) => Some(validate_workload_measurement(raw)?),
@@ -2704,7 +2706,7 @@ pub struct PqcPublicKey {
 }
 
 impl PqcPublicKey {
-    /// Verifies a detached Dilithium5 signature against a message payload.
+    /// Verifies a detached ML-DSA-87 signature against a message payload.
     pub fn verify(&self, message: &[u8], pqc_signature: &PqcSignature) -> bool {
         if self.algorithm != pqc_signature.algorithm {
             return false;
@@ -2713,18 +2715,21 @@ impl PqcPublicKey {
             return false;
         }
 
-        let Ok(pk) = dilithium5::PublicKey::from_bytes(&self.key_bytes) else {
+        let Ok(key): Result<[u8; 2592], _> = self.key_bytes.as_slice().try_into() else {
             return false;
         };
-        let Ok(sig) = dilithium5::DetachedSignature::from_bytes(&pqc_signature.signature) else {
+        let Ok(pk) = MlDsaPublicKey::try_from_bytes(key) else {
+            return false;
+        };
+        let Ok(sig): Result<[u8; 4627], _> = pqc_signature.signature.as_slice().try_into() else {
             return false;
         };
 
-        dilithium5::verify_detached_signature(&sig, message, &pk).is_ok()
+        pk.verify(message, &sig, &[])
     }
 }
 
-/// Post-Quantum KeyPair holding Dilithium5 and Kyber1024 secret keys with auto-zeroization on drop.
+/// Post-Quantum KeyPair holding ML-DSA-87 and Kyber1024 secret keys with auto-zeroization on drop.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PqcKeyPair {
     /// PQC algorithm name.
@@ -2761,38 +2766,50 @@ impl PqcKeyPair {
 
     /// Generates a new `PqcKeyPair` with specified algorithm identifier.
     pub fn generate_with_algorithm(algo: &str) -> Self {
-        let (dilithium_pk, dilithium_sk) = dilithium5::keypair();
+        let (dilithium_pk, dilithium_sk) =
+            ml_dsa_87::try_keygen().expect("ML-DSA-87 key generation");
         let (kyber_pk, kyber_sk) = kyber1024::keypair();
 
         let public_key = PqcPublicKey {
             algorithm: algo.to_string(),
-            key_bytes: dilithium_pk.as_bytes().to_vec(),
+            key_bytes: dilithium_pk.into_bytes().to_vec(),
             kyber_public_key_bytes: kyber_pk.as_bytes().to_vec(),
         };
 
         Self {
             algorithm: algo.to_string(),
             public_key,
-            secret_key_bytes: dilithium_sk.as_bytes().to_vec(),
+            secret_key_bytes: dilithium_sk.into_bytes().to_vec(),
             kyber_public_key_bytes: kyber_pk.as_bytes().to_vec(),
             kyber_secret_key_bytes: kyber_sk.as_bytes().to_vec(),
         }
     }
 
-    /// Signs a message using Dilithium5, returning a detached PqcSignature.
+    /// Signs a message using ML-DSA-87, returning a detached PqcSignature.
     pub fn sign(&self, message: &[u8]) -> PqcSignature {
-        let Ok(sk) = dilithium5::SecretKey::from_bytes(&self.secret_key_bytes) else {
+        let Ok(key): Result<[u8; 4896], _> = self.secret_key_bytes.as_slice().try_into() else {
+            return PqcSignature {
+                algorithm: self.algorithm.clone(),
+                signature: vec![],
+            };
+        };
+        let Ok(sk) = MlDsaPrivateKey::try_from_bytes(key) else {
             return PqcSignature {
                 algorithm: self.algorithm.clone(),
                 signature: vec![],
             };
         };
 
-        let sig = dilithium5::detached_sign(message, &sk);
+        let Ok(sig) = sk.try_sign(message, &[]) else {
+            return PqcSignature {
+                algorithm: self.algorithm.clone(),
+                signature: vec![],
+            };
+        };
 
         PqcSignature {
             algorithm: self.algorithm.clone(),
-            signature: sig.as_bytes().to_vec(),
+            signature: sig.to_vec(),
         }
     }
 

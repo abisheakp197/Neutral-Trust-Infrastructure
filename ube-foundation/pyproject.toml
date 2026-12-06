@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "ube-foundation"
-version = "0.4.3"
+version = "0.5.0"
 description = "Neutral Trust Infrastructure (NTI) - Zero-trust post-quantum security runtime & governance for AI agents"
 authors = [{ name = "NTI Team" }]
 license = "Apache-2.0"
@@ -14,8 +14,8 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.urls]
-Homepage = "https://abisheakp197.github.io/nti-spec/"
-Documentation = "https://abisheakp197.github.io/nti-spec/"
+Homepage = "https://abisheakp197.github.io/Neutral-Trust-Infrastructure/"
+Documentation = "https://abisheakp197.github.io/Neutral-Trust-Infrastructure/"
 Repository = "https://github.com/abisheakp197/Neutral-Trust-Infrastructure"
 
 [tool.maturin]

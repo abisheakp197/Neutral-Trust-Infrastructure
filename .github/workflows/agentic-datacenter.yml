@@ -49,6 +49,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 env:
   # NTI gate: served over HTTP so the benchmark does not pay process startup per decision.
   ADC_GATE: http://127.0.0.1:8787

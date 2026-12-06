@@ -105,6 +105,7 @@ merkle_root      = fold over the level, promoting the last node when the count i
 
 <h2>7. Reference implementation</h2>
 <p><code>integrations/agentic-datacenter/nti_receipt.py</code> builds and verifies receipts; <code>nti_algorithms.py</code> holds the registry; <code>verify_pq_receipt.py</code> is a command-line verifier that needs only a public key. A conformance run is in the repository's test suite.</p>
+<p><a href="../verify/">verify/</a> checks a receipt in the browser: paste a receipt and the issuer's public key, and it verifies the signature, the Merkle root and the committed decision without a server.</p>
 
 <h2>8. Versioning</h2>
 <p><code>pq/2</code> receipts remain verifiable. <code>pq/3</code> added <code>recorded_at</code> inside the signed body. A change that alters the signed body or the commitment requires a new schema identifier; a change that adds an algorithm does not.</p>
