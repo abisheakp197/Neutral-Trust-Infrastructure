@@ -34,6 +34,22 @@ def _read(value: str, what: str) -> bytes:
         raise SystemExit(f"{what}: neither a readable file nor a hex string")
 
 
+def _read_key(value: str) -> bytes:
+    """A public key is usually a file of hex text; decode that, keep binary as is."""
+    path = Path(value)
+    if value != "-" and path.exists() and path.is_file():
+        raw = path.read_bytes()
+        text = raw.strip()
+        try:
+            decoded = bytes.fromhex(text.decode("ascii"))
+        except (UnicodeDecodeError, ValueError):
+            return raw
+        # A hex-looking file is a key written as text; a binary key that happens
+        # to be all hex digits is not a thing anyone ships deliberately.
+        return decoded
+    return _read(value, "public key")
+
+
 def _canonical_body(receipt: dict) -> bytes:
     """The signed body: the receipt without `signature`, canonicalised."""
     body = {k: v for k, v in receipt.items() if k != "signature"}
@@ -89,16 +105,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--alg", default="ML-DSA-87", help="ML-DSA-87 (default), ML-DSA-65, ML-DSA-44")
     parser.add_argument("--public-key", required=True, help="public key: file path, hex, or -")
-    parser.add_argument("--signature", required=True, help="signature: file path, hex, or -")
+    parser.add_argument("--signature", help="signature: file path, hex, or -")
     parser.add_argument("--message", help="message: file path, hex, or -")
     parser.add_argument("--receipt", help="an NTI receipt JSON file; the signature is taken from it")
     parser.add_argument("--json", action="store_true", dest="as_json", help="machine-readable output")
     args = parser.parse_args(argv)
 
-    if bool(args.message) == bool(args.receipt):
-        parser.error("give exactly one of --message or --receipt")
+    if args.receipt:
+        if args.message or args.signature:
+            parser.error("--receipt takes the signature from the file; drop --signature and --message")
+    else:
+        if not args.signature:
+            parser.error("--signature is required unless --receipt is given")
+        if not args.message:
+            parser.error("--message is required with --signature")
 
-    pk = _read(args.public_key, "public key")
+    pk = _read_key(args.public_key)
 
     if args.receipt:
         receipt = json.loads(Path(args.receipt).read_text())
