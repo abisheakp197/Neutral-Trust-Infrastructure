@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -16,9 +17,25 @@ ALGS = {
     "ML-DSA-44": (ML_DSA_44, 1312, 2420),
 }
 
+V4 = "nti.receipt.pq/4"
+V3_SCHEMAS = ("nti.receipt.pq/2", "nti.receipt.pq/3")
+
+LEAF_PREFIX = "nti-s5-leaf-v1:"
+NODE_PREFIX = "nti-s5-node-v1:"
+
 EXIT_VERIFIED = 0
 EXIT_REJECTED = 1
 EXIT_USAGE = 2
+
+V4_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash")
+V4_STATUS_KEYS = (
+    "reported_mode",
+    "reason_code",
+    "source_id",
+    "response_digest",
+    "revoked_at",
+    "recorded_at",
+)
 
 
 def _read(value: str, what: str) -> bytes:
@@ -39,21 +56,139 @@ def _read_key(value: str) -> bytes:
     path = Path(value)
     if value != "-" and path.exists() and path.is_file():
         raw = path.read_bytes()
-        text = raw.strip()
         try:
-            decoded = bytes.fromhex(text.decode("ascii"))
+            return bytes.fromhex(raw.strip().decode("ascii"))
         except (UnicodeDecodeError, ValueError):
             return raw
-        # A hex-looking file is a key written as text; a binary key that happens
-        # to be all hex digits is not a thing anyone ships deliberately.
-        return decoded
     return _read(value, "public key")
 
 
-def _canonical_body(receipt: dict) -> bytes:
-    """The signed body: the receipt without `signature`, canonicalised."""
-    body = {k: v for k, v in receipt.items() if k != "signature"}
-    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+def canonical_bytes(value) -> bytes:
+    """UTF-8 JSON with sorted keys and no whitespace: what gets signed."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def merkle_root(leaves: list[str]) -> str:
+    """RFC 6962 shape with this project's domain prefixes."""
+    level = [hashlib.sha256(LEAF_PREFIX.encode() + bytes.fromhex(leaf)).digest() for leaf in leaves]
+    while len(level) > 1:
+        nxt = [
+            hashlib.sha256(NODE_PREFIX.encode() + level[i] + level[i + 1]).digest()
+            for i in range(0, len(level) - 1, 2)
+        ]
+        if len(level) % 2:
+            nxt.append(level[-1])
+        level = nxt
+    return level[0].hex()
+
+
+def v4_leaves(receipt: dict) -> list[str]:
+    """The four digests a /4 root commits to, all recomputed from the receipt."""
+    return [
+        sha256_hex(canonical_bytes(receipt["action"])),
+        sha256_hex(canonical_bytes({"decision": receipt["decision"]})),
+        sha256_hex(canonical_bytes(receipt["observed_status"])),
+        sha256_hex(
+            canonical_bytes({"receipt_id": receipt["receipt_id"], "issued_at": receipt["issued_at"]})
+        ),
+    ]
+
+
+def _signature_ok(alg: str, pk: bytes, sig_hex: str, body: bytes) -> bool:
+    if alg not in ALGS:
+        return False
+    try:
+        return bool(ALGS[alg][0].verify(pk, body, bytes.fromhex(sig_hex)))
+    except Exception:
+        return False
+
+
+def check_receipt(receipt: dict, pk: bytes) -> tuple[list[str], list[str]]:
+    """Return (failures, undecidable). A failure means the evidence is false."""
+    schema = receipt.get("schema")
+    sig_block = receipt.get("signature") or {}
+    alg = sig_block.get("alg")
+    sig_hex = sig_block.get("value") or ""
+
+    if alg not in ALGS:
+        return [], [f"algorithm {alg!r} is not one this tool can check"]
+
+    body = canonical_bytes({key: value for key, value in receipt.items() if key != "signature"})
+
+    if schema == V4:
+        missing = [
+            key
+            for key in ("receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root")
+            if key not in receipt
+        ]
+        if missing:
+            return [], [f"receipt is missing {', '.join(missing)}"]
+        if not isinstance(receipt["action"], dict) or not isinstance(receipt["observed_status"], dict):
+            return [], ["action or observed_status is not an object"]
+        absent = [key for key in V4_ACTION_KEYS if not receipt["action"].get(key)]
+        if absent:
+            return [], [f"action is missing {', '.join(absent)}"]
+        absent = [key for key in V4_STATUS_KEYS if key not in receipt["observed_status"]]
+        if absent:
+            return [], [f"observed_status is missing {', '.join(absent)}"]
+        if receipt["decision"] not in ("Allow", "Deny"):
+            return [], [f"decision is {receipt['decision']!r}, expected Allow or Deny"]
+
+        failures = []
+        expected = merkle_root(v4_leaves(receipt))
+        if receipt["merkle_root"] != expected:
+            failures.append(f"merkle root is {receipt['merkle_root']}, recomputed {expected}")
+        if not _signature_ok(alg, pk, sig_hex, body):
+            failures.append(f"{alg} signature does not verify over the receipt body")
+        return failures, []
+
+    if schema in V3_SCHEMAS:
+        leaves = receipt.get("leaves")
+        if not isinstance(leaves, list) or not leaves:
+            return [], ["receipt carries no leaves"]
+        domain = receipt.get("merkle_domain") or {}
+        if domain.get("leaf_prefix") != LEAF_PREFIX or domain.get("node_prefix") != NODE_PREFIX:
+            return [], ["merkle_domain does not name this project's prefixes"]
+        failures = []
+        expected = merkle_root(leaves)
+        if receipt.get("merkle_root") != expected:
+            failures.append(f"merkle root is {receipt.get('merkle_root')}, recomputed {expected}")
+        if not _signature_ok(alg, pk, sig_hex, body):
+            failures.append(f"{alg} signature does not verify over the receipt body")
+        return failures, []
+
+    return [], [f"schema {schema!r} is not one this tool implements"]
+
+
+def report(schema, decision, failures, undecidable, as_json) -> int:
+    if undecidable:
+        evidence = "INCONCLUSIVE"
+    elif failures:
+        evidence = "FAIL"
+    else:
+        evidence = "PASS"
+    if as_json:
+        print(json.dumps({
+            "schema": schema,
+            "decision": decision,
+            "evidence_verdict": evidence,
+            "failures": failures,
+            "undecidable": undecidable,
+        }))
+    else:
+        head = f"{evidence}: {schema}"
+        if decision:
+            head += f" decision={decision}"
+        print(head)
+        for item in failures:
+            print(f"  FAIL {item}")
+        for item in undecidable:
+            print(f"  ?    {item}")
+    return EXIT_VERIFIED if evidence == "PASS" else EXIT_REJECTED
 
 
 def _diagnose(alg: str, pk: bytes, sig: bytes, ok: bool) -> str:
@@ -72,36 +207,10 @@ def _diagnose(alg: str, pk: bytes, sig: bytes, ok: bool) -> str:
     )
 
 
-def verify(alg: str, pk: bytes, sig: bytes, message: bytes, as_json: bool) -> int:
-    if alg not in ALGS:
-        print(f"unknown algorithm {alg!r}; known: {', '.join(ALGS)}", file=sys.stderr)
-        return EXIT_USAGE
-
-    impl = ALGS[alg][0]
-    try:
-        ok = bool(impl.verify(pk, message, sig))
-    except Exception as exc:  # malformed key or signature
-        ok = False
-
-    detail = _diagnose(alg, pk, sig, ok)
-    if as_json:
-        print(json.dumps({
-            "algorithm": alg,
-            "verified": ok,
-            "public_key_bytes": len(pk),
-            "signature_bytes": len(sig),
-            "message_bytes": len(message),
-            "detail": detail,
-        }))
-    else:
-        print(("PASS " if ok else "FAIL ") + detail)
-    return EXIT_VERIFIED if ok else EXIT_REJECTED
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="nti-conformance",
-        description="Verify an ML-DSA signature with an implementation the signer did not write.",
+        description="Verify an ML-DSA signature, or an NTI receipt, with an implementation the signer did not write.",
     )
     parser.add_argument("--alg", default="ML-DSA-87", help="ML-DSA-87 (default), ML-DSA-65, ML-DSA-44")
     parser.add_argument("--public-key", required=True, help="public key: file path, hex, or -")
@@ -124,21 +233,33 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.receipt:
         receipt = json.loads(Path(args.receipt).read_text())
-        sig_block = receipt.get("signature") or {}
-        declared = sig_block.get("alg") or args.alg
-        if declared != args.alg and args.alg != "ML-DSA-87":
-            print(f"note: receipt declares {declared}, verifying as {args.alg}", file=sys.stderr)
-        sig_hex = sig_block.get("value", "")
-        if not sig_hex:
-            print("receipt has no signature.value", file=sys.stderr)
-            return EXIT_USAGE
-        sig = bytes.fromhex(sig_hex)
-        message = _canonical_body(receipt)
-        return verify(declared, pk, sig, message, args.as_json)
+        failures, undecidable = check_receipt(receipt, pk)
+        return report(receipt.get("schema"), receipt.get("decision"), failures, undecidable, args.as_json)
+
+    if args.alg not in ALGS:
+        print(f"unknown algorithm {args.alg!r}; known: {', '.join(ALGS)}", file=sys.stderr)
+        return EXIT_USAGE
 
     sig = _read(args.signature, "signature")
     message = _read(args.message, "message")
-    return verify(args.alg, pk, sig, message, args.as_json)
+    try:
+        ok = bool(ALGS[args.alg][0].verify(pk, message, sig))
+    except Exception:
+        ok = False
+    detail = _diagnose(args.alg, pk, sig, ok)
+    if args.as_json:
+        print(json.dumps({
+            "algorithm": args.alg,
+            "verified": ok,
+            "evidence_verdict": "PASS" if ok else "FAIL",
+            "public_key_bytes": len(pk),
+            "signature_bytes": len(sig),
+            "message_bytes": len(message),
+            "detail": detail,
+        }))
+    else:
+        print(("PASS " if ok else "FAIL ") + detail)
+    return EXIT_VERIFIED if ok else EXIT_REJECTED
 
 
 if __name__ == "__main__":

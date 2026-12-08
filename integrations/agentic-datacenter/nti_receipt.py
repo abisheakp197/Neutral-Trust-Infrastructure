@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import uuid
 from datetime import datetime, timezone
 from typing import Any
 
@@ -26,6 +27,7 @@ import nti_algorithms
 import rfc3161
 
 SCHEMA = "nti.receipt.pq/3"
+SCHEMA_V4 = "nti.receipt.pq/4"
 LEGACY_SCHEMAS = frozenset({"nti.receipt.pq/2"})
 LEAF_PREFIX = "nti-s5-leaf-v1:"
 NODE_PREFIX = "nti-s5-node-v1:"
@@ -160,7 +162,7 @@ def _valid_timestamp(value: Any) -> bool:
     return True
 
 
-def verify(
+def _verify_v3(
     receipt: dict[str, Any],
     verifier: Any,
     tsa_certificate_pem: bytes | str | None = None,
@@ -227,3 +229,209 @@ def verify(
         failures.extend(rfc3161.verify_anchor(receipt, without_anchor, tsa_certificate_pem))
 
     return failures
+
+
+# --- nti.receipt.pq/4 -------------------------------------------------------
+#
+# The /4 envelope names what the action was, what the engine decided, and what
+# the engine established about the grant's status, in six fields an executor can
+# read without knowing this code: receipt_id, issued_at, action, decision,
+# observed_status, signing_key_id, merkle_root, signature.
+#
+# /3 leaves are four digests the receipt carries. /4 does not carry them: the
+# root is computed from four components that are themselves in the receipt, so a
+# verifier recomputes it from what it was given rather than trusting a list.
+# That is the whole reason /4 can be read by an implementation that has never
+# seen this file.
+
+V4_DECISIONS = frozenset({"Allow", "Deny"})
+V4_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash")
+V4_STATUS_KEYS = (
+    "reported_mode",
+    "reason_code",
+    "source_id",
+    "response_digest",
+    "revoked_at",
+    "recorded_at",
+)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def v4_leaves(
+    action: dict[str, Any],
+    decision: str,
+    observed_status: dict[str, Any],
+    receipt_id: str,
+    issued_at: str,
+) -> list[str]:
+    """The four digests the root commits to. Every input is inside the receipt."""
+    return [
+        sha256_hex(canonical_bytes(action)),
+        sha256_hex(canonical_bytes({"decision": decision})),
+        sha256_hex(canonical_bytes(observed_status)),
+        sha256_hex(canonical_bytes({"receipt_id": receipt_id, "issued_at": issued_at})),
+    ]
+
+
+def build_v4(
+    *,
+    action: dict[str, Any],
+    decision: str,
+    observed_status: dict[str, Any],
+    signing_key: Any,
+    receipt_id: str | None = None,
+    issued_at: str | None = None,
+    algorithm: str | None = None,
+) -> dict[str, Any]:
+    """Return a signed nti.receipt.pq/4 receipt.
+
+    `action` carries actor, capability_id, capability_token_ref and payload_hash.
+    `observed_status` carries reported_mode, reason_code, source_id,
+    response_digest, revoked_at and recorded_at.
+
+    `decision` is the enforcement outcome: Allow or Deny. Whether the evidence
+    behind it can be trusted is not the issuer's claim, so it is not in here;
+    a verifier reports it as an evidence verdict (PASS, FAIL or INCONCLUSIVE).
+    """
+    if decision not in V4_DECISIONS:
+        raise ValueError(f"decision must be one of {sorted(V4_DECISIONS)}, got {decision!r}")
+    missing = [key for key in V4_ACTION_KEYS if key not in action]
+    if missing:
+        raise ValueError(f"action is missing {', '.join(missing)}")
+    digest = action.get("payload_hash")
+    if not isinstance(digest, str) or len(digest) != 64:
+        raise ValueError("action.payload_hash must be a sha256 hex digest")
+    missing = [key for key in V4_STATUS_KEYS if key not in observed_status]
+    if missing:
+        raise ValueError(f"observed_status is missing {', '.join(missing)}")
+    if not _valid_timestamp(observed_status.get("recorded_at")):
+        raise ValueError("observed_status.recorded_at must be an RFC 3339 timestamp")
+
+    receipt_id = receipt_id or str(uuid.uuid4())
+    issued_at = issued_at or _now()
+
+    body: dict[str, Any] = {
+        "schema": SCHEMA_V4,
+        "receipt_id": receipt_id,
+        "issued_at": issued_at,
+        "action": dict(action),
+        "decision": decision,
+        "observed_status": dict(observed_status),
+        "merkle_root": merkle_root(v4_leaves(action, decision, observed_status, receipt_id, issued_at)),
+    }
+    signer = nti_algorithms.signer(signing_key, algorithm)
+    body["signing_key_id"] = signer.key_id()
+    body["signature"] = {
+        "alg": signer.algorithm,
+        "value": signer.sign(canonical_bytes(body)),
+    }
+    return body
+
+
+def _verify_v4(receipt: dict[str, Any], verifier: Any) -> list[str]:
+    failures: list[str] = []
+
+    receipt_id = receipt.get("receipt_id")
+    issued_at = receipt.get("issued_at")
+    if not isinstance(receipt_id, str) or not receipt_id.strip():
+        failures.append("receipt_id is missing")
+    if not _valid_timestamp(issued_at):
+        failures.append(f"issued_at is {issued_at!r}, expected an RFC 3339 timestamp")
+
+    action = receipt.get("action")
+    if not isinstance(action, dict):
+        failures.append("action is missing")
+        return failures
+    for key in V4_ACTION_KEYS:
+        if not action.get(key):
+            failures.append(f"action.{key} is missing")
+    digest = action.get("payload_hash")
+    if isinstance(digest, str) and len(digest) != 64:
+        failures.append("action.payload_hash is not a sha256 hex digest")
+
+    decision = receipt.get("decision")
+    if decision not in V4_DECISIONS:
+        failures.append(f"decision is {decision!r}, expected Allow or Deny")
+
+    status = receipt.get("observed_status")
+    if not isinstance(status, dict):
+        failures.append("observed_status is missing")
+        return failures
+    for key in V4_STATUS_KEYS:
+        if key not in status:
+            failures.append(f"observed_status.{key} is missing")
+
+    if failures:
+        return failures
+
+    try:
+        expected_root = merkle_root(v4_leaves(action, decision, status, receipt_id, issued_at))
+    except ValueError as error:
+        failures.append(f"receipt cannot be rooted: {error}")
+        return failures
+    if receipt.get("merkle_root") != expected_root:
+        failures.append(f"merkle root is {receipt.get('merkle_root')}, recomputed {expected_root}")
+
+    signature = receipt.get("signature") or {}
+    try:
+        named = nti_algorithms.resolve(signature.get("alg"))
+        checker = nti_algorithms.adapt(verifier)
+    except (nti_algorithms.UnknownAlgorithm, TypeError) as error:
+        failures.append(str(error))
+        return failures
+    if checker.algorithm != named.name:
+        failures.append(f"receipt is signed with {named.name}, verifier implements {checker.algorithm}")
+        return failures
+    if not named.implemented:
+        failures.append(
+            f"{named.name} is registered but this build cannot verify it; "
+            "a receipt naming it is refused rather than half-checked"
+        )
+        return failures
+    if receipt.get("signing_key_id") != checker.key_id():
+        failures.append("receipt was signed by a key other than the one supplied")
+
+    body = {key: value for key, value in receipt.items() if key != "signature"}
+    if not checker.verify(canonical_bytes(body), signature.get("value", "")):
+        failures.append(f"{named.name} signature does not verify over the receipt body")
+
+    return failures
+
+
+def verify(
+    receipt: dict[str, Any],
+    verifier: Any,
+    tsa_certificate_pem: bytes | str | None = None,
+) -> list[str]:
+    """Check a receipt against a public key. Returns failures; empty means valid.
+
+    /4 is checked field by field against the shape above. /3 and /2 are checked
+    by the earlier procedure, which carries leaves and a Merkle domain; they are
+    still accepted so that receipts already issued keep verifying.
+    """
+    if receipt.get("schema") == SCHEMA_V4:
+        return _verify_v4(receipt, verifier)
+    return _verify_v3(receipt, verifier, tsa_certificate_pem)
+
+
+def evidence_verdict(receipt: dict[str, Any], verifier: Any) -> str:
+    """PASS, FAIL or INCONCLUSIVE: whether the evidence can be trusted.
+
+    This is the verifier's finding, not the issuer's claim. `decision` says what
+    the engine enforced; this says whether the record of it holds up.
+    """
+    known = {SCHEMA, SCHEMA_V4} | set(LEGACY_SCHEMAS)
+    if receipt.get("schema") not in known:
+        return "INCONCLUSIVE"
+    try:
+        failures = verify(receipt, verifier)
+    except Exception:
+        return "INCONCLUSIVE"
+    if not failures:
+        return "PASS"
+    text = " ".join(failures)
+    undecidable = ("cannot verify", "unknown algorithm", "does not implement", "is missing", "expected")
+    return "INCONCLUSIVE" if any(marker in text for marker in undecidable) else "FAIL"

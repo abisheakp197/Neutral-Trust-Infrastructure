@@ -13,7 +13,7 @@
 [![Vectors](https://img.shields.io/badge/vectors-10%20published-informational)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/vectors.json)
 [![Verifier](https://img.shields.io/badge/verify-in%20your%20browser-success)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/)
 
-> **Status.** A draft specification. A proposal to host this work as a Linux Foundation Decentralized Trust (LFDT) Lab is in progress; until it is decided, this project is described by its repository and by nothing else. It has not been adopted by any standards body, and no approval should be read into the badges above. The core is `ube-foundation` 0.5.0; the schema is `nti.receipt.pq/3`.
+> **Status.** A draft specification. A proposal to host this work as a Linux Foundation Decentralized Trust (LFDT) Lab is in progress; until it is decided, this project is described by its repository and by nothing else. It has not been adopted by any standards body, and no approval should be read into the badges above. The core is `ube-foundation` 0.5.0; the current schema is `nti.receipt.pq/4`, and receipts issued under `nti.receipt.pq/3` and `/2` still verify.
 
 > **TL;DR:** NTI is a zero-trust, post-quantum cryptographic security runtime for autonomous AI agents built in Rust with Python bindings (`pip install ube-foundation`). It enforces real-time capability guardrails, BFT multi-agent consensus, and NIST ML-DSA-87 (FIPS 204) signatures and Kyber1024 key encapsulation in under 1 millisecond.
 

@@ -45,7 +45,7 @@
 <p>A receipt is a JSON object. Fields are UTF-8. All fields below are required unless marked optional.</p>
 <table>
 <tr><th>Field</th><th>Type</th><th>Meaning</th></tr>
-<tr><td><code>schema</code></td><td>string</td><td><code>nti.receipt.pq/3</code>. Legacy <code>nti.receipt.pq/2</code> receipts verify under the same procedure, without <code>recorded_at</code>.</td></tr>
+<tr><td><code>schema</code></td><td>string</td><td><code>nti.receipt.pq/3</code> for the envelope in this table. <code>nti.receipt.pq/4</code>, specified in section 10, is the current envelope and is what this project now issues. Legacy <code>nti.receipt.pq/2</code> receipts verify under the same procedure, without <code>recorded_at</code>.</td></tr>
 <tr><td><code>recorded_at</code></td><td>string</td><td>RFC 3339 UTC timestamp, inside the signed body. A receipt that does not say when it was made leaves the reporting window to whoever holds the file.</td></tr>
 <tr><td><code>correlation_id</code></td><td>string or null</td><td>Names the step this receipt answers, inside the signature, so a bundle can match receipts to events without trusting the file they arrived in.</td></tr>
 <tr><td><code>merkle_domain</code></td><td>object</td><td><code>{"leaf_prefix": "nti-s5-leaf-v1:", "node_prefix": "nti-s5-node-v1:"}</code>. A verifier refuses any other pair.</td></tr>
@@ -117,6 +117,37 @@ merkle_root      = fold over the level, promoting the last node when the count i
 <h2>9. Conformance vectors</h2>
 <p><a href="vectors.json">vectors.json</a> carries four canonicalisation vectors and six Merkle vectors, with the expected root for one to six leaves. Leaf values are the hex SHA-256 of the labels <code>leaf-0</code> to <code>leaf-5</code>, so an implementer can reproduce every vector without this repository.</p>
 <p>Each root was re-derived by a second implementation written independently of the reference code, and all ten vectors agree. The odd-count case is included because promoting the last node and duplicating it produce different roots, and an implementation that duplicates will pass every even-length test.</p>
+
+
+<h2>10. The nti.receipt.pq/4 envelope</h2>
+<p>Version 4 exists because an executor that has never seen this code must be able to read a receipt without a specification in hand. It replaces the opaque <code>leaves</code> array and the free-form <code>diagnostics</code> object with fields named for the questions a reader actually asks: what was authorised, what was decided, and what the engine established about the grant.</p>
+<table>
+<tr><th>Field</th><th>Type</th><th>Meaning</th></tr>
+<tr><td><code>schema</code></td><td>string</td><td><code>nti.receipt.pq/4</code>.</td></tr>
+<tr><td><code>receipt_id</code></td><td>string</td><td>Identifies this receipt. Inside the signature, so it cannot be re-labelled after signing.</td></tr>
+<tr><td><code>issued_at</code></td><td>string</td><td>RFC 3339 timestamp, inside the signature.</td></tr>
+<tr><td><code>action</code></td><td>object</td><td><code>actor</code>, <code>capability_id</code>, <code>capability_token_ref</code>, <code>payload_hash</code> (hex SHA-256 of the action payload).</td></tr>
+<tr><td><code>decision</code></td><td>string</td><td><code>"Allow"</code> or <code>"Deny"</code>. The enforcement outcome. See section 11.</td></tr>
+<tr><td><code>observed_status</code></td><td>object</td><td><code>reported_mode</code>, <code>reason_code</code>, <code>source_id</code>, <code>response_digest</code>, <code>revoked_at</code>, <code>recorded_at</code>. What the engine established about the grant, and where it came from.</td></tr>
+<tr><td><code>signing_key_id</code></td><td>string</td><td><code>sha256:</code> plus the digest of the signing public key.</td></tr>
+<tr><td><code>merkle_root</code></td><td>string</td><td>Root over four digests derived from <code>action</code>, <code>decision</code>, <code>observed_status</code> and <code>{receipt_id, issued_at}</code>, in that order, using the prefixes in section 3.</td></tr>
+<tr><td><code>signature</code></td><td>object</td><td><code>{"alg", "value"}</code>. Excluded from the signed body.</td></tr>
+</table>
+<p>Version 4 does not carry <code>leaves</code>. The root is computed from fields the receipt already carries, so a verifier recomputes it instead of trusting a list the issuer supplied. A verifier that cannot recompute the root has not verified anything the root claims.</p>
+<p><code>reported_mode</code> says how the status was obtained, not merely what it was: <code>policy_constant</code> (a registered constant), <code>assumption</code> (an explicit deployment override), <code>none</code> (a check ran with nothing to consult), <code>not_attempted</code>, and <code>revocation_service</code> for a wired status source. <code>reason_code</code> says what came back: for example <code>active</code>, <code>revoked</code>, <code>unknown</code> or <code>not_attempted</code>. The pair is what lets a reader separate "refused because the grant is revoked" from "refused because nobody looked".</p>
+<p>Receipts issued under <code>nti.receipt.pq/3</code> and <code>/2</code> keep verifying; nothing already issued by this project becomes unverifiable because of version 4.</p>
+
+<h2>11. Decision and evidence verdict</h2>
+<p>Two questions are easy to confuse in an audit record, and keeping them apart is the point of version 4.</p>
+<table>
+<tr><th></th><th><code>decision</code></th><th><code>evidence_verdict</code></th></tr>
+<tr><td>Question</td><td>What did the engine enforce?</td><td>Does the record of it hold up?</td></tr>
+<tr><td>Values</td><td><code>Allow</code>, <code>Deny</code></td><td><code>PASS</code>, <code>FAIL</code>, <code>INCONCLUSIVE</code></td></tr>
+<tr><td>Who says it</td><td>The issuer, inside the signature</td><td>The verifier, after checking</td></tr>
+<tr><td>Meaning</td><td>Enforcement</td><td>Integrity</td></tr>
+</table>
+<p><code>evidence_verdict</code> is never part of a receipt. If it were, the issuer would be marking its own paper, and a receipt is worth reading precisely because that claim is made by someone else. An executor reads <code>decision</code> to know what was allowed. An auditor reads <code>evidence_verdict</code> to know whether to believe the record.</p>
+<p><code>INCONCLUSIVE</code> is not a soft <code>FAIL</code>. It means the verifier could not reach a finding: an unknown schema, an algorithm the build does not implement, or a field missing entirely. Reporting a missing field as <code>FAIL</code> would say the evidence is false when the evidence is merely absent, and a reader acts differently on each.</p>
 
 <div class="note">
 <strong>Contact.</strong> Comments on this draft: open an issue at

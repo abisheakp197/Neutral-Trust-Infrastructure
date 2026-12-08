@@ -1,4 +1,4 @@
-"""Generate the four interoperability receipts AMEP asked for.
+"""Generate the four interoperability receipts AMEP asked for, as nti.receipt.pq/4.
 
 Each receipt is produced by the same builder the gate uses
 (integrations/agentic-datacenter/nti_receipt.py) and signed with a fresh
@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import pathlib
 import sys
+import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -34,134 +35,151 @@ OPERATOR = "org:example-lab"
 ASSESSOR = "org:external-assessor"
 AGENT = "agent:browser-01"
 CONTRACT = "contract:expense-approval"
+TOKEN = "del-7f3a91"
+NAMESPACE = uuid.UUID("6f1d3c2a-5b7e-4f8a-9c1d-000000000001")
+
+# The status response a source would have returned, digested the way a receipt
+# records it: sha256 over canonical JSON, not over prose.
+STATUS_RESPONSE = {
+    "revoked": {"status": "revoked"},
+    "active": {"status": "active"},
+}
 
 
-def link(token_id: str, status: str | None, attempted: bool, source: str) -> dict:
+def response_digest(key: str | None) -> str | None:
+    if key is None:
+        return None
+    return nti_receipt.sha256_hex(nti_receipt.canonical_bytes(STATUS_RESPONSE[key]))
+
+
+def observed(reported_mode: str, reason_code: str, source_id: str | None, response: str | None, revoked_at, recorded_at: str) -> dict:
     return {
-        "token_id": token_id,
-        "status": status,
-        "status_check_attempted": attempted,
-        "status_source": source,
+        "reported_mode": reported_mode,
+        "reason_code": reason_code,
+        "source_id": source_id,
+        "response_digest": response_digest(response),
+        "revoked_at": revoked_at,
+        "recorded_at": recorded_at,
     }
 
 
-def receipt(
+def build_case(
     *,
     name: str,
-    verdict: str,
-    reasons: list[str],
-    links: list[dict],
+    decision: str,
+    status: dict,
     signer_operator: str,
-    recorded_at: str,
+    issued_at: str,
 ) -> dict:
-    request = {
-        "step": "submit_purchase_order",
-        "principal": f"{AGENT}@{OPERATOR}",
-        "contract": CONTRACT,
-        "params": {"amount": 2400, "currency": "USD", "vendor": "acme"},
-        "operator": OPERATOR,
-        # Who ran the sidecar that signs. Equality with `operator` is the case
-        # this set exists to expose, so it is inside the signed leaves.
-        "signer": {"operator": signer_operator, "role": "sidecar"},
-    }
-    nti_request = {
-        "token": "del-7f3a91",
-        "contract": CONTRACT,
-        "action": {"kind": "submit_purchase_order", "amount": 2400, "currency": "USD"},
-    }
-    nti_response = {"verdict": verdict, "chain": {"links": links}}
-    decision = {
-        "verdict": verdict,
-        "reasons": reasons,
-        "policy": {"id": "nti-interop", "version": 1},
+    action = {
+        "actor": f"{AGENT}@{OPERATOR}",
+        "capability_id": CONTRACT,
+        "capability_token_ref": TOKEN,
+        "payload_hash": nti_receipt.sha256_hex(
+            nti_receipt.canonical_bytes({"amount": 2400, "currency": "USD", "vendor": "acme"})
+        ),
     }
 
     key = PqcKeyPair()
-    built = nti_receipt.build(
-        request=request,
-        nti_request=nti_request,
-        nti_response=nti_response,
+    receipt = nti_receipt.build_v4(
+        action=action,
         decision=decision,
+        observed_status=status,
         signing_key=key,
-        correlation_id=f"amep-interop-{name}",
-        recorded_at=recorded_at,
+        receipt_id=str(uuid.uuid5(NAMESPACE, f"amep-interop-{name}")),
+        issued_at=issued_at,
     )
 
     (HERE / "receipts").mkdir(exist_ok=True)
     (HERE / "keys").mkdir(exist_ok=True)
-    (HERE / "receipts" / f"{name}.json").write_text(json.dumps(built, indent=2, sort_keys=True) + "\n")
+    (HERE / "receipts" / f"{name}.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     (HERE / "keys" / f"{name}.pub").write_text(key.public_key_hex() + "\n")
+
     return {
         "receipt": f"{name}.json",
         "key": f"{name}.pub",
-        "key_id": built["signature"]["key_id"],
-        "public_key_bytes": len(key.get_public_key_bytes()),
-        "verdict": verdict,
-        "signer_operator": signer_operator,
-        "status": [
-            {
-                "token_id": item["token_id"],
-                "status": item["status"],
-                "attempted": item["status_check_attempted"],
-                "source": item["status_source"],
-            }
-            for item in links
-        ],
+        "receipt_id": receipt["receipt_id"],
+        "issued_at": receipt["issued_at"],
+        "signing_key_id": receipt["signing_key_id"],
+        "decision": receipt["decision"],
+        # nti.receipt.pq/4 has no field for who operated the signer. The relation
+        # is recorded here so the case is still checkable, and it is the one
+        # field in this set that is not inside the signature.
+        "signing_operator": signer_operator,
+        "actor_operator": OPERATOR,
+        "same_operator_as_actor": signer_operator == OPERATOR,
+        "observed_status": {
+            "reported_mode": status["reported_mode"],
+            "reason_code": status["reason_code"],
+            "source_id": status["source_id"],
+        },
     }
 
 
 def main() -> int:
     cases = [
-        receipt(
+        build_case(
             name="receipt-revoked",
-            verdict="Deny",
-            reasons=["grant revoked"],
-            links=[link("parent-grant", "revoked", True, "policy_constant")],
+            decision="Deny",
+            status=observed(
+                "policy_constant",
+                "revoked",
+                "policy:nti-interop",
+                "revoked",
+                "2026-12-07T08:55:00Z",
+                "2026-12-07T09:00:00Z",
+            ),
             signer_operator=ASSESSOR,
-            recorded_at="2026-12-07T09:00:00Z",
+            issued_at="2026-12-07T09:00:02Z",
         ),
-        receipt(
+        build_case(
             name="receipt-unknown",
-            verdict="Deny",
-            reasons=["parent status unknown"],
-            links=[link("parent-grant", None, True, "none")],
+            decision="Deny",
+            status=observed("none", "unknown", None, None, None, "2026-12-07T09:05:00Z"),
             signer_operator=ASSESSOR,
-            recorded_at="2026-12-07T09:05:00Z",
+            issued_at="2026-12-07T09:05:02Z",
         ),
-        receipt(
+        build_case(
             name="receipt-never-attempted",
-            verdict="Deny",
-            reasons=["parent status not checked"],
-            links=[link("parent-grant", None, False, "not_attempted")],
+            decision="Deny",
+            status=observed("not_attempted", "not_attempted", None, None, None, "2026-12-07T09:10:00Z"),
             signer_operator=ASSESSOR,
-            recorded_at="2026-12-07T09:10:00Z",
+            issued_at="2026-12-07T09:10:02Z",
         ),
-        receipt(
+        build_case(
             name="receipt-same-operator",
-            verdict="Allow",
-            reasons=["granted"],
-            links=[link("parent-grant", "active", True, "policy_constant")],
+            decision="Allow",
+            status=observed(
+                "policy_constant",
+                "active",
+                "policy:nti-interop",
+                "active",
+                None,
+                "2026-12-07T09:15:00Z",
+            ),
             signer_operator=OPERATOR,
-            recorded_at="2026-12-07T09:15:00Z",
+            issued_at="2026-12-07T09:15:02Z",
         ),
     ]
 
     manifest = {
         "case_set": "amep-interop-2026-12",
-        "specification": "nti.receipt.pq/3",
+        "specification": nti_receipt.SCHEMA_V4,
         "generated_by": "interop/amep/generate.py",
         "note": (
-            "The three status cases differ only in the diagnostics link. The fourth is the "
-            "same-operator case: request.signer.operator equals request.operator, and both are "
-            "inside the signed leaves."
+            "decision is the enforcement outcome (Allow/Deny). Whether the evidence holds up is "
+            "the verifier's finding (evidence_verdict: PASS/FAIL/INCONCLUSIVE), and is deliberately "
+            "not part of what the issuer signs. nti.receipt.pq/4 carries no signer-operator field, "
+            "so `signing_operator` here is outside the signature."
         ),
         "cases": cases,
     }
     (HERE / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+
     for case in cases:
         print(
-            f'{case["receipt"]:32s} {case["verdict"]:5s} '
-            f'signer={case["signer_operator"]:24s} key_id={case["key_id"][:16]}...'
+            f'{case["receipt"]:32s} {case["decision"]:5s} '
+            f'signer={case["signing_operator"]:24s} mode={case["observed_status"]["reported_mode"]}'
         )
     return 0
 

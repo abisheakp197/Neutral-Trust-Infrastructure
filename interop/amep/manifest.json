@@ -2,71 +2,71 @@
   "case_set": "amep-interop-2026-12",
   "cases": [
     {
+      "actor_operator": "org:example-lab",
+      "decision": "Deny",
+      "issued_at": "2026-12-07T09:00:02Z",
       "key": "receipt-revoked.pub",
-      "key_id": "sha256:2089d3c0fcfb18f83647825f218f8db88349c8021a3921cca02957e3e93a8f87",
-      "public_key_bytes": 2592,
+      "observed_status": {
+        "reason_code": "revoked",
+        "reported_mode": "policy_constant",
+        "source_id": "policy:nti-interop"
+      },
       "receipt": "receipt-revoked.json",
-      "signer_operator": "org:external-assessor",
-      "status": [
-        {
-          "attempted": true,
-          "source": "policy_constant",
-          "status": "revoked",
-          "token_id": "parent-grant"
-        }
-      ],
-      "verdict": "Deny"
+      "receipt_id": "89943792-7521-5918-91a2-0df4ebf84aa8",
+      "same_operator_as_actor": false,
+      "signing_key_id": "sha256:11b6d550556b4df3638dc91ff576e2e208eccfc609683a88b22320c512cf46f0",
+      "signing_operator": "org:external-assessor"
     },
     {
+      "actor_operator": "org:example-lab",
+      "decision": "Deny",
+      "issued_at": "2026-12-07T09:05:02Z",
       "key": "receipt-unknown.pub",
-      "key_id": "sha256:a1d6bc1e36585b4582f6c39891a186bd992dbcc77af18507994fd16ae07f48b1",
-      "public_key_bytes": 2592,
+      "observed_status": {
+        "reason_code": "unknown",
+        "reported_mode": "none",
+        "source_id": null
+      },
       "receipt": "receipt-unknown.json",
-      "signer_operator": "org:external-assessor",
-      "status": [
-        {
-          "attempted": true,
-          "source": "none",
-          "status": null,
-          "token_id": "parent-grant"
-        }
-      ],
-      "verdict": "Deny"
+      "receipt_id": "9e1ba240-1f9b-5202-97c1-51d6043381a6",
+      "same_operator_as_actor": false,
+      "signing_key_id": "sha256:a7373d2ca1f574632c65973e4b40efd2367671aabdbe2acf38a7b408d2851f9e",
+      "signing_operator": "org:external-assessor"
     },
     {
+      "actor_operator": "org:example-lab",
+      "decision": "Deny",
+      "issued_at": "2026-12-07T09:10:02Z",
       "key": "receipt-never-attempted.pub",
-      "key_id": "sha256:b0af2794de0987e6abb00473c5e2340e6449672988c855b78785828bb8438fac",
-      "public_key_bytes": 2592,
+      "observed_status": {
+        "reason_code": "not_attempted",
+        "reported_mode": "not_attempted",
+        "source_id": null
+      },
       "receipt": "receipt-never-attempted.json",
-      "signer_operator": "org:external-assessor",
-      "status": [
-        {
-          "attempted": false,
-          "source": "not_attempted",
-          "status": null,
-          "token_id": "parent-grant"
-        }
-      ],
-      "verdict": "Deny"
+      "receipt_id": "c8dfc355-f112-5f52-959c-4be22cf4c18d",
+      "same_operator_as_actor": false,
+      "signing_key_id": "sha256:ae71b5507fbe8ef338a155ad0622046229be4f1384545edcdedee3d28e6f0f49",
+      "signing_operator": "org:external-assessor"
     },
     {
+      "actor_operator": "org:example-lab",
+      "decision": "Allow",
+      "issued_at": "2026-12-07T09:15:02Z",
       "key": "receipt-same-operator.pub",
-      "key_id": "sha256:2348d868e02c9728b46964e2b55e7691adaa19b20b59cd622728174d5b6c5776",
-      "public_key_bytes": 2592,
+      "observed_status": {
+        "reason_code": "active",
+        "reported_mode": "policy_constant",
+        "source_id": "policy:nti-interop"
+      },
       "receipt": "receipt-same-operator.json",
-      "signer_operator": "org:example-lab",
-      "status": [
-        {
-          "attempted": true,
-          "source": "policy_constant",
-          "status": "active",
-          "token_id": "parent-grant"
-        }
-      ],
-      "verdict": "Allow"
+      "receipt_id": "0ca72bb6-2e6e-5b61-b779-def5f67bb6e7",
+      "same_operator_as_actor": true,
+      "signing_key_id": "sha256:9e9cd3bb3d3d1016145ea7beed72b303ad5f5a9a43f03efc645ec6f88270cf7b",
+      "signing_operator": "org:example-lab"
     }
   ],
   "generated_by": "interop/amep/generate.py",
-  "note": "The three status cases differ only in the diagnostics link. The fourth is the same-operator case: request.signer.operator equals request.operator, and both are inside the signed leaves.",
-  "specification": "nti.receipt.pq/3"
+  "note": "decision is the enforcement outcome (Allow/Deny). Whether the evidence holds up is the verifier's finding (evidence_verdict: PASS/FAIL/INCONCLUSIVE), and is deliberately not part of what the issuer signs. nti.receipt.pq/4 carries no signer-operator field, so `signing_operator` here is outside the signature.",
+  "specification": "nti.receipt.pq/4"
 }

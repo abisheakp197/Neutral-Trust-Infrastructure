@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+#
+# The receipt tests were never run by any workflow: `python-bindings` tests the
+# wheel, and `agentic-datacenter` runs the upstream bench. A schema change could
+# therefore land with the interop artifacts unverified. This job runs the unit
+# tests and then checks the published case set with the tool users install.
+
+name: receipt conformance
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "integrations/**"
+      - "interop/**"
+      - "packages/nti-conformance/**"
+      - ".github/workflows/receipt-conformance.yml"
+  pull_request:
+    paths:
+      - "integrations/**"
+      - "interop/**"
+      - "packages/nti-conformance/**"
+      - ".github/workflows/receipt-conformance.yml"
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the core the receipts are signed with
+        run: |
+          python -m pip install --upgrade pip
+          # 0.5.0 signs FIPS 204; 0.4.x signs the pre-standard Dilithium variant
+          # and would make every interop receipt unverifiable by a third party.
+          python -m pip install "ube-foundation==0.5.0" pytest
+          python -m pip install -r integrations/agentic-datacenter/requirements.txt
+          python -m pip install -e packages/nti-conformance
+
+      - name: Unit tests
+        run: python -m pytest integrations/agentic-datacenter -q
+
+      - name: Verify the published case set with the installed tool
+        run: |
+          set -e
+          for receipt in interop/amep/receipts/*.json; do
+            name=$(basename "$receipt" .json)
+            nti-conformance --receipt "$receipt" --public-key "interop/amep/keys/$name.pub"
+          done
