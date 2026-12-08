@@ -21,8 +21,8 @@
         "reason_codes": [
           "policy"
         ],
-        "receipt_verified": true,
-        "receipt_detail": ""
+        "receipt_verified": false,
+        "receipt_detail": "receipt does not carry the correlation_id inside its body"
       }
     },
     {
@@ -103,5 +103,5 @@
       }
     }
   ],
-  "failures": 0
+  "failures": 1
 }

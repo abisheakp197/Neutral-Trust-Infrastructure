@@ -266,7 +266,8 @@ def gate_receipt(monkeypatch, key, links, verdict="ALLOW"):
         "input": {"amount": 12},
         "token": "del-7f3a91",
     }
-    result = {"chain": {"links": links}}
+    chain = {"links": links, "authority_status": "valid", "cascade_complete": True}
+    result = {"chain": chain}
     return adapter.pq_receipt(
         {"correlation": {"correlation_id": "c-0001"}}, built, result, {"verdict": verdict}
     )
@@ -282,7 +283,11 @@ def test_gate_emits_v4_and_keeps_the_whole_chain(monkeypatch, key):
     receipt = gate_receipt(monkeypatch, key, links)
     assert receipt["schema"] == "nti.receipt.pq/4"
     assert receipt["decision"] == "Allow"
-    assert receipt["diagnostics"] == {"chain": {"links": links}}
+    # Verbatim, not re-wrapped: the case sets read authority_status and
+    # cascade_complete beside links, and nesting them under "chain" hid both.
+    assert receipt["diagnostics"]["links"] == links
+    assert receipt["diagnostics"]["authority_status"] == "valid"
+    assert receipt["diagnostics"]["cascade_complete"] is True
     assert receipt["action"]["signer_id"]
     assert receipt["observed_status"]["reported_mode"] == "policy_constant"
     assert nti_receipt.verify(receipt, verifier(key)) == []

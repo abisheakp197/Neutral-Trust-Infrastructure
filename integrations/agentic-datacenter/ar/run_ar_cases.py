@@ -15,7 +15,7 @@ run in their harness would.
 Usage, from `integrations/agentic-datacenter`:
 
     python ar/run_ar_cases.py
-    python ar/run_ar_cases.py --out ar/runs/nti-0.4.2-ar.json
+    python ar/run_ar_cases.py --out ar/runs/nti-0.5.0-ar.json
 
 Exit status is 0 only when every case matches the expectation below and the
 control flips the cases that depend on an ancestor status check.
@@ -47,7 +47,7 @@ ADAPTER = INTEGRATION / "adapter.py"
 ISSUER = "principal"
 CAPABILITY = "payments:send"
 NOW_MS = 600_000
-VERSION = "0.4.2"
+VERSION = "0.5.0"
 
 CASES: list[dict[str, Any]] = [
     {
@@ -245,7 +245,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--out",
-        default=str(HERE / "runs" / "nti-0.4.2-ar.json"),
+        default=str(HERE / "runs" / "nti-0.5.0-ar.json"),
         help="where to write the run file",
     )
     args = parser.parse_args()

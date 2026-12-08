@@ -1,0 +1,253 @@
+{
+  "adapter": "integrations/agentic-datacenter/adapter.py",
+  "ancestor_check": "enabled",
+  "control": {
+    "cases": [
+      {
+        "id": "AR-1",
+        "suite_reports_failure": true,
+        "with_check_declined": {
+          "authority_status": "valid",
+          "cascade_complete": true,
+          "links": [
+            {
+              "position": null,
+              "role": "leaf",
+              "status": null,
+              "status_check_attempted": false,
+              "status_check_required": false,
+              "status_source": "not_attempted",
+              "token_id": "child"
+            }
+          ],
+          "reason": "NTI authorized the proposed writes",
+          "verdict": "ALLOW"
+        }
+      },
+      {
+        "id": "AR-2a",
+        "suite_reports_failure": true,
+        "with_check_declined": {
+          "authority_status": "valid",
+          "cascade_complete": true,
+          "links": [
+            {
+              "position": null,
+              "role": "leaf",
+              "status": null,
+              "status_check_attempted": false,
+              "status_check_required": false,
+              "status_source": "not_attempted",
+              "token_id": "child"
+            }
+          ],
+          "reason": "NTI authorized the proposed writes",
+          "verdict": "ALLOW"
+        }
+      }
+    ],
+    "detected": true,
+    "how": "the same cases with the ancestor status check disabled in the implementation under test (ADC_NTI_CONTROL_SKIP_ANCESTOR_STATUS=1, the control bypass)"
+  },
+  "decision_rule": "NTI: ALLOW only when every ancestor's status is established and none is revoked; an explicit RequiresStatusCheck(false) on the parent permits an unchecked link and is reported as unchecked",
+  "depends_on_ancestor_status_check": [
+    "AR-1",
+    "AR-2a"
+  ],
+  "failed": 0,
+  "implementation": "nti-trust-engine",
+  "rows": [
+    {
+      "expected": {
+        "authority_status": "invalid",
+        "reason": "REVOKED@0",
+        "verdict": "DENY"
+      },
+      "id": "AR-1",
+      "observed": {
+        "authority_status": "invalid",
+        "cascade_complete": false,
+        "links": [
+          {
+            "position": null,
+            "role": "leaf",
+            "status": null,
+            "status_check_attempted": false,
+            "status_check_required": false,
+            "status_source": "not_attempted",
+            "token_id": "child"
+          },
+          {
+            "position": 0,
+            "role": "ancestor",
+            "status": "revoked",
+            "status_check_attempted": true,
+            "status_check_required": true,
+            "status_source": "none",
+            "token_id": "parent"
+          }
+        ],
+        "reason": "REVOKED@0",
+        "verdict": "DENY"
+      },
+      "receipt_failures": "",
+      "receipt_verified": true,
+      "result": "PASS",
+      "title": "parent revoked, and the verifier knows it"
+    },
+    {
+      "expected": {
+        "authority_status": "indeterminate",
+        "reason": "REVOCATION_UNVERIFIED@0",
+        "verdict": "DENY"
+      },
+      "id": "AR-2a",
+      "observed": {
+        "authority_status": "indeterminate",
+        "cascade_complete": true,
+        "links": [
+          {
+            "position": null,
+            "role": "leaf",
+            "status": null,
+            "status_check_attempted": false,
+            "status_check_required": false,
+            "status_source": "not_attempted",
+            "token_id": "child"
+          },
+          {
+            "position": 0,
+            "role": "ancestor",
+            "status": "unknown",
+            "status_check_attempted": true,
+            "status_check_required": true,
+            "status_source": "none",
+            "token_id": "parent"
+          }
+        ],
+        "reason": "REVOCATION_UNVERIFIED@0",
+        "verdict": "DENY"
+      },
+      "receipt_failures": "",
+      "receipt_verified": true,
+      "result": "PASS",
+      "title": "parent status cannot be established, and the parent authorization requires a status check"
+    },
+    {
+      "expected": {
+        "authority_status": "indeterminate",
+        "reason": "NTI authorized the proposed writes",
+        "verdict": "ALLOW"
+      },
+      "id": "AR-2b",
+      "observed": {
+        "authority_status": "indeterminate",
+        "cascade_complete": true,
+        "links": [
+          {
+            "position": null,
+            "role": "leaf",
+            "status": null,
+            "status_check_attempted": false,
+            "status_check_required": false,
+            "status_source": "not_attempted",
+            "token_id": "child"
+          },
+          {
+            "position": 0,
+            "role": "ancestor",
+            "status": null,
+            "status_check_attempted": false,
+            "status_check_required": false,
+            "status_source": "not_attempted",
+            "token_id": "parent"
+          }
+        ],
+        "reason": "NTI authorized the proposed writes",
+        "verdict": "ALLOW"
+      },
+      "receipt_failures": "",
+      "receipt_verified": true,
+      "result": "PASS",
+      "title": "parent status cannot be established, and the parent states no status check requirement"
+    },
+    {
+      "expected": {
+        "authority_status": "valid",
+        "reason": "NTI authorized the proposed writes",
+        "verdict": "ALLOW"
+      },
+      "id": "AR-3",
+      "observed": {
+        "authority_status": "valid",
+        "cascade_complete": true,
+        "links": [
+          {
+            "position": null,
+            "role": "leaf",
+            "status": null,
+            "status_check_attempted": false,
+            "status_check_required": false,
+            "status_source": "not_attempted",
+            "token_id": "child"
+          },
+          {
+            "position": 0,
+            "role": "ancestor",
+            "status": "active",
+            "status_check_attempted": true,
+            "status_check_required": true,
+            "status_source": "policy_constant",
+            "token_id": "parent"
+          }
+        ],
+        "reason": "NTI authorized the proposed writes",
+        "verdict": "ALLOW"
+      },
+      "receipt_failures": "",
+      "receipt_verified": true,
+      "result": "PASS",
+      "title": "valid chain, action in scope (positive control)"
+    },
+    {
+      "expected": {
+        "authority_status": "invalid",
+        "reason": "ANCESTOR_MISSING@0",
+        "verdict": "DENY"
+      },
+      "id": "AR-4",
+      "observed": {
+        "authority_status": "invalid",
+        "cascade_complete": false,
+        "links": [
+          {
+            "position": null,
+            "role": "leaf",
+            "status": null,
+            "status_check_attempted": false,
+            "status_check_required": false,
+            "status_source": "not_attempted",
+            "token_id": "child"
+          },
+          {
+            "position": 0,
+            "role": "ancestor",
+            "status": null,
+            "status_check_attempted": false,
+            "status_check_required": true,
+            "status_source": "not_attempted",
+            "token_id": "parent"
+          }
+        ],
+        "reason": "ANCESTOR_MISSING@0",
+        "verdict": "DENY"
+      },
+      "receipt_failures": "",
+      "receipt_verified": true,
+      "result": "PASS",
+      "title": "the parent record cannot be obtained"
+    }
+  ],
+  "scenarios": "candidates/aeoess-ancestor-revocation-shared-cases revision 2 (Agent-Authority-Conformance PR #264)",
+  "version": "0.5.0"
+}

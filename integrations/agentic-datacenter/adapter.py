@@ -830,8 +830,9 @@ def pq_receipt(
     Written to ``ADC_NTI_RECEIPTS_FILE`` when that is set, and returned so the
     caller can put it in the answer for their decision record to keep.
 
-    The full delegation chain from the engine is preserved verbatim under
-    ``diagnostics``; ``observed_status`` is the summary beside it.
+    The engine's chain object is preserved verbatim as ``diagnostics`` -- links,
+    authority_status and cascade_complete together, exactly as /3 carried it --
+    and ``observed_status`` is the summary beside it.
     """
     key = signing_key()
     if key is None:
@@ -851,7 +852,7 @@ def pq_receipt(
         receipt_id=(request.get("correlation") or {}).get("correlation_id")
         or (request.get("proposal") or {}).get("proposal_id"),
         issued_at=now,
-        diagnostics={"chain": result.get("chain")},
+        diagnostics=result.get("chain"),
     )
     path = os.environ.get("ADC_NTI_RECEIPTS_FILE")
     if path:

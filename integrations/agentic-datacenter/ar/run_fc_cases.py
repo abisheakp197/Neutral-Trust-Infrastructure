@@ -34,7 +34,7 @@ input, the answer on standard output.
 Usage, from `integrations/agentic-datacenter`:
 
     python ar/run_fc_cases.py
-    python ar/run_fc_cases.py --out ar/runs/nti-0.4.2-fc.json
+    python ar/run_fc_cases.py --out ar/runs/nti-0.5.0-fc.json
 
 Exit status is 0 only when both cases match the expectation below, both
 repairs flip them, and the conformance control (the same cases with the
@@ -64,7 +64,7 @@ ADAPTER = INTEGRATION / "adapter.py"
 ISSUER = "principal"
 CAPABILITY = "payments:send"
 NOW_MS = 600_000
-VERSION = "0.4.2"
+VERSION = "0.5.0"
 CORRELATION_ID = "fc-session/p1"
 
 AAE_DRAFT = {
@@ -251,8 +251,10 @@ def receipt_check(answer: dict[str, Any], key_hex: str) -> tuple[bool, str]:
     if not receipt:
         return False, "no receipt in the answer"
     failures = nti_receipt.verify(receipt, nti.PqcVerifier.from_public_key_hex(key_hex))
-    if receipt.get("correlation_id") != CORRELATION_ID:
-        failures.append("receipt does not carry the correlation_id inside its body")
+    # /3 carries correlation_id; /4 carries receipt_id, which the adapter sets
+    # from the correlation. Checking only the /3 member failed every /4 receipt.
+    if (receipt.get("correlation_id") or receipt.get("receipt_id")) != CORRELATION_ID:
+        failures.append("receipt does not carry the correlation inside its body")
     return (not failures), "; ".join(failures)
 
 

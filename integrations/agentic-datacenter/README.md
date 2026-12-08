@@ -64,7 +64,7 @@ unprotected.
 ## Checking it
 
 ```bash
-pip install -r requirements.txt pytest   # ube-foundation==0.4.2 plus cryptography, which it does not pull in
+pip install -r requirements.txt pytest   # ube-foundation==0.5.0 plus cryptography, which it does not pull in
 
 # their published rules, at a pinned commit
 curl -sO https://raw.githubusercontent.com/agentic-datacenter/agentic-datacenter/<commit>/docs/reference/mandate-vectors.json

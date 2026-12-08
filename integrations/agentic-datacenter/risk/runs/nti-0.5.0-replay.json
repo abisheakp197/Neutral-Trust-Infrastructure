@@ -1,0 +1,113 @@
+{
+  "schema": "nti.replay-cases/1",
+  "version": "0.5.0",
+  "engine": "ube-foundation",
+  "feature": "single-use execution_id",
+  "cache": "sqlite",
+  "cache_scope": "cross-process",
+  "window_secs": 300,
+  "evaluated_at": "2026-01-01T00:10:00Z",
+  "rows": [
+    {
+      "id": "RP-1",
+      "layer": "adapter",
+      "title": "first submission of a signed request and its assertion",
+      "expected": {
+        "verdict": "ALLOW",
+        "receipt_verified": true
+      },
+      "observed": {
+        "verdict": "ALLOW",
+        "reason_codes": [
+          "policy"
+        ],
+        "reasons": [
+          "NTI authorized the proposed writes"
+        ],
+        "receipt_verified": true,
+        "receipt_detail": ""
+      }
+    },
+    {
+      "id": "RP-2",
+      "layer": "adapter",
+      "title": "exact same signed request and assertion submitted again",
+      "expected": {
+        "verdict": "DENY",
+        "reason_codes": [
+          "REPLAY_DETECTED"
+        ]
+      },
+      "observed": {
+        "verdict": "DENY",
+        "reason_codes": [
+          "REPLAY_DETECTED"
+        ],
+        "reasons": [
+          "REPLAY_DETECTED: execution_id 'sha256:84e77c56988b2fc08368cf4f93b127e07249fd156961beefe563d4e2b5659176' was already used 1s ago; this request is a replay"
+        ]
+      }
+    },
+    {
+      "id": "RP-3",
+      "layer": "adapter",
+      "title": "a different execution_id is not blocked by the cache",
+      "expected": {
+        "verdict": "ALLOW",
+        "receipt_verified": true
+      },
+      "observed": {
+        "verdict": "ALLOW",
+        "reason_codes": [
+          "policy"
+        ],
+        "reasons": [
+          "NTI authorized the proposed writes"
+        ],
+        "receipt_verified": true,
+        "receipt_detail": ""
+      }
+    },
+    {
+      "id": "RP-4",
+      "layer": "adapter",
+      "title": "same execution_id reused with a different payload",
+      "expected": {
+        "verdict": "DENY",
+        "reason_codes": [
+          "REPLAY_DETECTED"
+        ]
+      },
+      "observed": {
+        "verdict": "DENY",
+        "reason_codes": [
+          "REPLAY_DETECTED"
+        ],
+        "reasons": [
+          "REPLAY_DETECTED: execution_id 'exec-replay-fresh' was already used 0s ago with different content; this request is a replay"
+        ]
+      }
+    },
+    {
+      "id": "RP-5",
+      "layer": "adapter",
+      "title": "the same request after the freshness window has passed",
+      "expected": {
+        "verdict": "ALLOW",
+        "receipt_verified": true
+      },
+      "observed": {
+        "verdict": "ALLOW",
+        "reason_codes": [
+          "policy"
+        ],
+        "reasons": [
+          "NTI authorized the proposed writes"
+        ],
+        "receipt_verified": true,
+        "receipt_detail": ""
+      }
+    }
+  ],
+  "failures": 0
+}

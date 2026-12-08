@@ -37,6 +37,17 @@ jobs:
       - name: Install the engine and the adapter's dependencies
         run: python -m pip install --require-hashes -r requirements/adc-vectors.txt
 
+      # The pin is hashed and can rot silently: assert the core is the one that
+      # signs FIPS 204, not the pre-standard variant the 0.4.x line shipped.
+      - name: Assert the engine version
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          version = m.version("ube-foundation")
+          assert version == "0.5.0", f"expected 0.5.0, installed {version}"
+          print("ube-foundation", version)
+          PY
+
       - name: Fetch the published vectors at the pinned commit
         run: |
           set -euo pipefail

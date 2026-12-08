@@ -32,7 +32,7 @@ sys.path.insert(0, str(HERE))
 
 import run_risk_cases as risk  # noqa: E402
 
-VERSION = "0.4.2"
+VERSION = "0.5.0"
 WINDOW_SECS = 300
 
 

@@ -4,7 +4,12 @@ Get up and running with **Neutral Trust Infrastructure (NTI)** in minutes.
 
 ---
 
-## Fastest path (verified against `ube-foundation` 0.4.2)
+## Fastest path (verified against `ube-foundation` 0.5.0)
+
+> Pin `ube-foundation>=0.5.0`. The 0.4.x line signs a pre-standard Dilithium
+> variant: correct key and signature sizes, valid under its own verifier, and
+> rejected by every FIPS 204 implementation. Receipts meant to be checked by
+> someone else need 0.5.0 or later.
 
 ```bash
 pip install ube-foundation

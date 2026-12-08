@@ -249,5 +249,5 @@
     }
   ],
   "scenarios": "candidates/aeoess-ancestor-revocation-shared-cases revision 2 (Agent-Authority-Conformance PR #264)",
-  "version": "0.4.2"
+  "version": "0.5.0"
 }

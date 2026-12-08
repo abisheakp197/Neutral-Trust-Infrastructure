@@ -49,7 +49,7 @@ TIME_MS = 600_000  # 2026-01-01T00:10:00Z, the adapter's simulated clock
 NOW = "2026-01-01T00:10:00Z"
 FRESH = "2026-01-01T00:09:30Z"
 STALE = "2026-01-01T00:00:00Z"
-VERSION = "0.4.2"
+VERSION = "0.5.0"
 
 
 def envelope(time_ms: int = TIME_MS, tier: str = "R1", setpoint: float = 18.5) -> dict[str, Any]:
@@ -214,13 +214,20 @@ class Fixture:
         return json.loads(engine.evaluate_at(json.dumps(body), NOW, None))
 
 
+def receipt_tie(receipt: dict[str, Any]) -> str | None:
+    """What the adapter puts in a receipt to tie it to the request it answers:
+    correlation_id in /3 and /2, receipt_id in /4, which the adapter sets from
+    the correlation."""
+    return receipt.get("correlation_id") or receipt.get("receipt_id")
+
+
 def receipt_check(answer: dict[str, Any], key_hex: str) -> tuple[bool, str]:
     receipt = answer.get("receipt")
     if not receipt:
         return False, "no receipt in the answer"
     failures = nti_receipt.verify(receipt, nti.PqcVerifier.from_public_key_hex(key_hex))
-    if receipt.get("correlation_id") != "corr-risk":
-        failures.append("receipt does not carry the correlation_id inside its body")
+    if receipt_tie(receipt) != "corr-risk":
+        failures.append("receipt does not carry the correlation inside its body")
     return (not failures), "; ".join(failures)
 
 
