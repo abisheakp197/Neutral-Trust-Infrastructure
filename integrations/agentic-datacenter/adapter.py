@@ -775,24 +775,83 @@ def annotate_status_source(result: dict[str, Any], config: dict[str, Any]) -> No
             link["status_source"] = "not_attempted"
 
 
+SOURCE_IDS = {
+    "policy_constant": "policy:token_status",
+    "assumption": "env:ADC_NTI_ASSUME_PARENT_ACTIVE",
+}
+
+
+def observed_status(result: dict[str, Any], now: str) -> dict[str, Any]:
+    """Collapse the delegation chain into the one status an executor needs.
+
+    The chain itself is kept, unmodified, in the receipt's ``diagnostics``; this
+    is the summary a reader consults first. The link chosen is the first that is
+    not active, because that is the one a refusal rests on; with every link
+    active the first link is representative.
+    """
+    links = (result.get("chain") or {}).get("links") or []
+    if not links:
+        return {
+            "reported_mode": "not_attempted",
+            "reason_code": "not_attempted",
+            "source_id": None,
+            "response_digest": None,
+            "revoked_at": None,
+            "recorded_at": now,
+        }
+    link = next((item for item in links if item.get("status") != "active"), links[0])
+    attempted = bool(link.get("status_check_attempted"))
+    status = link.get("status")
+    mode = link.get("status_source") or ("none" if attempted else "not_attempted")
+    return {
+        "reported_mode": mode,
+        "reason_code": status or ("unknown" if attempted else "not_attempted"),
+        "source_id": SOURCE_IDS.get(mode),
+        "response_digest": (
+            hashlib.sha256(nti_receipt.canonical_bytes({"status": status})).hexdigest()
+            if status
+            else None
+        ),
+        "revoked_at": None,
+        "recorded_at": now,
+    }
+
+
+def decision_word(verdict: Any) -> str:
+    """The engine's verdict as the two enforcement outcomes /4 defines."""
+    return "Allow" if str(verdict).strip().lower() in ("allow", "allowed") else "Deny"
+
+
 def pq_receipt(
     request: dict[str, Any], built: dict[str, Any], result: dict[str, Any], decision: dict[str, Any]
 ) -> dict[str, Any] | None:
-    """Build an ML-DSA-87 signed, Merkle-rooted receipt for this decision.
+    """Build an ML-DSA-87 signed, Merkle-rooted nti.receipt.pq/4 receipt.
 
     Written to ``ADC_NTI_RECEIPTS_FILE`` when that is set, and returned so the
     caller can put it in the answer for their decision record to keep.
+
+    The full delegation chain from the engine is preserved verbatim under
+    ``diagnostics``; ``observed_status`` is the summary beside it.
     """
     key = signing_key()
     if key is None:
         return None
-    signed = nti_receipt.build(
-        request=request,
-        nti_request=built,
-        nti_response=result,
-        decision=decision,
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    signed = nti_receipt.build_v4(
+        action={
+            "actor": built.get("actor", ""),
+            "signer_id": os.environ.get("NTI_SIGNER_ID", "org:nti-gate"),
+            "capability_id": built.get("capability", ""),
+            "capability_token_ref": built.get("token", ""),
+            "payload_hash": hashlib.sha256(nti_receipt.canonical_bytes(built.get("input") or {})).hexdigest(),
+        },
+        decision=decision_word(decision.get("verdict")),
+        observed_status=observed_status(result, now),
         signing_key=key,
-        correlation_id=(request.get("correlation") or {}).get("correlation_id"),
+        receipt_id=(request.get("correlation") or {}).get("correlation_id")
+        or (request.get("proposal") or {}).get("proposal_id"),
+        issued_at=now,
+        diagnostics={"chain": result.get("chain")},
     )
     path = os.environ.get("ADC_NTI_RECEIPTS_FILE")
     if path:

@@ -245,7 +245,7 @@ def _verify_v3(
 # seen this file.
 
 V4_DECISIONS = frozenset({"Allow", "Deny"})
-V4_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash")
+V4_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash", "signer_id")
 V4_STATUS_KEYS = (
     "reported_mode",
     "reason_code",
@@ -285,10 +285,14 @@ def build_v4(
     receipt_id: str | None = None,
     issued_at: str | None = None,
     algorithm: str | None = None,
+    diagnostics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return a signed nti.receipt.pq/4 receipt.
 
-    `action` carries actor, capability_id, capability_token_ref and payload_hash.
+    `action` carries actor, capability_id, capability_token_ref, payload_hash and
+    signer_id. `signer_id` names the operator that ran the signer, so a reader
+    can compare it with the operator in `actor` without trusting a manifest.
+
     `observed_status` carries reported_mode, reason_code, source_id,
     response_digest, revoked_at and recorded_at.
 
@@ -322,6 +326,12 @@ def build_v4(
         "observed_status": dict(observed_status),
         "merkle_root": merkle_root(v4_leaves(action, decision, observed_status, receipt_id, issued_at)),
     }
+    # Optional, and outside the Merkle root: the root commits to the three
+    # semantic components and the receipt's identity, while `diagnostics` keeps
+    # a detailed chain that an executor does not need. It is still inside the
+    # signature, so it cannot be edited after signing.
+    if diagnostics is not None:
+        body["diagnostics"] = diagnostics
     signer = nti_algorithms.signer(signing_key, algorithm)
     body["signing_key_id"] = signer.key_id()
     body["signature"] = {
@@ -360,6 +370,8 @@ def _verify_v4(receipt: dict[str, Any], verifier: Any) -> list[str]:
     if not isinstance(status, dict):
         failures.append("observed_status is missing")
         return failures
+    if "diagnostics" in receipt and not isinstance(receipt["diagnostics"], dict):
+        failures.append("diagnostics is present but is not an object")
     for key in V4_STATUS_KEYS:
         if key not in status:
             failures.append(f"observed_status.{key} is missing")

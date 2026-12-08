@@ -14,8 +14,8 @@
       "receipt": "receipt-revoked.json",
       "receipt_id": "89943792-7521-5918-91a2-0df4ebf84aa8",
       "same_operator_as_actor": false,
-      "signing_key_id": "sha256:11b6d550556b4df3638dc91ff576e2e208eccfc609683a88b22320c512cf46f0",
-      "signing_operator": "org:external-assessor"
+      "signer_id": "org:external-assessor",
+      "signing_key_id": "sha256:c9eac0da9b85111ff3110164db5c746dfaf90ab2a5e181f646af72361c10f1d7"
     },
     {
       "actor_operator": "org:example-lab",
@@ -30,8 +30,8 @@
       "receipt": "receipt-unknown.json",
       "receipt_id": "9e1ba240-1f9b-5202-97c1-51d6043381a6",
       "same_operator_as_actor": false,
-      "signing_key_id": "sha256:a7373d2ca1f574632c65973e4b40efd2367671aabdbe2acf38a7b408d2851f9e",
-      "signing_operator": "org:external-assessor"
+      "signer_id": "org:external-assessor",
+      "signing_key_id": "sha256:296debc925e955ae5991ba4437175237d4883919960944960a93c424ff763c5f"
     },
     {
       "actor_operator": "org:example-lab",
@@ -46,8 +46,8 @@
       "receipt": "receipt-never-attempted.json",
       "receipt_id": "c8dfc355-f112-5f52-959c-4be22cf4c18d",
       "same_operator_as_actor": false,
-      "signing_key_id": "sha256:ae71b5507fbe8ef338a155ad0622046229be4f1384545edcdedee3d28e6f0f49",
-      "signing_operator": "org:external-assessor"
+      "signer_id": "org:external-assessor",
+      "signing_key_id": "sha256:641e1066993cbdfa72779339ef2376c022a9d673fe3092da2c49505ce0755e65"
     },
     {
       "actor_operator": "org:example-lab",
@@ -62,11 +62,11 @@
       "receipt": "receipt-same-operator.json",
       "receipt_id": "0ca72bb6-2e6e-5b61-b779-def5f67bb6e7",
       "same_operator_as_actor": true,
-      "signing_key_id": "sha256:9e9cd3bb3d3d1016145ea7beed72b303ad5f5a9a43f03efc645ec6f88270cf7b",
-      "signing_operator": "org:example-lab"
+      "signer_id": "org:example-lab",
+      "signing_key_id": "sha256:24e3e6e373356c4cb8c58a74fb9a9dc65dd89f7446035b2ea26045e7fea13376"
     }
   ],
   "generated_by": "interop/amep/generate.py",
-  "note": "decision is the enforcement outcome (Allow/Deny). Whether the evidence holds up is the verifier's finding (evidence_verdict: PASS/FAIL/INCONCLUSIVE), and is deliberately not part of what the issuer signs. nti.receipt.pq/4 carries no signer-operator field, so `signing_operator` here is outside the signature.",
+  "note": "decision is the enforcement outcome (Allow/Deny). Whether the evidence holds up is the verifier's finding (evidence_verdict: PASS/FAIL/INCONCLUSIVE), and is deliberately not part of what the issuer signs. action.signer_id is inside the signature, so the same-operator case is checkable from the receipt alone: compare it with the operator in action.actor.",
   "specification": "nti.receipt.pq/4"
 }

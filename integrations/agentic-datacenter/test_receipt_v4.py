@@ -26,6 +26,7 @@ def key():
 def make_receipt(key, **overrides):
     action = {
         "actor": "agent:browser-01@org:example-lab",
+        "signer_id": "org:example-lab",
         "capability_id": "contract:expense-approval",
         "capability_token_ref": "del-7f3a91",
         "payload_hash": "a" * 64,
@@ -73,6 +74,7 @@ def test_shape_is_the_agreed_one(key):
         "capability_id",
         "capability_token_ref",
         "payload_hash",
+        "signer_id",
     ]
     assert sorted(receipt["observed_status"]) == [
         "reason_code",
@@ -197,3 +199,115 @@ def test_published_interop_receipts_verify(name, decision, mode, reason):
     assert receipt["observed_status"]["reason_code"] == reason
     assert nti_receipt.verify(receipt, checker) == []
     assert nti_receipt.evidence_verdict(receipt, checker) == "PASS"
+
+
+def test_signer_id_is_required(key):
+    """The operator that ran the signer is what makes the same-operator case
+    checkable from the receipt. A receipt that omits it cannot answer the
+    question, so the builder refuses rather than issuing one."""
+    action = {
+        "actor": "agent:browser-01@org:example-lab",
+        "capability_id": "contract:expense-approval",
+        "capability_token_ref": "del-7f3a91",
+        "payload_hash": "a" * 64,
+    }
+    with pytest.raises(ValueError, match="signer_id"):
+        make_receipt(key, action=action)
+
+
+def test_signer_id_is_signed(key):
+    receipt = make_receipt(key)
+    receipt["action"]["signer_id"] = "org:somebody-else"
+    assert "ML-DSA-87 signature does not verify" in " ".join(nti_receipt.verify(receipt, verifier(key)))
+
+
+def test_diagnostics_are_signed_and_kept_verbatim(key):
+    chain = {
+        "links": [
+            {"token_id": "del-7f3a91", "status": "active", "status_source": "policy_constant",
+             "status_check_attempted": True, "depth": 0},
+            {"token_id": "del-root01", "status": "revoked", "status_source": "policy_constant",
+             "status_check_attempted": True, "depth": 1},
+        ]
+    }
+    receipt = make_receipt(key, diagnostics={"chain": chain})
+    assert receipt["diagnostics"] == {"chain": chain}
+    assert nti_receipt.verify(receipt, verifier(key)) == []
+    receipt["diagnostics"]["chain"]["links"][1]["status"] = "active"
+    assert "ML-DSA-87 signature does not verify" in " ".join(nti_receipt.verify(receipt, verifier(key)))
+
+
+def test_diagnostics_do_not_change_the_root(key):
+    """The root commits to action, decision, observed_status and identity. The
+    chain is covered by the signature instead, so adding it must not move the
+    root, and both forms must verify."""
+    bare = make_receipt(key)
+    with_chain = make_receipt(key, diagnostics={"chain": {"links": []}})
+    assert bare["merkle_root"] == with_chain["merkle_root"]
+    assert nti_receipt.verify(with_chain, verifier(key)) == []
+
+
+def test_diagnostics_must_be_an_object(key):
+    receipt = make_receipt(key)
+    receipt["diagnostics"] = "chain.txt"
+    assert "diagnostics is present but is not an object" in " ".join(
+        nti_receipt.verify(receipt, verifier(key))
+    )
+
+
+def gate_receipt(monkeypatch, key, links, verdict="ALLOW"):
+    import adapter
+
+    monkeypatch.setattr(adapter, "signing_key", lambda: key)
+    built = {
+        "actor": "agent:browser-01@org:example-lab",
+        "capability": "contract:expense-approval",
+        "action": "execute",
+        "input": {"amount": 12},
+        "token": "del-7f3a91",
+    }
+    result = {"chain": {"links": links}}
+    return adapter.pq_receipt(
+        {"correlation": {"correlation_id": "c-0001"}}, built, result, {"verdict": verdict}
+    )
+
+
+def test_gate_emits_v4_and_keeps_the_whole_chain(monkeypatch, key):
+    links = [
+        {"token_id": "del-7f3a91", "status": "active", "status_source": "policy_constant",
+         "status_check_attempted": True, "depth": 0},
+        {"token_id": "del-root01", "status": "active", "status_source": "assumption",
+         "status_check_attempted": True, "depth": 1},
+    ]
+    receipt = gate_receipt(monkeypatch, key, links)
+    assert receipt["schema"] == "nti.receipt.pq/4"
+    assert receipt["decision"] == "Allow"
+    assert receipt["diagnostics"] == {"chain": {"links": links}}
+    assert receipt["action"]["signer_id"]
+    assert receipt["observed_status"]["reported_mode"] == "policy_constant"
+    assert nti_receipt.verify(receipt, verifier(key)) == []
+
+
+def test_gate_reports_the_link_a_refusal_rests_on(monkeypatch, key):
+    """A refusal rests on the first link that is not active, not on the first
+    link in the chain. Reporting link 0 as active for a revoked ancestor would
+    describe a denial as though the grant were fine."""
+    links = [
+        {"token_id": "del-7f3a91", "status": "active", "status_source": "policy_constant",
+         "status_check_attempted": True, "depth": 0},
+        {"token_id": "del-root01", "status": "revoked", "status_source": "policy_constant",
+         "status_check_attempted": True, "depth": 1},
+    ]
+    receipt = gate_receipt(monkeypatch, key, links, verdict="DENY")
+    assert receipt["decision"] == "Deny"
+    assert receipt["observed_status"]["reason_code"] == "revoked"
+    assert receipt["observed_status"]["source_id"] == "policy:token_status"
+    assert receipt["observed_status"]["response_digest"]
+    assert nti_receipt.verify(receipt, verifier(key)) == []
+
+
+def test_gate_says_when_no_check_was_attempted(monkeypatch, key):
+    receipt = gate_receipt(monkeypatch, key, [], verdict="DENY")
+    assert receipt["observed_status"]["reported_mode"] == "not_attempted"
+    assert receipt["observed_status"]["reason_code"] == "not_attempted"
+    assert nti_receipt.verify(receipt, verifier(key)) == []

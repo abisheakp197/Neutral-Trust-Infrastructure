@@ -1,7 +1,8 @@
 # Receipt algorithms
 
 **Status:** implemented in `integrations/agentic-datacenter/nti_algorithms.py`
-**Applies to:** receipt schema `nti.receipt.pq/3` and its legacy `/2` predecessor
+**Applies to:** receipt schemas `nti.receipt.pq/4` (current), `/3` and `/2`.
+The signature rules here are the same in all three; only the envelope differs.
 
 ## The split
 

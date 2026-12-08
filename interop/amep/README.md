@@ -44,27 +44,54 @@ executor reads `decision`; an auditor reads `evidence_verdict`.
 `INCONCLUSIVE` is not a soft `FAIL`. It means the verifier could not reach a
 finding — unknown schema, unimplemented algorithm, missing field.
 
-## The same-operator case: a gap in the schema, stated plainly
+## The same-operator case
 
 `receipts/receipt-same-operator.json` is the case AMEP asked for: a sound step,
 allowed, signed by a sidecar running under the same operator as the agent.
 
-`nti.receipt.pq/4` **has no field for who operated the signer.** The relation
-therefore is not inside the signature, and a third party holding only the
-receipt cannot check it. It is recorded in `manifest.json` as
-`signing_operator` next to `actor_operator`, and the two are equal only for this
-case. That is a manifest-level fact, not a receipt-level one.
+This is checkable from the receipt alone, because `action.signer_id` is inside
+the signature:
 
-The fix is a field — `action.signer_id`, or an operator on the key record — and
-that is a decision for the schema, not something this case set should invent.
-Until then, treat the same-operator claim as unverified by this artifact.
+```json
+"actor":     "agent:browser-01@org:example-lab",
+"signer_id": "org:example-lab"
+```
+
+The comparison rests on a convention: `actor` is a URI of the form
+`scheme:id@operator`. Compare the part after the last `@` with `signer_id`. The
+other three cases declare `org:external-assessor` and so report a different
+operator, which is the point of an assessor.
+
+The verifier does the comparison for you and refuses to guess when the actor
+carries no operator:
+
+```
+$ nti-conformance --receipt receipts/receipt-same-operator.json --public-key keys/receipt-same-operator.pub
+PASS: nti.receipt.pq/4 decision=Allow
+  signer org:example-lab (same operator as actor)
+```
+
+`--json` adds the same finding as data, with `same_operator: null` when the
+actor string makes the question unanswerable:
+
+```json
+"operator_binding": {"actor": "agent:browser-01@org:example-lab",
+                     "actor_operator": "org:example-lab",
+                     "signer_id": "org:example-lab",
+                     "same_operator": true}
+```
+
+What this does not prove: that the operator's key custody was sound, or that
+the operator is independent of the agent's operator in any deeper sense. It
+proves the claim is inside the signature and can be compared, which is what the
+schema can enforce.
 
 ## Verify
 
 Independent implementation, installed from PyPI:
 
 ```bash
-pip install "nti-conformance>=0.2.0"
+pip install "nti-conformance>=0.3.0"
 nti-conformance --receipt receipts/receipt-revoked.json --public-key keys/receipt-revoked.pub
 ```
 
@@ -106,7 +133,7 @@ PY
 ## Results observed when this set was produced
 
 - repository verifier: 4 of 4 valid, `evidence_verdict` `PASS`
-- `nti-conformance` 0.2.0 from PyPI: 4 of 4 `PASS`
+- `nti-conformance` 0.3.0 from PyPI: 4 of 4 `PASS`, case 4 reporting `same_operator: true`
 - one receipt edited after signing (`Allow` flipped to `Deny`, `reason_code`
   flipped to `revoked`): `FAIL`, exit 1
 - an unknown schema: `INCONCLUSIVE`, not `FAIL`

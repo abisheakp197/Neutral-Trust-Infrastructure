@@ -27,7 +27,7 @@ EXIT_VERIFIED = 0
 EXIT_REJECTED = 1
 EXIT_USAGE = 2
 
-V4_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash")
+V4_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash", "signer_id")
 V4_STATUS_KEYS = (
     "reported_mode",
     "reason_code",
@@ -107,6 +107,24 @@ def _signature_ok(alg: str, pk: bytes, sig_hex: str, body: bytes) -> bool:
         return False
 
 
+def operator_binding(receipt: dict) -> dict:
+    """Who signed, and whether that is the operator the actor names.
+
+    The actor is a URI of the form scheme:id@operator, which is the only way a
+    receipt states which operator an agent ran under. When the actor does not
+    carry an operator, the comparison cannot be made and the answer is None
+    rather than a guess.
+    """
+    action = receipt.get("action") or {}
+    actor = action.get("actor") or ""
+    signer = action.get("signer_id")
+    actor_operator = actor.rsplit("@", 1)[1] if "@" in actor else None
+    same = None
+    if actor_operator is not None and signer is not None:
+        same = actor_operator == signer
+    return {"actor": actor, "actor_operator": actor_operator, "signer_id": signer, "same_operator": same}
+
+
 def check_receipt(receipt: dict, pk: bytes) -> tuple[list[str], list[str]]:
     """Return (failures, undecidable). A failure means the evidence is false."""
     schema = receipt.get("schema")
@@ -129,6 +147,8 @@ def check_receipt(receipt: dict, pk: bytes) -> tuple[list[str], list[str]]:
             return [], [f"receipt is missing {', '.join(missing)}"]
         if not isinstance(receipt["action"], dict) or not isinstance(receipt["observed_status"], dict):
             return [], ["action or observed_status is not an object"]
+        if "diagnostics" in receipt and not isinstance(receipt["diagnostics"], dict):
+            return [], ["diagnostics is present but is not an object"]
         absent = [key for key in V4_ACTION_KEYS if not receipt["action"].get(key)]
         if absent:
             return [], [f"action is missing {', '.join(absent)}"]
@@ -164,7 +184,7 @@ def check_receipt(receipt: dict, pk: bytes) -> tuple[list[str], list[str]]:
     return [], [f"schema {schema!r} is not one this tool implements"]
 
 
-def report(schema, decision, failures, undecidable, as_json) -> int:
+def report(schema, decision, failures, undecidable, as_json, binding=None) -> int:
     if undecidable:
         evidence = "INCONCLUSIVE"
     elif failures:
@@ -172,13 +192,16 @@ def report(schema, decision, failures, undecidable, as_json) -> int:
     else:
         evidence = "PASS"
     if as_json:
-        print(json.dumps({
+        payload = {
             "schema": schema,
             "decision": decision,
             "evidence_verdict": evidence,
             "failures": failures,
             "undecidable": undecidable,
-        }))
+        }
+        if binding is not None:
+            payload["operator_binding"] = binding
+        print(json.dumps(payload))
     else:
         head = f"{evidence}: {schema}"
         if decision:
@@ -188,6 +211,10 @@ def report(schema, decision, failures, undecidable, as_json) -> int:
             print(f"  FAIL {item}")
         for item in undecidable:
             print(f"  ?    {item}")
+        if binding is not None and binding.get("signer_id"):
+            same = binding.get("same_operator")
+            relation = {True: "same operator as actor", False: "different operator from actor", None: "actor names no operator"}[same]
+            print(f"  signer {binding['signer_id']} ({relation})")
     return EXIT_VERIFIED if evidence == "PASS" else EXIT_REJECTED
 
 
@@ -234,7 +261,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.receipt:
         receipt = json.loads(Path(args.receipt).read_text())
         failures, undecidable = check_receipt(receipt, pk)
-        return report(receipt.get("schema"), receipt.get("decision"), failures, undecidable, args.as_json)
+        binding = operator_binding(receipt) if receipt.get("schema") == V4 else None
+        return report(
+            receipt.get("schema"), receipt.get("decision"), failures, undecidable, args.as_json, binding
+        )
 
     if args.alg not in ALGS:
         print(f"unknown algorithm {args.alg!r}; known: {', '.join(ALGS)}", file=sys.stderr)

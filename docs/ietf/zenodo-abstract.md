@@ -60,4 +60,4 @@ accompany the note and are released under an open licence.
   https://abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/
 - Draft specification:
   https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/
-- Internet-Draft: draft-abisheak-nti-receipts-00
+- Internet-Draft: draft-abisheak-nti-receipts-01

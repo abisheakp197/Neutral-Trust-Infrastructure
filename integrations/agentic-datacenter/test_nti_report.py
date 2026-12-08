@@ -126,3 +126,35 @@ def test_untimed_receipts_are_counted_but_not_placed(key):
     assert window == {"from": "2026-11-01T00:00:00Z", "to": "2026-11-01T00:00:00Z", "source": "receipts"}
     assert stamps == ["2026-11-01T00:00:00Z"]
     assert outside == 0
+
+
+def test_counts_a_v4_receipt_and_places_it_in_time(key):
+    """The gate emits /4, whose decision is one word and whose timestamp sits
+    inside observed_status. A report that read only /3 shape would crash on the
+    gate's own output."""
+    receipt = nti_receipt.build_v4(
+        action={
+            "actor": "agent:browser-01@org:example-lab",
+            "signer_id": "org:example-lab",
+            "capability_id": "contract:expense-approval",
+            "capability_token_ref": "del-7f3a91",
+            "payload_hash": "a" * 64,
+        },
+        decision="Deny",
+        observed_status={
+            "reported_mode": "policy_constant",
+            "reason_code": "revoked",
+            "source_id": "policy:token_status",
+            "response_digest": None,
+            "revoked_at": "2026-12-07T08:55:00Z",
+            "recorded_at": "2026-12-07T09:15:00Z",
+        },
+        signing_key=key,
+        receipt_id="r-v4-1",
+        issued_at="2026-12-07T09:15:02Z",
+    )
+    report = nti_report.build_report([receipt], key.public_key_hex())
+    assert report["receipts"] == {"count": 1, "verified": 1, "failed": 0}
+    assert report["verdicts"] == {"DENY": 1}
+    assert report["window"]["from"] == "2026-12-07T09:15:02Z"
+    assert nti_report.verdict_of(receipt) == "DENY"

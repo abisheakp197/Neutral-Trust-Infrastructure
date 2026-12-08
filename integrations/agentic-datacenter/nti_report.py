@@ -48,7 +48,11 @@ def load_receipts(path: str) -> list[dict[str, Any]]:
 
 
 def verdict_of(receipt: dict[str, Any]) -> str:
-    decision = receipt.get("decision") or {}
+    decision = receipt.get("decision")
+    # /4 states the decision as one word; /3 and /2 wrap it in an object.
+    if isinstance(decision, str):
+        return decision.upper()
+    decision = decision or {}
     for key in VERDICT_KEYS:
         value = decision.get(key)
         if isinstance(value, str):
@@ -56,12 +60,22 @@ def verdict_of(receipt: dict[str, Any]) -> str:
     return "UNKNOWN"
 
 
+def _stamp(receipt: dict[str, Any]) -> str | None:
+    """When the receipt was made: top level in /3 and /2, inside the status in /4."""
+    for value in (
+        receipt.get("recorded_at"),
+        receipt.get("issued_at"),
+        (receipt.get("observed_status") or {}).get("recorded_at"),
+    ):
+        if isinstance(value, str):
+            return value
+    return None
+
+
 def _window(
     receipts: list[dict[str, Any]], supplied: dict[str, str] | None
 ) -> tuple[dict[str, Any], list[str], int]:
-    stamps = sorted(
-        r["recorded_at"] for r in receipts if isinstance(r.get("recorded_at"), str)
-    )
+    stamps = sorted(stamp for stamp in (_stamp(r) for r in receipts) if stamp)
     if supplied:
         start, end = supplied.get("from"), supplied.get("to")
         outside = sum(
@@ -106,7 +120,7 @@ def build_report(
     untimed = len(receipts) - len(stamps)
     if untimed:
         notes.append(
-            f"{untimed} receipt(s) carry no recorded_at (schema v2); counted, but not placed in time"
+            f"{untimed} receipt(s) carry no timestamp; counted, but not placed in time"
         )
     if resolved_window["source"] == "receipts":
         notes.append("the window is the earliest and latest recorded_at in the file")

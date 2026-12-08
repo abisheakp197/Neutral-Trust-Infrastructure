@@ -73,6 +73,10 @@ def build_case(
 ) -> dict:
     action = {
         "actor": f"{AGENT}@{OPERATOR}",
+        # Inside the signature since schema /4 revision 2: the operator that ran
+        # the signer, so the same-operator question is answerable from the
+        # receipt rather than from a manifest beside it.
+        "signer_id": signer_operator,
         "capability_id": CONTRACT,
         "capability_token_ref": TOKEN,
         "payload_hash": nti_receipt.sha256_hex(
@@ -102,10 +106,7 @@ def build_case(
         "issued_at": receipt["issued_at"],
         "signing_key_id": receipt["signing_key_id"],
         "decision": receipt["decision"],
-        # nti.receipt.pq/4 has no field for who operated the signer. The relation
-        # is recorded here so the case is still checkable, and it is the one
-        # field in this set that is not inside the signature.
-        "signing_operator": signer_operator,
+        "signer_id": receipt["action"]["signer_id"],
         "actor_operator": OPERATOR,
         "same_operator_as_actor": signer_operator == OPERATOR,
         "observed_status": {
@@ -169,8 +170,9 @@ def main() -> int:
         "note": (
             "decision is the enforcement outcome (Allow/Deny). Whether the evidence holds up is "
             "the verifier's finding (evidence_verdict: PASS/FAIL/INCONCLUSIVE), and is deliberately "
-            "not part of what the issuer signs. nti.receipt.pq/4 carries no signer-operator field, "
-            "so `signing_operator` here is outside the signature."
+            "not part of what the issuer signs. action.signer_id is inside the signature, so the "
+            "same-operator case is checkable from the receipt alone: compare it with the operator "
+            "in action.actor."
         ),
         "cases": cases,
     }
@@ -179,7 +181,7 @@ def main() -> int:
     for case in cases:
         print(
             f'{case["receipt"]:32s} {case["decision"]:5s} '
-            f'signer={case["signing_operator"]:24s} mode={case["observed_status"]["reported_mode"]}'
+            f'signer={case["signer_id"]:24s} mode={case["observed_status"]["reported_mode"]}'
         )
     return 0
 

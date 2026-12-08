@@ -37,14 +37,19 @@ finding and is never inside the receipt: `evidence_verdict` is `PASS`, `FAIL` or
 - `/3` and `/2` receipts keep verifying. Nothing already issued becomes
   unverifiable.
 - The gate adapter (`integrations/agentic-datacenter/adapter.py`, `pq_receipt`)
-  still emits `/3` because its receipts carry a full delegation chain in
-  `diagnostics`, which `/4` compresses into one `observed_status`. Migrating
-  the gate is a deliberate second step, not a side effect of this ADR.
-- `/4` has no field for **who operated the signer**. The AMEP same-operator case
-  cannot be expressed inside the signed body, so `interop/amep/manifest.json`
-  records `signing_operator` outside the signature and says that it does. A
-  future revision should add `action.signer_id` or an equivalent, or that case
-  can never be checked by a third party.
+  now emits `/4`. `/4` gained an optional `diagnostics` member for exactly this
+  reason: `observed_status` is the one status an executor reads, and
+  `diagnostics.chain` keeps every link the engine reported, so the migration
+  loses nothing. `diagnostics` is inside the signature and outside the Merkle
+  root — the root stays a four-leaf commitment an executor can recompute.
+- `action.signer_id` was added after the first `/4` revision, because without it
+  the AMEP same-operator case was a manifest-level claim rather than a
+  receipt-level one. It is now inside the signed body. The comparison it enables
+  relies on a convention: `actor` is a URI of the form `scheme:id@operator`.
+  Where an issuer's actor strings do not follow that form, the claim is
+  unanswerable, and a verifier must say so rather than infer an operator from a
+  name. Clients written against the first `/4` revision, which had no
+  `signer_id`, are reported as missing a field (`INCONCLUSIVE`), not as failing.
 - Receipts must be generated with `ube-foundation` **0.5.0 or later**. The 0.4.x
   core signs the pre-standardisation Dilithium variant: correct key and
   signature sizes, valid under its own verifier, rejected by any FIPS 204

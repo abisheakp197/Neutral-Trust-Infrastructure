@@ -112,7 +112,8 @@ wrong.
 
 ## 4. Mapping from an NTI receipt
 
-NTI signs one receipt per decision (schema `nti.receipt.pq/3`). The mapping is
+NTI signs one receipt per decision (schema `nti.receipt.pq/4`; `/3` receipts map
+the same way, with the decision taken from `decision.verdict`). The mapping is
 field-for-field; nothing is recomputed.
 
 | NTI receipt | Predicate field |
