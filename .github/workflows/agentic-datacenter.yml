@@ -104,10 +104,10 @@ jobs:
       # yours: the scenarios of the short run. One of plant operation, three of who may act.
       ADC_SHORT: --scenario OP-03 --scenario AD-11 --scenario AD-17 --scenario AD-18
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: gate
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: agentic-datacenter/agentic-datacenter
           path: adc
