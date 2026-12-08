@@ -7,6 +7,7 @@ key can check it, so every test here uses nothing else.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import pathlib
 
@@ -316,3 +317,35 @@ def test_gate_says_when_no_check_was_attempted(monkeypatch, key):
     assert receipt["observed_status"]["reported_mode"] == "not_attempted"
     assert receipt["observed_status"]["reason_code"] == "not_attempted"
     assert nti_receipt.verify(receipt, verifier(key)) == []
+
+
+MERKLE_VECTOR = pathlib.Path(__file__).resolve().parents[2] / "interop" / "merkle" / "vector-0001.json"
+
+
+def test_root_derivation_matches_the_published_vector():
+    """A root is only a commitment if an outsider lands on the same number.
+
+    This pins every step an implementer can get wrong: the canonical bytes, the
+    second hash that makes a leaf, the 32 bytes fed to a node, and the pairing.
+    """
+    vector = json.loads(MERKLE_VECTOR.read_text())
+    payload = vector["payload"]
+    names = ("action", "decision", "observed_status", "identity")
+
+    raw = nti_receipt.v4_leaves(
+        payload["action"],
+        payload["decision"],
+        payload["observed_status"],
+        payload["receipt_id"],
+        payload["issued_at"],
+    )
+    assert dict(zip(names, raw)) == vector["layer1"]
+
+    leaves = [
+        hashlib.sha256(vector["leaf_prefix"].encode() + bytes.fromhex(h)).hexdigest()
+        for h in raw
+    ]
+    assert dict(zip(names, leaves)) == vector["leaves"]
+
+    assert nti_receipt.merkle_root(raw) == vector["root"]
+    assert vector["root"] == "5995f959e765adfd0efc94c0c1aabc3a7c08233a001f20002c1f1e79a7bac83e"

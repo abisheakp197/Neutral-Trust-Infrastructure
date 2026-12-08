@@ -1,0 +1,34 @@
+{
+ "note": "Root-derivation vector only. The payload is IUBIC's sample and is NOT a valid nti.receipt.pq/4 receipt: decision must be Allow or Deny, and action and observed_status are missing required members. Use it to compare leaf digests and the root, not to test verification.",
+ "canonicalisation": "json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')",
+ "leaf_prefix": "nti-s5-leaf-v1:",
+ "node_prefix": "nti-s5-node-v1:",
+ "payload": {
+  "action": {
+   "tool": "files.write",
+   "target": "reports/q4.md",
+   "actor": "agent:planner-7"
+  },
+  "decision": "allow",
+  "observed_status": {
+   "outcome": "partial",
+   "halted_mid_task": true,
+   "reason": "missing_field:observed_status.evidence_ref"
+  },
+  "receipt_id": "nti-demo-0001",
+  "issued_at": "2026-12-08T15:10:00Z"
+ },
+ "layer1": {
+  "action": "4df90824e3c5e119dc7cee10ad65c5046b823dcbf33b9be1175191e575eb526d",
+  "decision": "6b838faadcc5ae20ac196a2be7bdcf932f9589a14d7ecbcd9d61e5b94c80d03a",
+  "observed_status": "0693e9a9d72292784582ac41814372867ca2bbd3f5e27399c0446f433218d047",
+  "identity": "471893c637cd31831a0b5f1250603ed6e5a244d3d410f157f44af828e16295d6"
+ },
+ "leaves": {
+  "action": "e12bc902ba1b4a26f1fd5a95e271018312deda3b5b5a575b26bfbf9c7058462f",
+  "decision": "6ed5406830367b4b4b4ff92816fee0d38c831552e1a50a1c79ebe07dff284fc9",
+  "observed_status": "05288b598f6355dce38cb474ba66513c3f79cd82d3e0e065c2569bdd69a46c26",
+  "identity": "bf134f2e9996148fa3858de34d4a6e6c3175e162dc8b3ac6d57e4d1c65e23328"
+ },
+ "root": "5995f959e765adfd0efc94c0c1aabc3a7c08233a001f20002c1f1e79a7bac83e"
+}

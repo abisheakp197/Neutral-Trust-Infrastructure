@@ -149,15 +149,22 @@ Everything in a `/4` receipt is inside the signature, including `diagnostics`.
 order:
 
 ~~~
-leaf_action   = SHA-256("nti-s5-leaf-v1:" || canonical(         action   ))
-leaf_decision = SHA-256("nti-s5-leaf-v1:" || canonical({"decision": decision}))
-leaf_status   = SHA-256("nti-s5-leaf-v1:" || canonical(observed_status   ))
-leaf_identity = SHA-256("nti-s5-leaf-v1:" || canonical({"receipt_id": receipt_id,
-                                                        "issued_at":  issued_at}))
+digest_action   = SHA-256(canonical(         action   ))
+digest_decision = SHA-256(canonical({"decision": decision}))
+digest_status   = SHA-256(canonical(observed_status   ))
+digest_identity = SHA-256(canonical({"receipt_id": receipt_id,
+                                     "issued_at":  issued_at}))
+
+leaf_X          = SHA-256("nti-s5-leaf-v1:" || digest_X)
 ~~~
 
 where `SHA-256` is computed over the octets and `canonical(X)` is the
-canonical serialisation of `X` as defined above.
+canonical serialisation of `X` as defined above. The leaf is the digest of the
+component's canonical bytes, domain-separated by one further hash. An
+implementation that hashes the canonical bytes once, prefix included, computes a
+different root; so does one that feeds a leaf's hex text into the tree instead of
+its 32 bytes. Both mistakes are easy and silent, which is why Section 8 carries a
+vector.
 
 The tree over those four leaves is RFC 6962 in shape -- ordered leaves, an odd
 node promoted unchanged, never duplicated -- with domain separation fixed:
