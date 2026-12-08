@@ -3,7 +3,12 @@
 # ube-foundation does not depend on cryptography, but mandates.py and authorizations.py
 # import it directly. Installing ube-foundation alone therefore leaves every request
 # failing at import time, before the gate sees it.
-ube-foundation==0.4.2
+# 0.5.0 is the first release whose ML-DSA-87 is FIPS 204 conformant. 0.4.x signs
+# the pre-standardisation Dilithium variant: the same key and signature sizes,
+# valid under its own verifier, rejected by every independent implementation.
+# Receipts from 0.4.x therefore cannot be checked by the party they were meant
+# for, which is the whole point of a receipt.
+ube-foundation==0.5.0
 cryptography
 
 # The tests also need pytest: pip install -r requirements.txt pytest

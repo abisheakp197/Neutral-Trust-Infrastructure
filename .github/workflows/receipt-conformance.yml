@@ -37,9 +37,18 @@ jobs:
           python -m pip install --upgrade pip
           # 0.5.0 signs FIPS 204; 0.4.x signs the pre-standard Dilithium variant
           # and would make every interop receipt unverifiable by a third party.
-          python -m pip install "ube-foundation==0.5.0" pytest
+          python -m pip install pytest
           python -m pip install -r integrations/agentic-datacenter/requirements.txt
           python -m pip install -e packages/nti-conformance
+
+      - name: Assert the signing core
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          version = m.version("ube-foundation")
+          assert version == "0.5.0", f"receipts are signed with 0.5.0, this venv has {version}"
+          print("ube-foundation", version)
+          
 
       - name: Unit tests
         run: python -m pytest integrations/agentic-datacenter -q
