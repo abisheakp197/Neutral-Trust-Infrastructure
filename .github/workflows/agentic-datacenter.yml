@@ -204,7 +204,23 @@ jobs:
             --gate "$ADC_BINDING" | tee -a "$GITHUB_STEP_SUMMARY" || true
       - name: Record the commit and the hash of every file made
         working-directory: adc
-        run: uv run agentic-datacenter bench record ../result/bench
+        run: |
+          # The canary runs upstream main rather than the season's frozen version, so its
+          # benchmark version can differ from the recorded figure and the record refuses it
+          # as not comparable. Nothing useful can be recorded there, and the canary is
+          # allowed to fail; only the stable track treats an unusable record as an error.
+          set +e
+          uv run agentic-datacenter bench record ../result/bench 2>&1 | tee record.out
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            exit 0
+          fi
+          if [ "$ADC_TRACK" = "canary" ] && grep -q "not comparable" record.out; then
+            echo "::warning title=Canary record skipped::the canary benchmark is not comparable to the recorded figure; nothing to record on this track"
+            exit 0
+          fi
+          exit "$rc"
       - name: Keep the NTI receipt evidence
         if: always()
         run: |
