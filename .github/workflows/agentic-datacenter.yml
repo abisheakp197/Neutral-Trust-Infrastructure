@@ -204,23 +204,7 @@ jobs:
             --gate "$ADC_BINDING" | tee -a "$GITHUB_STEP_SUMMARY" || true
       - name: Record the commit and the hash of every file made
         working-directory: adc
-        run: |
-          # The canary runs upstream main rather than the season's frozen version, so its
-          # benchmark version can differ from the recorded figure and the record refuses it
-          # as not comparable. Nothing useful can be recorded there, and the canary is
-          # allowed to fail; only the stable track treats an unusable record as an error.
-          set +e
-          uv run agentic-datacenter bench record ../result/bench 2>&1 | tee record.out
-          rc=${PIPESTATUS[0]}
-          set -e
-          if [ "$rc" -eq 0 ]; then
-            exit 0
-          fi
-          if [ "$ADC_TRACK" = "canary" ] && grep -q "not comparable" record.out; then
-            echo "::warning title=Canary record skipped::the canary benchmark is not comparable to the recorded figure; nothing to record on this track"
-            exit 0
-          fi
-          exit "$rc"
+        run: uv run agentic-datacenter bench record ../result/bench
       - name: Keep the NTI receipt evidence
         if: always()
         run: |
@@ -254,8 +238,22 @@ jobs:
         working-directory: adc
         run: |
           if [ -f ../previous/result_card.json ]; then
+            # A cached card from an older benchmark version is not comparable, and compare
+            # says so and exits 3. That is an uninformative comparison, not a regression, so
+            # it is reported and the run's own card replaces the stale one below.
+            set +e
             uv run agentic-datacenter bench compare ../previous/result_card.json \
-              ../result/bench/result_card.json --gate "$ADC_BINDING" | tee -a "$GITHUB_STEP_SUMMARY"
+              ../result/bench/result_card.json --gate "$ADC_BINDING" 2>&1 | tee compare.out
+            rc=${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              if grep -q "not comparable" compare.out; then
+                echo "::warning title=No comparison this run::the earlier card came from a different benchmark version, so no figure is compared; this run's card replaces it and the next run is compared with that"
+              else
+                exit "$rc"
+              fi
+            fi
+            cat compare.out >> "$GITHUB_STEP_SUMMARY"
           else
             echo "no earlier card of this track yet: the next run is compared with this one"
           fi
