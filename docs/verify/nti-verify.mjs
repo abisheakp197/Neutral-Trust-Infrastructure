@@ -75,23 +75,56 @@ export async function verifyReceipt(receipt, publicKeyHex) {
 
   if (pub) {
     const id = "sha256:" + toHex(await sha256(pub));
-    const matches = id === receipt?.signature?.key_id;
-    add("key matches signature.key_id", matches, matches ? id.slice(0, 20) + "…" : "key_id names a different key");
+    // /4 moved the key id out of the signature object to the top level.
+    const claimed = receipt?.signing_key_id ?? receipt?.signature?.key_id;
+    const matches = id === claimed;
+    add("key matches the claimed key id", matches, matches ? id.slice(0, 20) + "…" : "key id names a different key");
   }
 
+  const enc = new TextEncoder();
   const domain = receipt?.merkle_domain ?? {};
   const leaves = receipt?.leaves;
-  if (Array.isArray(leaves) && leaves.length) {
+
+  if (receipt?.schema === "nti.receipt.pq/4") {
+    // /4 carries no leaves list: the verifier derives them, so an issuer cannot
+    // supply a root and a leaf set that agree with each other but not with the body.
+    const components = [
+      receipt.action,
+      { decision: receipt.decision },
+      receipt.observed_status,
+      { receipt_id: receipt.receipt_id, issued_at: receipt.issued_at },
+    ];
+    const digests = [];
+    for (const component of components) {
+      digests.push(toHex(await sha256(enc.encode(canonical(component)))));
+    }
+    const root = await merkleRoot(digests, "nti-s5-leaf-v1:", "nti-s5-node-v1:");
+    add("merkle root matches the four components", root === receipt.merkle_root, "4 leaves, derived");
+
+    const signer = receipt?.action?.signer_id;
+    const hasSigner = typeof signer === "string" && signer.length > 0;
+    add("signer_id is signed into the body", hasSigner, hasSigner ? signer : "missing");
+    if (hasSigner) {
+      const actor = receipt?.action?.actor;
+      const at = typeof actor === "string" ? actor.lastIndexOf("@") : -1;
+      const actorOperator = at > 0 ? actor.slice(at + 1) : null;
+      const relation = actorOperator === null
+        ? "actor names no operator"
+        : actorOperator === signer
+          ? "same operator as actor"
+          : "different operator from actor";
+      add("operator binding resolved", true, relation);
+    }
+  } else if (Array.isArray(leaves) && leaves.length) {
     const root = await merkleRoot(leaves, domain.leaf_prefix ?? "", domain.node_prefix ?? "");
     add("merkle root matches leaves", root === receipt.merkle_root, `${leaves.length} leaves`);
+    if (leaves.length >= 4 && receipt.decision !== undefined) {
+      const h = toHex(await sha256(enc.encode(canonical(receipt.decision))));
+      const ok = h === leaves[3];
+      add("decision is the one committed", ok, ok ? "matches leaf 4" : "differs from leaf 4");
+    }
   } else {
     add("merkle root matches leaves", false, "no leaves");
-  }
-
-  if (Array.isArray(leaves) && leaves.length >= 4 && receipt.decision !== undefined) {
-    const h = toHex(await sha256(new TextEncoder().encode(canonical(receipt.decision))));
-    const ok = h === leaves[3];
-    add("decision is the one committed", ok, ok ? "matches leaf 4" : "differs from leaf 4");
   }
 
   if (pub && receipt?.signature?.value) {
