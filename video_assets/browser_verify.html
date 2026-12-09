@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NTI Receipt Verifier</title>
+<style>
+  :root { --ink:#101418; --muted:#5f6b76; --line:#dfe4e8; --ok:#137333; --bg:#eef1f4; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:48px 24px; background:var(--bg); font:16px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink); }
+  .window { width:1180px; margin:0 auto; background:#fff; border-radius:12px; overflow:hidden; box-shadow:0 24px 70px rgba(16,20,24,.22), 0 2px 6px rgba(16,20,24,.10); }
+  .chrome { display:flex; align-items:center; gap:14px; padding:14px 18px; background:#eceff1; border-bottom:1px solid var(--line); }
+  .dots { display:flex; gap:8px; }
+  .dots i { width:12px; height:12px; border-radius:50%; display:block; }
+  .dots i:nth-child(1) { background:#ff5f57; } .dots i:nth-child(2) { background:#febc2e; } .dots i:nth-child(3) { background:#28c840; }
+  .url { flex:1; display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:7px 12px; font:13px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color:var(--muted); }
+  .page { padding:38px 46px 44px; }
+  h1 { margin:0 0 8px; font-size:31px; letter-spacing:-.02em; }
+  .sub { margin:0 0 26px; color:var(--muted); max-width:760px; }
+  label { display:block; margin:0 0 8px; font:600 12px/1 ui-monospace, monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  pre.field { margin:0 0 22px; padding:16px; height:232px; overflow:hidden; background:#fff; border:1px solid var(--line); border-radius:10px; font:13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color:#243039; white-space:pre; }
+  .keyfield { margin:0 0 22px; padding:12px 14px; background:#fff; border:1px solid var(--line); border-radius:10px; font:13px/1.2 ui-monospace, monospace; color:#243039; overflow:hidden; white-space:nowrap; }
+  .actions { display:flex; gap:10px; margin-bottom:30px; }
+  button { font:600 14px/1 inherit; padding:12px 22px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); }
+  button.primary { background:#101418; color:#fff; border-color:#101418; }
+  .banner { display:flex; align-items:center; gap:16px; margin:0 0 26px; padding:20px 24px; border:1px solid #b7dfc2; background:#e8f5ec; border-radius:12px; }
+  .banner .tick { width:34px; height:34px; border-radius:50%; background:var(--ok); color:#fff; display:grid; place-items:center; font-size:19px; font-weight:700; }
+  .banner strong { display:block; font-size:20px; color:var(--ok); letter-spacing:-.01em; }
+  .banner span { font:13px/1.4 ui-monospace, monospace; color:#2f6b45; }
+  ul.checks { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+  ul.checks li { display:grid; grid-template-columns:5rem 1fr auto; gap:16px; align-items:baseline; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .mark { font:700 12px/1 ui-monospace, monospace; letter-spacing:.06em; }
+  .mark.ok { color:var(--ok); }
+  .detail { color:var(--muted); font:12px/1 ui-monospace, monospace; }
+  footer { margin-top:22px; color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+  <div class="window">
+    <div class="chrome">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="url">
+        <svg width="11" height="13" viewBox="0 0 11 13" fill="none"><rect x="1" y="5.5" width="9" height="7" rx="1.6" stroke="#5f6b76"/><path d="M3.2 5.5V4a2.3 2.3 0 1 1 4.6 0v1.5" stroke="#5f6b76"/></svg>
+        abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/
+      </div>
+    </div>
+    <div class="page">
+      <h1>NTI Receipt Verifier</h1>
+      <p class="sub">Paste a receipt and the issuer's public key. Everything runs in this page: the signature, the Merkle root and the committed decision are checked against the bytes you pasted. No server, no account, no private key.</p>
+
+      <label>Receipt (JSON)</label>
+      <pre class="field">{
+  &quot;action&quot;: {
+    &quot;actor&quot;: &quot;agent:browser-01@org:example-lab&quot;,
+    &quot;capability_id&quot;: &quot;contract:expense-approval&quot;,
+    &quot;capability_token_ref&quot;: &quot;del-7f3a91&quot;,
+    &quot;payload_hash&quot;: &quot;dc9f303a990d7b7b33b29d115b47ac4a29cf457e495fc36cea9040c8b241f40a&quot;,
+    &quot;signer_id&quot;: &quot;org:example-lab&quot;
+  },
+  &quot;decision&quot;: &quot;Allow&quot;,
+  &quot;issued_at&quot;: &quot;2026-12-07T09:15:02Z&quot;,
+  &quot;merkle_root&quot;: &quot;02603293a610db724124a2dc499d940fd7f2bff572011136a67fe18d4cb9a37f&quot;,
+  &quot;observed_status&quot;: {
+    &quot;reason_code&quot;: &quot;active&quot;,
+    &quot;recorded_at&quot;: &quot;2026-12-07T09:15:00Z&quot;,
+    &quot;reported_mode&quot;: &quot;policy_constant&quot;,
+    &quot;response_digest&quot;: &quot;ffcc9870a751a0241f5f2bdac8e6646c40b92bb226e8efc4af2e29cc242fc176&quot;,
+    &quot;revoked_at&quot;: null,
+    &quot;source_id&quot;: &quot;policy:nti-interop&quot;
+  },
+  &quot;receipt_id&quot;: &quot;0ca72bb6-2e6e-5b61-b779-def5f67bb6e7&quot;,
+  &quot;schema&quot;: &quot;nti.receipt.pq/4&quot;,
+  &quot;signature&quot;: {
+    &quot;alg&quot;: &quot;ML-DSA-87&quot;,
+    &quot;value&quot;: &quot;8e252e761807cab6f9345d42ca2072903c1b44b9e3f4411d8eb67b54253e2854f217135951db7bbea1c1fe92ef3da35edbf36568d40768e3ee775e9bfb3588c214bdbc525c127a43a53dd87eafb6b920a436715ff50abd9460262d9e8ca6848d7ddc394792f83604cb296dac7e9ae5e4d1b6e4699af5abd8a9a3d93b7b335efe0c2f8a7d536cb359e83a433c79a560233ac5c573375a5438e6634f619643d44e5d2676c8cea51f9f0eb2cd9159c73f5eb9c3dd2d05f0d83724b795cd19eb870ebc949b9ac1ceb27ba7452bb3c7cdbd60a4912c6f9ebef4a0cc457eeccd3f43c489d6c066b744c3dd3cf62b6fd51b005f0a1adce0b10bd68f3e9ad88b3d1302d26e38dcb8c29e84d0f9ec8253f986e7cf940007588170e172a2c54cd0d0c5aa0900ae8cfd93d7242fc345afcfad7f100c7999e6a3fa313b43e43fcd7c023df149d70c9186186b1ec64605d3da234d5102768d99a1df874aa81f4f95d9128304ceb8dc0c1a5522f1a0db4f7afe376b046bb4b91c521fff8384efcbf59e1fa103873fecce28e6203b3317e20a286ed5ecd2d79e0d1870792404cb3775d3a707a1da657238b00fd12569692f3ea905d864fc75399411bbb75c7165cf94197958aec23c8d314c64e38ed648c442d567abf3fc3e275268249201bb03154b0c24925eb6d43b51fde861a9f610b10991fa8eb965479f4575a0beac63f5af120f3471125caa221fccdba1eef38c246d0bc4b09fa505ef6ff1fdd5d020c93409d298e9c84c95dcafbbf08861f6c1cb092d59c507f298ffa372f762f4756da982dfd44dea99e63429abdefe0ac26ebdf271b9f58f7b31214a96d4d0c63059b8885219d56d395cbac47b4d336827462553313f02c0fa813505dbeaf5aa00a1c67afa9f86dcb6013c040e5e06ae29fe3a9ecc55fa7ec30bbf71109d8dc492588b66991c0c81537d7dcc40e83c4c82493d95eadccf543442e3651c66e75a780ea6a751d8099a3792132ce497f11f71afb29332e06f30e86cd506a1d530d50db6ac395c8423114f7955aa958a86627e0fc73e03bdd0596dc6518b7ed16ee8583a0e5b0785b28f040c7b75fd06e592712d4dfeb9a0f5a56e73b5516d9ea8b38e269f594c21b0f0e1de665beeaf17b133c767464e8a22e51496a54e543b2be36085087627744649083c4499a0f09ff1faf1fa2b4b7ce61994cbb091fa5cb0c75b28fb72a88841a5ee765cefafe0b9a99dc76d0c9558865c10cc2fcc3c543b70907f1558b3592e8e2024ab5efef73f14562ace982745a40dabcc26fd3fe6e3ad1b10b66d313c676229874f2206dabcfc4d39570a2f88e18fae84dee916dc05eaca9e15cd7739c60f18dc59e8b09b886a22f35d3521c7bf7211719e0ecfff4525dda09c5237b2273c85da891e796f9e6083b27e7a01d9971a2599c6b79e5d8dd576340e04f4a5c737e60ea928f72d062897d55ab7675ed01216e8774b3bbe2917166753f5120212c97fd632edf136b62f1506e7067207cfcb935516a2b4297dd4ffe4b85f5fe0ea55cbfb597e895eebd6b02a7730bd64ea5845ab1c780b4f741ef82e2bb2d92c05041d20b5e464d2d865f8daca586cadf081afddcf7dad30a6793e916595d91df2d8d38449c12f628a168590435202640c4842de9235e5f279a45b7eb3711939cac1e71a01d8de76a4b9e14e70d92e26f417a576ac76b826d38ba19c103b42a9b18a3cc3e687d632f6e93e01f21b8063107a885b27b587fc1350c4406a05ff5a20eacfb81695dd5fd413f44fc25ebd1c8d7f8da6de3e55b3f156cb56c740cc1e7432f8fb03e5ac783dc950baa3a206cea4e576c656889b6f650923939d89aad8c1ec455d20c9fb33b138a3a580ff15e633f64fc7dedee8ced1dd068b8fb4b8373b0b3fdb77b6f352e84fcd6e828a72d3aa01e3b2bfd7435c1ca43910937b172cead7befe6adad30d6be676ed76914ae01fc9b56b6adbb37e76f25b0416340e90ca0a483a3c73b3b8269c33a83a3a386302614cca321ae7deb8f69e10182cff5c9aeb0d298340544d945004d8322fd10580bb14556af3f022ae2cfb90b06fb1de3f02f8c12a0017bb4ea185e37673275dd13d82a7ee677f54c9781e690026260266e366c426db56ae6339d221724a345bef9ea81e52f1fdefe0e6a52c103e9e26d669a715ec6ba7a75fa54e74c2471c46244b0fcf2f58668b198cc25a49639efcc0d7cd998ab13b2aed9719f6603e82e0e7abfd20a1e152a9f0c17fda145ff785b0247bbf572d00f6943bd6f5d30038dca3f12a9234ee1520bc9f8cc0f51d0e4f105a3c681c1d2b8f58cf155d85909322f99272e03f28d21343441c8dc19ad5b893afc29e6dcd9662c5d12c5643fd9851f0084e84a58854f4b9056031708a4dc76045f8c58670917dd89e5e84060ec43c77ef7127c1f15af078ac3087ef1745de9c58c6e896cb8ee8d900d010ec651de57871e3b4dc7115216c9100be48382f0326db31aa0bc99a28b2b3e600e1c5aa70273a5fcc8ebda9932bb9f5d8f8aef9db5235a0d8c473ce08c14ecd7ebaa71fabab9edc9c6a64d7be8a26d66a57a0b5a031e505a47fa332a39c6deb2d1f22e0ab7a15d04c8a3c08b7046587c83c41a3dc2dd800f43615dc19904be13086f0ce9485473becbeec55f407e479dcb648cc3733671a6ca9d97ef25a8bd31cbdf98ed860d47edc66ddec01dfcc4962647dce5c197eb917e3152c2559a8824842ba54b9fed1e9a784f10302245f5d700c74c2922ee1d055a6036003b6043d52f0467caa56ef9accd7864343d13de112cd6ce963884091129cf98e6fc5052f95ba65f4074cecf057a1ba435505b1558a251fc0e57bec7e5dca1202329e762b5bc6148c173352e1d9a956c999ae68b79767a6a6ec54d77775475352edc89ddfc8be282825b1f65ac1dbc2f570fc9377548b7b0515c4e01ad561cce632adb7f23916e2c53fc01b57a6ba24a6fbb7d177b837477a893ebdb1df9a1cde164826f6d47c4e93efc8be6f43f3b1cc15052291f48a01da0ee5ce4eae9799ac71fb8ac6ef7115041a7fb02b1639e09b1df22211bec14ee2dff889734b11ae4ef1e4a446885c290af445025a16e54985172266bb8291191b40a366220709eca87c5752f74913d09fbafef42e9b924b8b2de44f8b75a6d68f3f9417380384c22a9f83f3186f19f68575efd9c43fb02ae9db7458c17f8829504d00dd256ae72ddb02f27d119432754e8acef6b325323b679e29db916f05b8cfdfece66eb7caa27ff434df295b667e443e543612c78d02db3e3a50b2225c832f704b401dca512cc6668e152207bd42b73a8b172ce988398686ce11e20f762f08bbdcf63473a6f299fd4ed7df2d6d0192352f242a79d379bc23614167477b516cb6da0710e2b5d338cd4c6797df9139bd9c007c378924e460a2768300167b4e3e44b91b48f1e8d0fbd793ea0b99003e2d13da135c993edf2afcfafb5f7a5bb42dced264a305fd8c60ced5e4baed3ec4c5bbd9d2e87b869c28069f0a4c0e2c51a6d190ca9f84bd2bbd142d90263daebd15d8e174ff2517698bb05fc9184315ba652621df47ce98e85b15e386b28db90dd45b71776dae6143a2eb0c1f46991cbdacbd6947e96cd85bdd8c021a4b0c91a3dcb05e067040a1ed57d00b36100e2d9721743312257706ff89eace0df6a48005be0cc63c631a05abbd5428846142eb2862ffdcb98963ca74f9adce7903a7ee67437bfd3efc2c84c029f17aeedd894d06a214ea9baac8cfcd90df71f99d65baf9bb31f3a6e704bfd70b37cd4316e997ace425e20218d3471c6b3cb8f8704e18da8e0e7a25bf81c78d6c69b0b24da3258458393017574bb17d66a5dfcd37a0d13687ec9c2acd98a9a9d4f55f34fa0d89503c5febdd9efd242782b8efc8b02969f7304190685bb2a3fd5e82bb5d3b4ca69becc559d25e8379d01054f0dbd2e959722a2438333b4456472c3c4f3090ddc4496c9a35b9bf2feccaacd70480634cd65cea8f36418e0f1f138c78f9c4a1438518d33019db058b48a777c2a0924914185f296a7d7254a07daba9d1a86e187373fe81cdfdd40676aa9a75dfd62b98df6cedddb7956e9f700bb4ae910d164ca101db06d1e1fffa3723d95ede0d2fef93ea5da31d0bfd7d122611f84f1f8b02a08bf6d7443b02a9f01261bcf8a3417b8a46e196171c224ff2ea445d4b449ad9f4806fd2f0f4887fbee1ced609fd0723ba43d02126a2a9ae19625a36cfa3c91bfbb5e106914a651eb1bd56bedbb145cd440a51a7cbd0f54c9b4ba67579ff26deb77910b928674fe30fd80c72aeafe5eb05bc20e87351c08f51ce9605bfd0041a6a64f1ce190e0e806a27ce9f2623b0a283bcf97309db66e00890ef2b8b7722d363167926e342716cbd245e4f07cbd21689ec61cfc22beb26fbe3cd154207a0172735eb56ce08e6395b8aeddbb612f440d6f0fdf99ab2bfc0c9eedf12b061d54346f980e99ceb17fe38f66d93e4a5a32c86775a9e7c7de6a6d97ed885c37b32d888c176577a3621b360a61a9f4c81fb658c748c1405c24c0b9036c87bd38c05d8579ddb35a300576572fe6b8de37ba66109bff44cf30d8a7f739ee58f27b983d0c7a64b482afbadeca6cba179f50b92cf0508e08e4373de8bda183156e980ef42fd8347a6f16255131e3bb586fcdf51a757090735d922186bbc3537d163111cdf62002bd34873af3bb18e1d7edb71367b21ff9e8993fff7b61c647d296ad3aba1c1c0e8354ef14eb83aca080b2a48f85922ee33599be3711f391c7fc1ddd2c22a10c2fb66a35e8723ddd80e19f7954a2eb0c61ac3c40b80465b83fcb172e06e6caa6ceb7523bd12932c725144c6bd5df8014429bc50df593f9f686646e5a18d101c165718e6df03e0184c1573adc1948c0b617426cdbbb5b318135c1ab4e32c8c7b56bdf507831afd5da6bf87d2c7eb0f535f9f42c9a1106dc1ac9e6f9397cff3b33397fbbd88e122ff0809291a62ebb44ed4787e77273dcc1a7a40840526c71f2af7e232d3bcb11ed94f87dada20222957328dd8a6285c0cbf63b69788804026b436b9db8dcd2267a4e184d198359007d178b52aad0f3670047a16499e143a72de40a2beb2541d78ff54506eaf3bf5fa4e8782a52ebed2b23da6732e0cb381070d2f68640a29f8688c0ba944cd818d7eb7e75e168df954c7b8111861c2ed0345a4ec5052011dfdcf15da6c2b838e3f63ece5a33f6475308b7eb0846135d58c038b91cab112e7678e8e37dbc9797c2ef2681529e2f26d92afbb6bd284746f2fcb92bf6d231fafb97f485209f18d399c0d48528852fd74b240460e51fd6c0c00cc5473cda520c96d0522e72dd5c7d60318095c78f0181eb9c8ec22e6533cd8e27f941740508a0bd9983da4bdb891052fb65c11b4ebd3ed39cbb621d3a6572e69c425f196b2189225e17aa363e42da722263a4a65978a3ffe4cfd93acc998c16c3fe45021f8a2e0fbc7ac56de7b0f8712fb871dd3e3ceace326153b075b136e66c0f08226db352b1fd83df204a683ad008fb062bc44663ebf287b2c1be8483ac66b843976669a53d08d220deaef3c123933b8aedfa98967f82d260f694957aa8a089bdd363141f037de4763fedbc0b74d339d912515e5a844199a10ef0807105a4ead752f633ae1846adc6f69468aef98aa49f206f40b49a7b7f571555eb853220f027a0104c634ea87320a6aab783b8f3f8fb14e672148e1cac5d580a3c94f02ea5f74f2ccaf205fec36377704680fce0a18997dfdee3d311b2bd2397f9f2fb446e9243f82c12be73c8f6eb9f5c74ee2824b3ac010db6fec03dedf6d8bb61e1644f25d5bff1cf7b2053e2fd648571ac75000fc59fb404f51706d635e638ceaefbde0f42acbc605699f60718efd1794ffc2bca8a4fd06485a6a5a2bd0633f4bc563c0626e7adf8dbfd7e799e2ad1564ebfe8010e2ab3df82b6bc3f3b849c756bd4ad3ff7c3696ae1c27833db84f900f1715082bc3cc5577aadf365cee8c303d3a8dff146cce7b502ce55751d456947dc467dd033b91ae0218e491f09539f6688fe14412a20d72e8dd91e93e9379c0aec45eacd95f0f6b45f6ed0f3f03feed12a9ae1d5390ea4b890ed551ddd10228525a177dd8ec9f775a7ccf0fd373198c57390575d595f2c12d1d202c5b0c87726184a529fdafdfa5386aa358783f8f7f24d2f33e39526c72afef783f02cc3b0ee327ec76353f5963ad0a20c8fbfa68b855a1881d7f805bc9f7c75db9a7066178e43faa817500115acb9dd13ef9d9ee69ef1d98eae77c28d06cba07c9f6999a9c49ae01392adf56445f4682bb4c0a3998f9a0416e1cdd332ef27d0b40a3feacf8ccac02b8efc6146c5f6bad76d366c6f3901afdd021637ff0c5005affbf2d3a4c79983f240201d84373b2123ec8d84a794e1b9f5357b2b6cb0233fd1d1f70718ca4d9dfe901111e2a4b9fa6b8061056739bc7dae2f0fd216a7c86d609125379c4d1044c65adbac0d4f87a999ce82c31aacee9f0f900000000000000000000000000000000000009111b20262e3239&quot;
+  },
+  &quot;signing_key_id&quot;: &quot;sha256:24e3e6e373356c4cb8c58a74fb9a9dc65dd89f7446035b2ea26045e7fea13376&quot;
+  …</pre>
+
+      <label>Issuer public key (hex, ML-DSA-87)</label>
+      <div class="keyfield">1d581dabcf5dadaa2094dfc13012d2fdcef42b79e2f67d0606cef18c023ea757c31c140281de3f9a72c7ae7f5a701e71…</div>
+
+      <div class="actions">
+        <button class="primary">Verify</button>
+        <button>Load sample</button>
+      </div>
+
+      <div class="banner">
+        <div class="tick">&#10003;</div>
+        <div>
+          <strong>PASS: ML-DSA-87 Signature Verified</strong>
+          <span>8 of 8 checks passed &middot; nti.receipt.pq/4 &middot; operator binding: same operator as actor</span>
+        </div>
+      </div>
+
+      <ul class="checks">
+      <li><span class="mark ok">PASS</span><span>schema present</span><span class="detail">nti.receipt.pq/4</span></li>
+      <li><span class="mark ok">PASS</span><span>algorithm is ML-DSA-87</span><span class="detail">ML-DSA-87</span></li>
+      <li><span class="mark ok">PASS</span><span>public key parses as hex</span><span class="detail">2592 bytes</span></li>
+      <li><span class="mark ok">PASS</span><span>key matches the claimed key id</span><span class="detail">sha256:24e3e6e373356…</span></li>
+      <li><span class="mark ok">PASS</span><span>merkle root matches the four components</span><span class="detail">4 leaves, derived</span></li>
+      <li><span class="mark ok">PASS</span><span>signer_id is signed into the body</span><span class="detail">org:example-lab</span></li>
+      <li><span class="mark ok">PASS</span><span>operator binding resolved</span><span class="detail">same operator as actor</span></li>
+      <li><span class="mark ok">PASS</span><span>signature valid over the body</span><span class="detail">verified</span></li>
+      </ul>
+
+      <footer>Editing any field makes verification fail, which is the point. Verification uses @noble/post-quantum for ML-DSA-87, vendored in vendor/ml-dsa.js.</footer>
+    </div>
+  </div>
+</body>
+</html>

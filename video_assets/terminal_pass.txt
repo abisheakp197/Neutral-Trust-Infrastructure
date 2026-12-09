@@ -1,0 +1,4 @@
+$ nti-conformance --receipt interop/amep/receipts/receipt-same-operator.json \
+                  --public-key interop/amep/keys/receipt-same-operator.pub --json
+{"schema": "nti.receipt.pq/4", "decision": "Allow", "evidence_verdict": "PASS", "failures": [], "undecidable": [], "operator_binding": {"actor": "agent:browser-01@org:example-lab", "actor_operator": "org:example-lab", "signer_id": "org:example-lab", "same_operator": true}}
+exit=0

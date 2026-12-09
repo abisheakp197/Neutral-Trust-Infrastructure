@@ -1,0 +1,6 @@
+$ cp interop/amep/receipts/receipt-same-operator.json /tmp/tampered.json
+$ sed -i 's/"decision": "Allow"/"decision": "Deny"/' /tmp/tampered.json
+$ nti-conformance --receipt /tmp/tampered.json \
+                  --public-key interop/amep/keys/receipt-same-operator.pub --json
+{"schema": "nti.receipt.pq/4", "decision": "Deny", "evidence_verdict": "FAIL", "failures": ["merkle root is 02603293a610db724124a2dc499d940fd7f2bff572011136a67fe18d4cb9a37f, recomputed ea2788c56e4f21c34ebc51c105c2384d577bfa61e8d55839bed97d61e41ef28e", "ML-DSA-87 signature does not verify over the receipt body"], "undecidable": [], "operator_binding": {"actor": "agent:browser-01@org:example-lab", "actor_operator": "org:example-lab", "signer_id": "org:example-lab", "same_operator": true}}
+exit=1
