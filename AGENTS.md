@@ -14,8 +14,11 @@ Operational notes for agents working across the NTI repositories.
 
 ## Release flow
 
-Core publishes on tag push (`v*`). Wrappers publish on GitHub Release
-(`release: types: [published]`); pushing a tag alone does **not** publish them.
+Core publishes on GitHub Release publication, not on tag push: `release.yml`
+triggers on `release: types: [published]`, so pushing `v*` creates the tag and
+runs nothing. Wrappers behave the same way (`release: types: [published]`).
+Publishing a Release is therefore the irreversible step for both: it builds the
+wheels and uploads to PyPI, and a PyPI version number cannot be reused.
 
 Wrapper PyPI publishing uses OIDC trusted publishing. The PyPI publisher is
 configured **without** an environment name, so `publish.yml` must not declare
