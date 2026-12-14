@@ -1,4 +1,4 @@
-"""NTI in 60 seconds. Verified against ube-foundation 0.5.0.
+"""NTI in 60 seconds. Verified against ube-foundation 0.5.1.
 
     pip install ube-foundation
     python quickstart.py
