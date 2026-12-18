@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from dataclasses import dataclass, field
@@ -11,6 +10,16 @@ from datetime import datetime
 from pathlib import Path
 
 from dilithium_py.ml_dsa import ML_DSA_44, ML_DSA_65, ML_DSA_87
+
+from . import anchor as anchor_policy
+from .canonical import (
+    LEAF_PREFIX,
+    NODE_PREFIX,
+    canonical_bytes,
+    key_id,
+    merkle_root,
+    sha256_hex,
+)
 
 # name -> (implementation, public key bytes, signature bytes) per FIPS 204
 ALGS = {
@@ -24,11 +33,9 @@ V3_SCHEMAS = ("nti.receipt.pq/2", "nti.receipt.pq/3")
 
 PROFILE_WIMSE_V1 = "nti.wimse.interop/1"
 PROFILE_WIMSE_V2 = "nti.wimse.interop/2"
-PROFILE_WIMSE = PROFILE_WIMSE_V2
-WIMSE_PROFILES = (PROFILE_WIMSE_V1, PROFILE_WIMSE_V2)
-
-LEAF_PREFIX = "nti-s5-leaf-v1:"
-NODE_PREFIX = "nti-s5-node-v1:"
+PROFILE_WIMSE_V3 = "nti.wimse.interop/3"
+PROFILE_WIMSE = PROFILE_WIMSE_V3
+WIMSE_PROFILES = (PROFILE_WIMSE_V1, PROFILE_WIMSE_V2, PROFILE_WIMSE_V3)
 
 PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
 SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
@@ -90,6 +97,13 @@ WIMSE_V2_AUTHORITY_OBSERVATION_KEYS = WIMSE_V1_OBSERVATION_KEYS + ("source_versi
 WIMSE_V2_PROVENANCE_KEYS = ("source_id", "source_version", "response_digest", "recorded_at")
 WIMSE_V2_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash")
 
+# Revision 3 adds the neutral anchor. It is committed by a sixth slot and the
+# key is required to be present even when the value is null, so dropping an
+# anchor changes the root: a receipt cannot be downgraded from anchored to
+# unanchored after signing, and a revision 2 receipt cannot be relabelled as
+# revision 3.
+WIMSE_V3_TOP_LEVEL_KEYS = WIMSE_V2_TOP_LEVEL_KEYS + ("anchor",)
+
 
 @dataclass
 class Checks:
@@ -104,6 +118,12 @@ class Checks:
     integrity_undecidable: list[str] = field(default_factory=list)
     authority_failures: list[str] = field(default_factory=list)
     authority_undecidable: list[str] = field(default_factory=list)
+    # None means the layer is not part of this receipt's rule set. An empty list
+    # means the layer was checked and found nothing, which is a different claim.
+    anchor_failures: list[str] | None = None
+    anchor_undecidable: list[str] | None = None
+    clearing_failures: list[str] | None = None
+    clearing_undecidable: list[str] | None = None
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -115,16 +135,43 @@ class Checks:
         return verdict(self.authority_failures, self.authority_undecidable)
 
     @property
+    def anchor(self) -> str | None:
+        if self.anchor_failures is None:
+            return None
+        return verdict(self.anchor_failures, self.anchor_undecidable or [])
+
+    @property
+    def clearing(self) -> str | None:
+        if self.clearing_failures is None:
+            return None
+        return verdict(self.clearing_failures, self.clearing_undecidable or [])
+
+    @property
     def final(self) -> str:
-        return combine(self.integrity, self.authority)
+        return combine(*[v for v in (self.integrity, self.authority, self.anchor, self.clearing) if v])
 
     @property
     def failures(self) -> list[str]:
-        return self.integrity_failures + self.authority_failures
+        return (
+            self.integrity_failures
+            + self.authority_failures
+            + (self.anchor_failures or [])
+            + (self.clearing_failures or [])
+        )
 
     @property
     def undecidable(self) -> list[str]:
-        return self.integrity_undecidable + self.authority_undecidable
+        return (
+            self.integrity_undecidable
+            + self.authority_undecidable
+            + (self.anchor_undecidable or [])
+            + (self.clearing_undecidable or [])
+        )
+
+    def set_layer(self, name: str, layer) -> None:
+        setattr(self, f"{name}_failures", list(layer.failures))
+        setattr(self, f"{name}_undecidable", list(layer.undecidable))
+        self.notes.extend(layer.notes)
 
 
 def _read(value: str, what: str) -> bytes:
@@ -150,34 +197,6 @@ def _read_key(value: str) -> bytes:
         except (UnicodeDecodeError, ValueError):
             return raw
     return _read(value, "public key")
-
-
-def canonical_bytes(value) -> bytes:
-    """UTF-8 JSON with sorted keys and no whitespace: what gets signed."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-
-
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def key_id(pk: bytes) -> str:
-    """The identifier a receipt carries for a key: sha256 over the public bytes."""
-    return "sha256:" + sha256_hex(pk)
-
-
-def merkle_root(leaves: list[str]) -> str:
-    """RFC 6962 shape with this project's domain prefixes."""
-    level = [hashlib.sha256(LEAF_PREFIX.encode() + bytes.fromhex(leaf)).digest() for leaf in leaves]
-    while len(level) > 1:
-        nxt = [
-            hashlib.sha256(NODE_PREFIX.encode() + level[i] + level[i + 1]).digest()
-            for i in range(0, len(level) - 1, 2)
-        ]
-        if len(level) % 2:
-            nxt.append(level[-1])
-        level = nxt
-    return level[0].hex()
 
 
 def v4_leaves(receipt: dict) -> list[str]:
@@ -214,8 +233,10 @@ def wimse_leaves(receipt: dict, profile: str | None = None) -> list[str]:
             canonical_bytes({"receipt_id": receipt["receipt_id"], "issued_at": receipt["issued_at"]})
         ),
     ]
-    if profile == PROFILE_WIMSE_V2:
+    if profile in (PROFILE_WIMSE_V2, PROFILE_WIMSE_V3):
         leaves.append(sha256_hex(canonical_bytes({"signing_key_id": receipt["signing_key_id"]})))
+    if profile == PROFILE_WIMSE_V3:
+        leaves.append(sha256_hex(canonical_bytes({"anchor": receipt["anchor"]})))
     return leaves
 
 
@@ -383,8 +404,9 @@ def _check_wimse_v1(receipt: dict, pk: bytes) -> Checks:
     return checks
 
 
-def _check_wimse_v2(receipt: dict, pk: bytes, max_age: int) -> Checks:
-    """Revision 2: the key identifier is root-bound and status provenance is required.
+def _check_wimse_v2plus(receipt: dict, pk: bytes, max_age: int, profile: str) -> Checks:
+    """Revisions 2 and 3 share these two layers: the key identifier is root-bound
+    and status provenance is required.
 
     The verdict is the arrival verdict, not the decision. A receipt can carry
     decision Allow and still fail the arrival question, and this function must
@@ -399,7 +421,8 @@ def _check_wimse_v2(receipt: dict, pk: bytes, max_age: int) -> Checks:
         checks.integrity_undecidable.append(f"algorithm {alg!r} is not one this tool can check")
         return checks
 
-    missing = [key for key in WIMSE_V2_TOP_LEVEL_KEYS if key not in receipt]
+    top_level = WIMSE_V3_TOP_LEVEL_KEYS if profile == PROFILE_WIMSE_V3 else WIMSE_V2_TOP_LEVEL_KEYS
+    missing = [key for key in top_level if key not in receipt]
     if missing:
         checks.integrity_undecidable.append(f"receipt is missing {', '.join(missing)}")
         return checks
@@ -433,7 +456,7 @@ def _check_wimse_v2(receipt: dict, pk: bytes, max_age: int) -> Checks:
         return checks
 
     body = canonical_bytes({key: value for key, value in receipt.items() if key != "signature"})
-    expected = merkle_root(wimse_leaves(receipt, PROFILE_WIMSE_V2))
+    expected = merkle_root(wimse_leaves(receipt, profile))
     if receipt["merkle_root"] != expected:
         checks.integrity_failures.append(
             f"merkle root is {receipt['merkle_root']}, recomputed {expected}"
@@ -488,13 +511,80 @@ def _check_wimse_v2(receipt: dict, pk: bytes, max_age: int) -> Checks:
     return checks
 
 
+def _check_wimse_v3(
+    receipt: dict,
+    pk: bytes,
+    max_age: int,
+    mode: str,
+    trust_store: dict | None,
+    state: dict | None,
+) -> Checks:
+    """Revision 3: revisions 2's two layers, plus a neutral anchor and single use.
+
+    The anchor layer answers "is this redemption in a log this deployment
+    accepts, and did that log give one answer". The clearing layer answers "is
+    this the only redemption of this token". They stay apart because they fail
+    for different reasons: a missing anchor is an unadjudicable claim, while a
+    second redemption of one token is a proven duplicate.
+
+    The status anchor policy is applied before the shared layers run, because it
+    can tighten the freshness window the authority layer uses.
+    """
+    observation = receipt.get("receiver_observation")
+    effective_age = max_age
+    policy_notes: list[str] = []
+
+    if trust_store is not None and isinstance(observation, dict):
+        source = anchor_policy.accepted_status_source(trust_store, observation.get("source_id"))
+        if source is None:
+            policy_notes.append(
+                f"source_id {observation.get('source_id')!r} is not an accepted status anchor in "
+                f"{trust_store.get('policy_id')!r}: the status answer comes from an operator this "
+                "deployment does not accept"
+            )
+        else:
+            versions = source.get("source_versions") or []
+            if versions and observation.get("source_version") not in versions:
+                policy_notes.append(
+                    f"source_version {observation.get('source_version')!r} is not one of the versions "
+                    f"accepted for {source.get('source_id')!r}"
+                )
+            policy_age = source.get("max_age_seconds")
+            if isinstance(policy_age, int) and policy_age >= 0:
+                effective_age = policy_age if effective_age <= 0 else min(effective_age, policy_age)
+
+    checks = _check_wimse_v2plus(receipt, pk, effective_age, PROFILE_WIMSE_V3)
+    checks.authority_undecidable.extend(policy_notes)
+
+    anchor = receipt.get("anchor")
+    checks.set_layer(
+        "anchor",
+        anchor_policy.check_anchor(
+            receipt=receipt,
+            anchor=anchor,
+            trust_store=trust_store,
+            state=state,
+            mode=mode,
+            verify=_signature_ok,
+        ),
+    )
+    checks.set_layer(
+        "clearing",
+        anchor_policy.check_clearing(receipt=receipt, anchor=anchor, state=state, mode=mode),
+    )
+    return checks
+
+
 def check_receipt(
     receipt: dict,
     pk: bytes,
     profile: str | None = None,
     max_status_age: int = STATUS_MAX_AGE_SECONDS,
+    mode: str = anchor_policy.LOCAL,
+    trust_store: dict | None = None,
+    state: dict | None = None,
 ) -> Checks:
-    """Check a receipt and report the two layers separately.
+    """Check a receipt and report each layer separately.
 
     Dispatch is on the profile discriminator, never on field names. A receipt
     that declares no profile and carries observed_status is a base /4 receipt
@@ -512,7 +602,9 @@ def check_receipt(
     if declared == PROFILE_WIMSE_V1:
         return _check_wimse_v1(receipt, pk)
     if declared == PROFILE_WIMSE_V2:
-        return _check_wimse_v2(receipt, pk, max_status_age)
+        return _check_wimse_v2plus(receipt, pk, max_status_age, PROFILE_WIMSE_V2)
+    if declared == PROFILE_WIMSE_V3:
+        return _check_wimse_v3(receipt, pk, max_status_age, mode, trust_store, state)
     if declared is not None:
         checks = Checks()
         checks.integrity_undecidable.append(_out_of_scope(declared, receipt, profile))
@@ -668,6 +760,18 @@ def report(receipt: dict, checks: Checks, as_json: bool, binding: dict | None = 
         }
         if checks.notes:
             payload["notes"] = checks.notes
+        if checks.anchor is not None:
+            payload["anchor_verdict"] = checks.anchor
+            payload["anchor"] = {
+                "failures": checks.anchor_failures,
+                "undecidable": checks.anchor_undecidable,
+            }
+        if checks.clearing is not None:
+            payload["clearing_verdict"] = checks.clearing
+            payload["clearing"] = {
+                "failures": checks.clearing_failures,
+                "undecidable": checks.clearing_undecidable,
+            }
         if binding is not None:
             payload["operator_binding"] = binding
         print(json.dumps(payload))
@@ -676,10 +780,24 @@ def report(receipt: dict, checks: Checks, as_json: bool, binding: dict | None = 
         if decision:
             head += f" decision={decision}"
         print(head)
-        for label, layer, failures, undecidable in (
+        layers = [
             ("integrity", checks.integrity, checks.integrity_failures, checks.integrity_undecidable),
             ("authority", checks.authority, checks.authority_failures, checks.authority_undecidable),
-        ):
+        ]
+        if checks.anchor is not None:
+            layers.append(
+                ("anchor", checks.anchor, checks.anchor_failures or [], checks.anchor_undecidable or [])
+            )
+        if checks.clearing is not None:
+            layers.append(
+                (
+                    "clearing",
+                    checks.clearing,
+                    checks.clearing_failures or [],
+                    checks.clearing_undecidable or [],
+                )
+            )
+        for label, layer, failures, undecidable in layers:
             print(f"  {label}: {layer}")
             for item in failures:
                 print(f"    FAIL {item}")
@@ -748,8 +866,49 @@ def main(argv: list[str] | None = None) -> int:
         help="how old a status read may be relative to issued_at before the authority layer "
         f"stops answering (default {STATUS_MAX_AGE_SECONDS}, 0 disables)",
     )
+    parser.add_argument(
+        "--mode",
+        choices=anchor_policy.MODES,
+        default=anchor_policy.LOCAL,
+        help="local allows an offline receipt with no anchor; high-assurance requires an accepted "
+        "neutral anchor and a global ordering proof (default local)",
+    )
+    parser.add_argument(
+        "--trust-store",
+        metavar="PATH",
+        help=f"accepted-log and status-anchor policy ({anchor_policy.TRUST_STORE_SCHEMA})",
+    )
+    parser.add_argument(
+        "--anchor-state",
+        metavar="PATH",
+        help=f"checkpoints and redemptions observed elsewhere, for equivocation and replay checks "
+        f"({anchor_policy.ANCHOR_STATE_SCHEMA})",
+    )
     parser.add_argument("--json", action="store_true", dest="as_json", help="machine-readable output")
     args = parser.parse_args(argv)
+
+    trust_store = None
+    state = None
+    try:
+        if args.trust_store:
+            trust_store = anchor_policy.load_json(
+                args.trust_store, anchor_policy.TRUST_STORE_SCHEMA, "trust store"
+            )
+        if args.anchor_state:
+            state = anchor_policy.load_json(
+                args.anchor_state, anchor_policy.ANCHOR_STATE_SCHEMA, "anchor state"
+            )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.mode == anchor_policy.HIGH_ASSURANCE and trust_store is None:
+        # Not parser.error: argparse exits 2, and 2 means INCONCLUSIVE here.
+        print(
+            "error: --mode high-assurance needs --trust-store: without an accepted-log policy "
+            "nothing can be accepted",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
 
     if args.receipt and args.pair:
         parser.error("give --receipt or --pair, not both")
@@ -773,7 +932,18 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_USAGE
 
         results = [
-            (receipt, check_receipt(receipt, pk, args.profile, args.max_status_age))
+            (
+                receipt,
+                check_receipt(
+                    receipt,
+                    pk,
+                    args.profile,
+                    args.max_status_age,
+                    mode=args.mode,
+                    trust_store=trust_store,
+                    state=state,
+                ),
+            )
             for receipt in receipts
         ]
 

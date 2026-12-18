@@ -1,0 +1,15 @@
+{
+  "checkpoints": [],
+  "redemptions": [
+    {
+      "attempt_id": "attempt-0001",
+      "beacon_round": 1234567,
+      "global_sequence": 88123,
+      "jti": "del-7f3a91",
+      "log_id": "log:transparency:example-b",
+      "receipt_id": "5f2c1a10-0003-4000-8000-000000000001",
+      "tree_head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2"
+    }
+  ],
+  "schema": "nti.anchor.state/1"
+}

@@ -120,7 +120,7 @@ def test_the_base_rule_set_can_be_forced_explicitly(tmp_path, capsys):
 
 def test_an_unrecognised_profile_is_refused_rather_than_read_as_base(tmp_path, capsys):
     receipt = load(EX01)
-    receipt["profile"] = "nti.wimse.interop/3"
+    receipt["profile"] = "nti.wimse.interop/4"
     path = write(tmp_path, receipt)
     code, out = run(capsys, "--receipt", str(path), "--public-key", str(KEY))
     assert out["evidence_verdict"] == "INCONCLUSIVE"

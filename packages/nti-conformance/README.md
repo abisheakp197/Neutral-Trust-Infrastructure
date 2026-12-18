@@ -37,15 +37,17 @@ The signed body is recomputed from the receipt exactly as the specification defi
 (JSON with sorted keys, separators `,` and `:`, non-ASCII preserved) minus the
 `signature` member.
 
-## Two layers, three verdicts
+## Layers, and one verdict per layer
 
-Every receipt is checked twice, and the two answers are reported apart:
+Every receipt is checked in layers, and the answers are reported apart:
 
-| Layer | Question | Answers |
-| --- | --- | --- |
-| `integrity_verdict` | Are the bytes intact? | structure, canonicalisation, Merkle root, signature, key identifier |
-| `authority_verdict` | Does the claim stand? | status provenance, freshness, the grant that authorised it, the arrival conclusion |
-| `final_verdict` | What should a gate do? | the more severe of the two, with exit code 0, 1 or 2 |
+| Layer | Question | Answers | Present in |
+| --- | --- | --- | --- |
+| `integrity_verdict` | Are the bytes intact? | structure, canonicalisation, Merkle root, signature, key identifier | every profile |
+| `authority_verdict` | Does the claim stand? | status provenance, freshness, the grant that authorised it, the arrival conclusion | every profile |
+| `anchor_verdict` | Is the redemption in a log this deployment accepts, and did that log give one answer? | inclusion proof, checkpoint signature, pinned checkpoint key, equivocation | revision 3 |
+| `clearing_verdict` | Is this the only redemption of the token? | the leaf's jti, attempt and receipt, and the observed clearing view | revision 3 |
+| `final_verdict` | What should a gate do? | the most severe of the layers present, with exit code 0, 1 or 2 | every profile |
 
 The point is that a reader can see which layer refused. A receipt whose status
 read does not name its source is intact and unadjudicable; a receipt whose
@@ -62,6 +64,8 @@ INCONCLUSIVE: nti.wimse.interop/2 decision=Allow
 
 `--json` carries the same split: `integrity_verdict`, `authority_verdict`,
 `final_verdict`, `exit_code`, and a `{failures, undecidable}` object per layer.
+`anchor_verdict` and `clearing_verdict` appear only for revision 3 receipts, so a
+consumer written against 0.4.0 reads the same fields it did before.
 `evidence_verdict` is kept as an alias for `final_verdict`.
 
 A definite failure outranks an unknown inside a layer, so a receipt that is both
@@ -74,7 +78,8 @@ from field names.
 
 | Receipt | Rule set |
 | --- | --- |
-| `profile: "nti.wimse.interop/2"` | current WIMSE projection: five Merkle slots, `signing_key_id` root-bound, `source_version` required |
+| `profile: "nti.wimse.interop/3"` | current WIMSE projection: six Merkle slots, `signing_key_id` and the neutral anchor root-bound, `source_version` required, anchor and clearing layers |
+| `profile: "nti.wimse.interop/2"` | frozen: five slots, `signing_key_id` root-bound, `source_version` required |
 | `profile: "nti.wimse.interop/1"` | frozen WIMSE projection: four slots, no key identifier, no `source_version`. Verified as published and flagged as predating the provenance requirement |
 | no `profile`, `observed_status` present | base `nti.receipt.pq/4` |
 | no `profile`, no `observed_status` | refused as unreadable |
@@ -107,6 +112,105 @@ Slot 5 exists because a verifier that selects a key by name is only safe if the
 name is inside the root. Otherwise the name can be re-pointed at another key
 after signing and every other check still passes.
 
+### Revision 3 slot 6
+
+```text
+6  {"anchor": ...}   the neutral anchor, or null when the receipt makes no anchor claim
+```
+
+The slot is always present, even when the anchor is `null`. Removing the key
+changes the root, so an anchored receipt cannot be downgraded to an unanchored
+one after signing, and a revision 2 receipt cannot be relabelled as revision 3.
+
+## The neutral anchor
+
+Revision 3 binds a redemption to a transparency log without naming any operator.
+The receipt carries the log identifier, the signed checkpoint, the beacon round,
+and an inclusion proof from its own leaf to the checkpoint head:
+
+```json
+"anchor": {
+  "log_id": "log:transparency:example-a",
+  "policy_id": "policy:accepted-logs:2026-12",
+  "tree_size": 4,
+  "tree_head": "193ca7f7...",
+  "leaf": {"attempt_id": "attempt-0001", "jti": "del-7f3a91",
+           "receipt_id": "5f2c1a10-...", "global_sequence": 88123},
+  "leaf_index": 3,
+  "inclusion_path": ["<sibling hex>", "<sibling hex>"],
+  "beacon_round": 1234567,
+  "checkpoint_signature": {"alg": "ML-DSA-87", "key_id": "sha256:...", "value": "<hex>"}
+}
+```
+
+The leaf is inside slot 6, so the anchor is covered by the receipt signature. The
+checkpoint is signed by the log's key, which is pinned by the accepted-log policy
+rather than by the receipt. Two different keys, two different jobs.
+
+### Two modes
+
+| Mode | Anchor | Answer |
+| --- | --- | --- |
+| `--mode local` (default) | absent | PASS: an offline receipt is allowed to make no non-equivocation claim |
+| `--mode local` | present, no policy supplied | PASS with a note: the checkpoint is self-asserted and not attributable |
+| `--mode high-assurance` | absent, or from a log or key the policy does not accept | INCONCLUSIVE: the claim is not established |
+| `--mode high-assurance` | present and accepted | PASS |
+
+High-assurance refuses to run without a policy, because nothing can be accepted
+without one.
+
+### Policy and observation
+
+```bash
+nti-conformance --receipt r.json --public-key pub.bin \
+  --mode high-assurance \
+  --trust-store policy/trust-store.json \
+  --anchor-state state/state-empty.json
+```
+
+`--trust-store` is policy: which logs, which checkpoint keys, which status
+sources. `--anchor-state` is observation: checkpoints and redemptions seen
+elsewhere. The state is what turns a single receipt into an equivocation check,
+so without it the tool can only answer for the view it was given.
+
+A trust store names roles, never operators:
+
+```json
+{
+  "schema": "nti.trust.accepted-logs/1",
+  "policy_id": "policy:accepted-logs:2026-12",
+  "accepted": [
+    {"log_id": "log:transparency:example-a",
+     "roles": ["transparency-log", "clearing-registry"],
+     "checkpoint_keys": [{"key_id": "sha256:...", "public_key": "<hex>"}],
+     "status": "accepted", "valid_from": "2026-12-01T00:00:00Z", "valid_until": null}
+  ],
+  "status_anchors": [
+    {"source_id": "receiver:tool-host:example-a",
+     "source_versions": ["wimse-receiver/2.1.0"],
+     "max_age_seconds": 300, "status": "accepted"}
+  ]
+}
+```
+
+Any number of qualified operators can fill those roles. The tool has no
+preferred log, no default trust store, and no network access: a deployment
+decides which logs it accepts, and the receipt says which policy it was anchored
+against. When those two disagree, the anchor layer says so instead of picking one.
+
+### What the anchor layer calls what
+
+| Observation | Verdict | Why |
+| --- | --- | --- |
+| inclusion proof does not reach the head | FAIL | the leaf is not in the log the receipt names |
+| checkpoint signature does not verify | FAIL | the head is not the log's |
+| two different heads at one size | FAIL | append-only is violated; this is equivocation |
+| log or checkpoint key not in the policy | INCONCLUSIVE | self-asserted, not disproved |
+| no anchor, high-assurance | INCONCLUSIVE | the claim is not established |
+| second redemption of one jti | FAIL (clearing) | a duplicate is proven, not suspected |
+| same jti in two logs | FAIL (clearing) | cross-silo duplicate |
+| same jti, same receipt, same sequence | PASS (clearing) | idempotent: the same redemption seen twice |
+
 ## Freshness
 
 `--max-status-age SECONDS` (default 300, `0` disables) bounds how long before
@@ -134,6 +238,13 @@ guessing.
 
 ## Scope
 
-This tool verifies signatures. It does not establish that a decision was correct, that
-an issuer was authorised, or that a key belongs to anyone. It answers one question:
-does this signature verify under an implementation the signer did not supply.
+This tool verifies signatures and proofs. It does not establish that a decision
+was correct, that an issuer was authorised, or that a key belongs to anyone. It
+answers one question: does this signature verify under an implementation the
+signer did not supply.
+
+For revision 3 it also does not decide who should be trusted. It applies a trust
+store that a deployment supplied and says which parts of the receipt that policy
+accepts. An accepted log is accepted because someone chose it, not because this
+tool prefers it; there is no default log, no default policy and no network
+access.
