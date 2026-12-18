@@ -1,0 +1,36 @@
+{
+  "_comment": [
+    "Expected verdicts for the firecrawl-mcp-nti demo, checked by negative_cases.py and test_demo.py.",
+    "integrity_verdict says whether the bytes are intact. authority_verdict says whether the status claim stands.",
+    "final_verdict is the more severe of the two. Exit codes are 0 PASS, 1 FAIL, 2 INCONCLUSIVE.",
+    "The tampered cases change one field after signing and leave the signature alone, which is what an attacker can do."
+  ],
+  "clean": {
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "final_verdict": "PASS",
+    "exit": 0,
+    "why": "receipt intact, observation complete, status read one second before issue"
+  },
+  "tampered-response-digest": {
+    "integrity_verdict": "FAIL",
+    "authority_verdict": "PASS",
+    "final_verdict": "FAIL",
+    "exit": 1,
+    "why": "response_digest is inside receiver_observation, Merkle slot 3, so changing it breaks the root and the signature"
+  },
+  "tampered-payload-hash": {
+    "integrity_verdict": "FAIL",
+    "authority_verdict": "PASS",
+    "final_verdict": "FAIL",
+    "exit": 1,
+    "why": "payload_hash is inside action, Merkle slot 1, so re-pointing the call at another URL breaks the root"
+  },
+  "missing-observation": {
+    "integrity_verdict": "INCONCLUSIVE",
+    "authority_verdict": "PASS",
+    "final_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "why": "no receiver_observation, so what the server returned is not established; fail-closed, never PASS"
+  }
+}

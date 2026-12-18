@@ -1,0 +1,15 @@
+{
+  "default": "deny",
+  "allow": [
+    "firecrawl_scrape"
+  ],
+  "deny": [],
+  "rules": [
+    {
+      "tool": "firecrawl_scrape",
+      "arg": "url",
+      "match": "prefix",
+      "value": "https://example.com"
+    }
+  ]
+}

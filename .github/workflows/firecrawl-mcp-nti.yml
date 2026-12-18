@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+#
+# The example is only worth publishing if it runs. This job makes one tool call
+# through nti-proxy, mints a receipt, verifies it, and checks the failure shapes
+# against cases.json, using the versions the README tells a reader to install.
+
+name: firecrawl mcp demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "examples/firecrawl-mcp-nti/**"
+      - "deploy/nti-proxy/**"
+      - ".github/workflows/firecrawl-mcp-nti.yml"
+  pull_request:
+    paths:
+      - "examples/firecrawl-mcp-nti/**"
+      - "deploy/nti-proxy/**"
+      - ".github/workflows/firecrawl-mcp-nti.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install what the README tells a reader to install
+        run: python -m pip install nti-conformance==0.5.0 ube-foundation==0.5.1
+
+      - name: Assert the versions the demo was written against
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          assert m.version("nti-conformance") == "0.5.0", m.version("nti-conformance")
+          assert m.version("ube-foundation") == "0.5.1", m.version("ube-foundation")
+          print("nti-conformance 0.5.0, ube-foundation 0.5.1")
+          PY
+
+      - name: One scrape through the proxy, receipt verified
+        working-directory: examples/firecrawl-mcp-nti
+        run: python demo.py
+
+      - name: The failure shapes match cases.json
+        working-directory: examples/firecrawl-mcp-nti
+        run: python negative_cases.py
+
+      - name: Tests
+        working-directory: examples/firecrawl-mcp-nti
+        run: python -m unittest -v test_demo
