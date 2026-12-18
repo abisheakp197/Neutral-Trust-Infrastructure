@@ -6,6 +6,8 @@ import argparse
 import hashlib
 import json
 import sys
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from dilithium_py.ml_dsa import ML_DSA_44, ML_DSA_65, ML_DSA_87
@@ -19,12 +21,17 @@ ALGS = {
 
 V4 = "nti.receipt.pq/4"
 V3_SCHEMAS = ("nti.receipt.pq/2", "nti.receipt.pq/3")
-PROFILE_WIMSE = "nti.wimse.interop/1"
+
+PROFILE_WIMSE_V1 = "nti.wimse.interop/1"
+PROFILE_WIMSE_V2 = "nti.wimse.interop/2"
+PROFILE_WIMSE = PROFILE_WIMSE_V2
+WIMSE_PROFILES = (PROFILE_WIMSE_V1, PROFILE_WIMSE_V2)
 
 LEAF_PREFIX = "nti-s5-leaf-v1:"
 NODE_PREFIX = "nti-s5-node-v1:"
 
 PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
+SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
 
 EXIT_VERIFIED = 0
 EXIT_REJECTED = 1
@@ -34,6 +41,10 @@ EXIT_INCONCLUSIVE = 2
 # a CI gate that treats both as the same number will one day treat a malformed
 # invocation as a finding. 64 is EX_USAGE.
 EXIT_USAGE = 64
+
+# How old a status read may be, relative to issued_at, before the authority
+# layer stops answering. Zero disables the check.
+STATUS_MAX_AGE_SECONDS = 300
 
 V4_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash", "signer_id")
 V4_STATUS_KEYS = (
@@ -47,7 +58,7 @@ V4_STATUS_KEYS = (
 
 # The WIMSE projection moves signer_id to the top level, where the actor cannot
 # overwrite it, and replaces observed_status with receiver_observation.
-WIMSE_TOP_LEVEL_KEYS = (
+WIMSE_V1_TOP_LEVEL_KEYS = (
     "receipt_id",
     "issued_at",
     "action",
@@ -56,7 +67,7 @@ WIMSE_TOP_LEVEL_KEYS = (
     "signer_id",
     "receiver_observation",
 )
-WIMSE_OBSERVATION_KEYS = (
+WIMSE_V1_OBSERVATION_KEYS = (
     "attempt_id",
     "log_id",
     "source_id",
@@ -67,6 +78,53 @@ WIMSE_OBSERVATION_KEYS = (
     "arrivals",
     "submission_sealed",
 )
+
+# Revision 2 binds the signing key identifier into the Merkle root (slot 5) and
+# requires the status read to say which source answered, at which version, with
+# which response, and when. The fields that make a receipt checkable at all stay
+# in the integrity layer; the fields that make its claim well founded move to
+# the authority layer, so a reader can see which layer refused.
+WIMSE_V2_TOP_LEVEL_KEYS = WIMSE_V1_TOP_LEVEL_KEYS + ("signing_key_id",)
+WIMSE_V2_INTEGRITY_OBSERVATION_KEYS = ("arrivals", "submission_sealed")
+WIMSE_V2_AUTHORITY_OBSERVATION_KEYS = WIMSE_V1_OBSERVATION_KEYS + ("source_version",)
+WIMSE_V2_PROVENANCE_KEYS = ("source_id", "source_version", "response_digest", "recorded_at")
+WIMSE_V2_ACTION_KEYS = ("actor", "capability_id", "capability_token_ref", "payload_hash")
+
+
+@dataclass
+class Checks:
+    """Two layers, reported apart, and one answer derived from both.
+
+    A reader has to be able to see whether a refusal came from the bytes (the
+    document is not intact) or from the claim (the document is intact and the
+    claim does not stand). Collapsing them into one word hides that.
+    """
+
+    integrity_failures: list[str] = field(default_factory=list)
+    integrity_undecidable: list[str] = field(default_factory=list)
+    authority_failures: list[str] = field(default_factory=list)
+    authority_undecidable: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def integrity(self) -> str:
+        return verdict(self.integrity_failures, self.integrity_undecidable)
+
+    @property
+    def authority(self) -> str:
+        return verdict(self.authority_failures, self.authority_undecidable)
+
+    @property
+    def final(self) -> str:
+        return combine(self.integrity, self.authority)
+
+    @property
+    def failures(self) -> list[str]:
+        return self.integrity_failures + self.authority_failures
+
+    @property
+    def undecidable(self) -> list[str]:
+        return self.integrity_undecidable + self.authority_undecidable
 
 
 def _read(value: str, what: str) -> bytes:
@@ -103,6 +161,11 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def key_id(pk: bytes) -> str:
+    """The identifier a receipt carries for a key: sha256 over the public bytes."""
+    return "sha256:" + sha256_hex(pk)
+
+
 def merkle_root(leaves: list[str]) -> str:
     """RFC 6962 shape with this project's domain prefixes."""
     level = [hashlib.sha256(LEAF_PREFIX.encode() + bytes.fromhex(leaf)).digest() for leaf in leaves]
@@ -129,14 +192,21 @@ def v4_leaves(receipt: dict) -> list[str]:
     ]
 
 
-def wimse_leaves(receipt: dict) -> list[str]:
-    """The same four slots, with receiver_observation where observed_status sits.
+def wimse_leaves(receipt: dict, profile: str | None = None) -> list[str]:
+    """The slots a WIMSE projection root commits to, recomputed from the receipt.
 
     Identical content under a different name is not identical content. A leaf
     built from the wrong member changes the root, so the name has to be read
     rather than guessed.
+
+    Revision 2 adds a fifth slot for signing_key_id. That identifier names which
+    key signed, and a verifier that selects a key by that name is only safe if
+    the name is committed by the root: otherwise the name can be re-pointed at
+    another key after signing. Revision 1 has no such slot, which is why the two
+    revisions must never be checked with each other's recipe.
     """
-    return [
+    profile = profile or receipt.get("profile")
+    leaves = [
         sha256_hex(canonical_bytes(receipt["action"])),
         sha256_hex(canonical_bytes({"decision": receipt["decision"]})),
         sha256_hex(canonical_bytes(receipt["receiver_observation"])),
@@ -144,6 +214,9 @@ def wimse_leaves(receipt: dict) -> list[str]:
             canonical_bytes({"receipt_id": receipt["receipt_id"], "issued_at": receipt["issued_at"]})
         ),
     ]
+    if profile == PROFILE_WIMSE_V2:
+        leaves.append(sha256_hex(canonical_bytes({"signing_key_id": receipt["signing_key_id"]})))
+    return leaves
 
 
 def _signature_ok(alg: str, pk: bytes, sig_hex: str, body: bytes) -> bool:
@@ -178,6 +251,11 @@ def operator_binding(receipt: dict) -> dict:
 def _out_of_scope(declared, receipt: dict, requested: str | None = None) -> str:
     """Say which rule set the receipt belongs to, and why this one does not apply."""
     target = requested or PROFILE_WIMSE
+    if declared in WIMSE_PROFILES:
+        return (
+            f"receipt declares {declared}, you asked for {target}. The two revisions use different "
+            "Merkle recipes, so a receipt is only checked under the revision it names"
+        )
     if declared is None and "observed_status" in receipt:
         return (
             "base nti.receipt.pq/4 receipt: no profile discriminator, carries observed_status. "
@@ -191,94 +269,268 @@ def _out_of_scope(declared, receipt: dict, requested: str | None = None) -> str:
     return f"unrecognised profile {declared!r}: refusing to fall back to base rules"
 
 
-def _check_wimse_projection(receipt: dict, pk: bytes) -> tuple[list[str], list[str]]:
-    """Verify a receipt that declares profile nti.wimse.interop/1.
+def _timestamp(value) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
 
-    The verdict is the arrival verdict, not the decision. A receipt can carry
-    decision Allow and still fail the arrival question, and this function must
-    report both without letting either answer stand in for the other.
+
+def _check_freshness(recorded_at, issued_at, max_age: int) -> tuple[list[str], list[str]]:
+    """Return (failures, undecidable) for the age of a status read.
+
+    A status answer is evidence about an instant. Without a bound on how far
+    that instant may sit from the decision, a receipt can present a read from
+    last year as if it settled today, and every field still verifies.
     """
+    if max_age <= 0:
+        return [], []
+    recorded = _timestamp(recorded_at)
+    issued = _timestamp(issued_at)
+    if recorded is None or issued is None:
+        return [], ["recorded_at or issued_at is not an RFC 3339 timestamp, so status age is unknown"]
+    age = (issued - recorded).total_seconds()
+    if age < 0:
+        return [], [
+            f"status was recorded {abs(int(age))}s after the receipt was issued: the ordering is "
+            "impossible, so either a clock or the record is wrong and neither can be told apart"
+        ]
+    if age > max_age:
+        return [], [
+            f"status was recorded {int(age)}s before issue, beyond the {max_age}s freshness window: "
+            "the answer may have changed since it was read"
+        ]
+    return [], []
+
+
+def _check_wimse_v1(receipt: dict, pk: bytes) -> Checks:
+    """Revision 1, frozen: same fields, four leaves, no signing_key_id.
+
+    It is kept because its receipts are published interop artifacts with pinned
+    roots. It does not require source_version, and that gap is reported as a
+    note rather than repaired here, because repairing it would change the rule
+    set under receipts that already exist.
+    """
+    checks = Checks()
+    checks.notes.append(
+        f"{PROFILE_WIMSE_V1} predates the status-provenance requirement: it carries no "
+        f"source_version and no signing_key_id. {PROFILE_WIMSE_V2} requires both"
+    )
     sig_block = receipt.get("signature") or {}
     alg = sig_block.get("alg")
     sig_hex = sig_block.get("value") or ""
 
     if alg not in ALGS:
-        return [], [f"algorithm {alg!r} is not one this tool can check"]
+        checks.integrity_undecidable.append(f"algorithm {alg!r} is not one this tool can check")
+        return checks
 
-    missing = [key for key in WIMSE_TOP_LEVEL_KEYS if key not in receipt]
+    missing = [key for key in WIMSE_V1_TOP_LEVEL_KEYS if key not in receipt]
     if missing:
-        return [], [f"receipt is missing {', '.join(missing)}"]
+        checks.integrity_undecidable.append(f"receipt is missing {', '.join(missing)}")
+        return checks
 
     observation = receipt["receiver_observation"]
     if not isinstance(observation, dict):
-        return [], ["receiver_observation is not an object"]
-    absent = [key for key in WIMSE_OBSERVATION_KEYS if key not in observation]
+        checks.integrity_undecidable.append("receiver_observation is not an object")
+        return checks
+    absent = [key for key in WIMSE_V1_OBSERVATION_KEYS if key not in observation]
     if absent:
-        return [], [f"receiver_observation is missing {', '.join(absent)}"]
+        checks.integrity_undecidable.append(f"receiver_observation is missing {', '.join(absent)}")
+        return checks
 
     arrivals = observation["arrivals"]
     sealed = observation["submission_sealed"]
     if not isinstance(arrivals, int) or isinstance(arrivals, bool) or arrivals < 0:
-        return [], [f"arrivals is {arrivals!r}, expected a non-negative integer"]
+        checks.integrity_undecidable.append(f"arrivals is {arrivals!r}, expected a non-negative integer")
+        return checks
     if not isinstance(sealed, bool):
-        return [], [f"submission_sealed is {sealed!r}, expected a boolean"]
+        checks.integrity_undecidable.append(f"submission_sealed is {sealed!r}, expected a boolean")
+        return checks
     if receipt["decision"] not in ("Allow", "Deny"):
-        return [], [f"decision is {receipt['decision']!r}, expected Allow or Deny"]
+        checks.integrity_undecidable.append(
+            f"decision is {receipt['decision']!r}, expected Allow or Deny"
+        )
+        return checks
     if not isinstance(receipt["action"], dict):
-        return [], ["action is not an object"]
+        checks.integrity_undecidable.append("action is not an object")
+        return checks
 
     body = canonical_bytes({key: value for key, value in receipt.items() if key != "signature"})
-    failures = []
-    expected = merkle_root(wimse_leaves(receipt))
+    expected = merkle_root(wimse_leaves(receipt, PROFILE_WIMSE_V1))
     if receipt["merkle_root"] != expected:
-        failures.append(f"merkle root is {receipt['merkle_root']}, recomputed {expected}")
+        checks.integrity_failures.append(
+            f"merkle root is {receipt['merkle_root']}, recomputed {expected}"
+        )
     if not _signature_ok(alg, pk, sig_hex, body):
-        failures.append(f"{alg} signature does not verify over the receipt body")
-    if failures:
-        return failures, []
+        checks.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
+    if checks.integrity_failures:
+        return checks
 
     if arrivals > 0:
-        return [], []
+        return checks
     if sealed:
-        return ["zero arrivals over a sealed submission: non-arrival is established"], []
-    return [], [
+        checks.authority_failures.append(
+            "zero arrivals over a sealed submission: non-arrival is established"
+        )
+        return checks
+    checks.authority_undecidable.append(
         "zero arrivals but the submission is not sealed: the observation covers only up to "
         f"{observation.get('observed_through')}, so non-arrival is not established"
-    ]
+    )
+    return checks
+
+
+def _check_wimse_v2(receipt: dict, pk: bytes, max_age: int) -> Checks:
+    """Revision 2: the key identifier is root-bound and status provenance is required.
+
+    The verdict is the arrival verdict, not the decision. A receipt can carry
+    decision Allow and still fail the arrival question, and this function must
+    report both without letting either answer stand in for the other.
+    """
+    checks = Checks()
+    sig_block = receipt.get("signature") or {}
+    alg = sig_block.get("alg")
+    sig_hex = sig_block.get("value") or ""
+
+    if alg not in ALGS:
+        checks.integrity_undecidable.append(f"algorithm {alg!r} is not one this tool can check")
+        return checks
+
+    missing = [key for key in WIMSE_V2_TOP_LEVEL_KEYS if key not in receipt]
+    if missing:
+        checks.integrity_undecidable.append(f"receipt is missing {', '.join(missing)}")
+        return checks
+
+    observation = receipt["receiver_observation"]
+    if not isinstance(observation, dict):
+        checks.integrity_undecidable.append("receiver_observation is not an object")
+        return checks
+    absent = [key for key in WIMSE_V2_INTEGRITY_OBSERVATION_KEYS if key not in observation]
+    if absent:
+        checks.integrity_undecidable.append(
+            f"receiver_observation is missing {', '.join(absent)}: the arrival claim cannot be read"
+        )
+        return checks
+    if not isinstance(receipt["action"], dict):
+        checks.integrity_undecidable.append("action is not an object")
+        return checks
+
+    arrivals = observation["arrivals"]
+    sealed = observation["submission_sealed"]
+    if not isinstance(arrivals, int) or isinstance(arrivals, bool) or arrivals < 0:
+        checks.integrity_undecidable.append(f"arrivals is {arrivals!r}, expected a non-negative integer")
+        return checks
+    if not isinstance(sealed, bool):
+        checks.integrity_undecidable.append(f"submission_sealed is {sealed!r}, expected a boolean")
+        return checks
+    if receipt["decision"] not in ("Allow", "Deny"):
+        checks.integrity_undecidable.append(
+            f"decision is {receipt['decision']!r}, expected Allow or Deny"
+        )
+        return checks
+
+    body = canonical_bytes({key: value for key, value in receipt.items() if key != "signature"})
+    expected = merkle_root(wimse_leaves(receipt, PROFILE_WIMSE_V2))
+    if receipt["merkle_root"] != expected:
+        checks.integrity_failures.append(
+            f"merkle root is {receipt['merkle_root']}, recomputed {expected}"
+        )
+    if not _signature_ok(alg, pk, sig_hex, body):
+        checks.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
+    declared_key = receipt["signing_key_id"]
+    actual_key = key_id(pk)
+    if declared_key != actual_key:
+        checks.integrity_failures.append(
+            f"signing_key_id is {declared_key}, but the key supplied is {actual_key}"
+        )
+    if checks.integrity_failures:
+        return checks
+
+    absent = [key for key in WIMSE_V2_AUTHORITY_OBSERVATION_KEYS if key not in observation]
+    if absent:
+        checks.authority_undecidable.append(
+            f"receiver_observation is missing {', '.join(absent)}: status cannot be adjudicated"
+        )
+    else:
+        empty = [key for key in WIMSE_V2_PROVENANCE_KEYS if observation.get(key) in (None, "")]
+        if empty:
+            checks.authority_undecidable.append(
+                f"status provenance is empty: {', '.join(empty)}. A status answer with no digest, "
+                "source, version or read time cannot be checked against anything"
+            )
+
+    absent = [key for key in WIMSE_V2_ACTION_KEYS if not receipt["action"].get(key)]
+    if absent:
+        checks.authority_undecidable.append(
+            f"action is missing {', '.join(absent)}: the grant this decision rests on is not named"
+        )
+
+    failures, undecidable = _check_freshness(
+        observation.get("recorded_at"), receipt["issued_at"], max_age
+    )
+    checks.authority_failures.extend(failures)
+    checks.authority_undecidable.extend(undecidable)
+
+    if arrivals > 0:
+        return checks
+    if sealed:
+        checks.authority_failures.append(
+            "zero arrivals over a sealed submission: non-arrival is established"
+        )
+        return checks
+    checks.authority_undecidable.append(
+        "zero arrivals but the submission is not sealed: the observation covers only up to "
+        f"{observation.get('observed_through')}, so non-arrival is not established"
+    )
+    return checks
 
 
 def check_receipt(
-    receipt: dict, pk: bytes, profile: str | None = None
-) -> tuple[list[str], list[str]]:
-    """Return (failures, undecidable). A failure means the evidence is false.
+    receipt: dict,
+    pk: bytes,
+    profile: str | None = None,
+    max_status_age: int = STATUS_MAX_AGE_SECONDS,
+) -> Checks:
+    """Check a receipt and report the two layers separately.
 
     Dispatch is on the profile discriminator, never on field names. A receipt
     that declares no profile and carries observed_status is a base /4 receipt
-    and is verified under those rules; asked for as a WIMSE projection it is out
+    and is checked under those rules; asked for as a WIMSE projection it is out
     of scope, which is an INCONCLUSIVE answer and not an error.
     """
     declared = receipt.get("profile")
 
     if profile == V4 and declared is None:
-        return _check_base(receipt, pk)
+        return _check_base(receipt, pk, max_status_age)
     if profile and profile != declared:
-        return [], [_out_of_scope(declared, receipt, profile)]
-    if declared == PROFILE_WIMSE:
-        return _check_wimse_projection(receipt, pk)
+        checks = Checks()
+        checks.integrity_undecidable.append(_out_of_scope(declared, receipt, profile))
+        return checks
+    if declared == PROFILE_WIMSE_V1:
+        return _check_wimse_v1(receipt, pk)
+    if declared == PROFILE_WIMSE_V2:
+        return _check_wimse_v2(receipt, pk, max_status_age)
     if declared is not None:
-        return [], [_out_of_scope(declared, receipt, profile)]
-    return _check_base(receipt, pk)
+        checks = Checks()
+        checks.integrity_undecidable.append(_out_of_scope(declared, receipt, profile))
+        return checks
+    return _check_base(receipt, pk, max_status_age)
 
 
-def _check_base(receipt: dict, pk: bytes) -> tuple[list[str], list[str]]:
-    """Verify a receipt with no profile discriminator, by schema."""
+def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS) -> Checks:
+    """Check a receipt with no profile discriminator, by schema."""
+    checks = Checks()
     schema = receipt.get("schema")
     sig_block = receipt.get("signature") or {}
     alg = sig_block.get("alg")
     sig_hex = sig_block.get("value") or ""
 
     if alg not in ALGS:
-        return [], [f"algorithm {alg!r} is not one this tool can check"]
+        checks.integrity_undecidable.append(f"algorithm {alg!r} is not one this tool can check")
+        return checks
 
     body = canonical_bytes({key: value for key, value in receipt.items() if key != "signature"})
 
@@ -289,102 +541,173 @@ def _check_base(receipt: dict, pk: bytes) -> tuple[list[str], list[str]]:
             if key not in receipt
         ]
         if missing:
-            return [], [f"receipt is missing {', '.join(missing)}"]
+            checks.integrity_undecidable.append(f"receipt is missing {', '.join(missing)}")
+            return checks
         if not isinstance(receipt["action"], dict) or not isinstance(receipt["observed_status"], dict):
-            return [], ["action or observed_status is not an object"]
+            checks.integrity_undecidable.append("action or observed_status is not an object")
+            return checks
         if "diagnostics" in receipt and not isinstance(receipt["diagnostics"], dict):
-            return [], ["diagnostics is present but is not an object"]
+            checks.integrity_undecidable.append("diagnostics is present but is not an object")
+            return checks
         absent = [key for key in V4_ACTION_KEYS if not receipt["action"].get(key)]
         if absent:
-            return [], [f"action is missing {', '.join(absent)}"]
+            checks.integrity_undecidable.append(f"action is missing {', '.join(absent)}")
+            return checks
         absent = [key for key in V4_STATUS_KEYS if key not in receipt["observed_status"]]
         if absent:
-            return [], [f"observed_status is missing {', '.join(absent)}"]
+            checks.integrity_undecidable.append(f"observed_status is missing {', '.join(absent)}")
+            return checks
         if receipt["decision"] not in ("Allow", "Deny"):
-            return [], [f"decision is {receipt['decision']!r}, expected Allow or Deny"]
+            checks.integrity_undecidable.append(
+                f"decision is {receipt['decision']!r}, expected Allow or Deny"
+            )
+            return checks
 
-        failures = []
         expected = merkle_root(v4_leaves(receipt))
         if receipt["merkle_root"] != expected:
-            failures.append(f"merkle root is {receipt['merkle_root']}, recomputed {expected}")
+            checks.integrity_failures.append(
+                f"merkle root is {receipt['merkle_root']}, recomputed {expected}"
+            )
         if not _signature_ok(alg, pk, sig_hex, body):
-            failures.append(f"{alg} signature does not verify over the receipt body")
-        return failures, []
+            checks.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
+        if checks.integrity_failures:
+            return checks
+
+        status = receipt["observed_status"]
+        if status.get("reported_mode") == "policy_constant":
+            empty = [key for key in ("source_id", "response_digest") if not status.get(key)]
+            if empty:
+                checks.authority_undecidable.append(
+                    f"reported_mode is policy_constant but {', '.join(empty)} is empty: "
+                    "a constant answer that names no source cannot be checked"
+                )
+        if status.get("reason_code") == "revoked" and status.get("revoked_at") is None:
+            checks.authority_undecidable.append(
+                "reason_code is revoked but revoked_at is null: when the revocation took effect "
+                "is not recorded, so a decision taken before it cannot be told from one after"
+            )
+        failures, undecidable = _check_freshness(
+            status.get("recorded_at"), receipt["issued_at"], max_age
+        )
+        checks.authority_failures.extend(failures)
+        checks.authority_undecidable.extend(undecidable)
+        return checks
 
     if schema in V3_SCHEMAS:
         leaves = receipt.get("leaves")
         if not isinstance(leaves, list) or not leaves:
-            return [], ["receipt carries no leaves"]
+            checks.integrity_undecidable.append("receipt carries no leaves")
+            return checks
         domain = receipt.get("merkle_domain") or {}
         if domain.get("leaf_prefix") != LEAF_PREFIX or domain.get("node_prefix") != NODE_PREFIX:
-            return [], ["merkle_domain does not name this project's prefixes"]
-        failures = []
+            checks.integrity_undecidable.append("merkle_domain does not name this project's prefixes")
+            return checks
         expected = merkle_root(leaves)
         if receipt.get("merkle_root") != expected:
-            failures.append(f"merkle root is {receipt.get('merkle_root')}, recomputed {expected}")
+            checks.integrity_failures.append(
+                f"merkle root is {receipt.get('merkle_root')}, recomputed {expected}"
+            )
         if not _signature_ok(alg, pk, sig_hex, body):
-            failures.append(f"{alg} signature does not verify over the receipt body")
-        return failures, []
+            checks.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
+        return checks
 
-    return [], [f"schema {schema!r} is not one this tool implements"]
+    checks.integrity_undecidable.append(f"schema {schema!r} is not one this tool implements")
+    return checks
 
 
 EXIT_FOR = {PASS: EXIT_VERIFIED, FAIL: EXIT_REJECTED, INCONCLUSIVE: EXIT_INCONCLUSIVE}
 
 
 def verdict(failures: list[str], undecidable: list[str]) -> str:
-    """Inconclusive outranks a failure: an unknown is not a finding."""
-    if undecidable:
-        return INCONCLUSIVE
+    """A definite failure outranks an unknown.
+
+    If the evidence can be shown false, "we could not check something else" does
+    not soften that into INCONCLUSIVE. The unknown is still listed beside the
+    verdict, so nothing is hidden by the precedence.
+    """
     if failures:
         return FAIL
+    if undecidable:
+        return INCONCLUSIVE
     return PASS
 
 
-def report(schema, decision, failures, undecidable, as_json, binding=None, profile=None) -> int:
-    evidence = verdict(failures, undecidable)
+def combine(*verdicts: str) -> str:
+    """The final answer is the most severe layer: FAIL beats INCONCLUSIVE beats PASS."""
+    return max(verdicts, key=SEVERITY.__getitem__)
+
+
+def report(receipt: dict, checks: Checks, as_json: bool, binding: dict | None = None) -> int:
+    schema = receipt.get("schema")
+    profile = receipt.get("profile")
+    decision = receipt.get("decision")
+    final = checks.final
+
     if as_json:
         payload = {
             "schema": schema,
             "profile": profile,
             "decision": decision,
-            "evidence_verdict": evidence,
-            "failures": failures,
-            "undecidable": undecidable,
+            "integrity_verdict": checks.integrity,
+            "authority_verdict": checks.authority,
+            "final_verdict": final,
+            "exit_code": EXIT_FOR[final],
+            "integrity": {
+                "failures": checks.integrity_failures,
+                "undecidable": checks.integrity_undecidable,
+            },
+            "authority": {
+                "failures": checks.authority_failures,
+                "undecidable": checks.authority_undecidable,
+            },
+            # Kept so a caller written against 0.3.x keeps working: this is the
+            # final verdict, not a separate judgement.
+            "evidence_verdict": final,
+            "failures": checks.failures,
+            "undecidable": checks.undecidable,
         }
+        if checks.notes:
+            payload["notes"] = checks.notes
         if binding is not None:
             payload["operator_binding"] = binding
         print(json.dumps(payload))
     else:
-        head = f"{evidence}: {profile or schema}"
+        head = f"{final}: {profile or schema}"
         if decision:
             head += f" decision={decision}"
         print(head)
-        for item in failures:
-            print(f"  FAIL {item}")
-        for item in undecidable:
-            print(f"  ?    {item}")
+        for label, layer, failures, undecidable in (
+            ("integrity", checks.integrity, checks.integrity_failures, checks.integrity_undecidable),
+            ("authority", checks.authority, checks.authority_failures, checks.authority_undecidable),
+        ):
+            print(f"  {label}: {layer}")
+            for item in failures:
+                print(f"    FAIL {item}")
+            for item in undecidable:
+                print(f"    ?    {item}")
+        for note in checks.notes:
+            print(f"  note {note}")
         if binding is not None and binding.get("signer_id"):
             same = binding.get("same_operator")
-            relation = {True: "same operator as actor", False: "different operator from actor", None: "actor names no operator"}[same]
+            relation = {
+                True: "same operator as actor",
+                False: "different operator from actor",
+                None: "actor names no operator",
+            }[same]
             print(f"  signer {binding['signer_id']} ({relation})")
-    return EXIT_FOR[evidence]
+    return EXIT_FOR[final]
 
 
 def _diagnose(alg: str, pk: bytes, sig: bytes, ok: bool) -> str:
-    _, pk_len, sig_len = ALGS[alg]
-    if ok:
-        return f"verified by an independent {alg} implementation"
-    if len(pk) == pk_len and len(sig) == sig_len:
-        return (
-            f"rejected: sizes match {alg} ({len(pk)}/{len(sig)}) but the signature does not "
-            "verify. Either the message was altered, or the signer used a pre-standardisation "
-            "Dilithium implementation that produces identical sizes. A name is not an algorithm."
-        )
-    return (
-        f"rejected: key {len(pk)} B / signature {len(sig)} B do not match {alg} "
-        f"({pk_len}/{sig_len})"
-    )
+    """Say what the failure was, since a bare false is not actionable."""
+    if alg not in ALGS:
+        return f"unknown algorithm {alg!r}"
+    impl, pk_len, sig_len = ALGS[alg]
+    if len(pk) != pk_len:
+        return f"public key is {len(pk)} bytes, {alg} needs {pk_len}"
+    if len(sig) != sig_len:
+        return f"signature is {len(sig)} bytes, {alg} needs {sig_len}"
+    return f"{alg} signature verifies" if ok else f"{alg} signature does not verify"
 
 
 class _Parser(argparse.ArgumentParser):
@@ -414,7 +737,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--profile",
-        help=f"force a rule set ({PROFILE_WIMSE} or {V4}); by default the receipt's own profile decides",
+        help=f"force a rule set ({PROFILE_WIMSE_V1}, {PROFILE_WIMSE_V2} or {V4}); "
+        "by default the receipt's own profile decides",
+    )
+    parser.add_argument(
+        "--max-status-age",
+        type=int,
+        default=STATUS_MAX_AGE_SECONDS,
+        metavar="SECONDS",
+        help="how old a status read may be relative to issued_at before the authority layer "
+        f"stops answering (default {STATUS_MAX_AGE_SECONDS}, 0 disables)",
     )
     parser.add_argument("--json", action="store_true", dest="as_json", help="machine-readable output")
     args = parser.parse_args(argv)
@@ -440,28 +772,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return EXIT_USAGE
 
-        results = []
-        for receipt in receipts:
-            failures, undecidable = check_receipt(receipt, pk, args.profile)
-            results.append(
-                {
-                    "receipt": receipt,
-                    "failures": failures,
-                    "undecidable": undecidable,
-                    "verdict": verdict(failures, undecidable),
-                }
-            )
+        results = [
+            (receipt, check_receipt(receipt, pk, args.profile, args.max_status_age))
+            for receipt in receipts
+        ]
 
         if args.pair:
-            a, b = results
-            log_a = (a["receipt"].get("receiver_observation") or {}).get("log_id")
-            log_b = (b["receipt"].get("receiver_observation") or {}).get("log_id")
+            (receipt_a, a), (receipt_b, b) = results
+            log_a = (receipt_a.get("receiver_observation") or {}).get("log_id")
+            log_b = (receipt_b.get("receiver_observation") or {}).get("log_id")
             same_log = log_a is not None and log_a == log_b
-            contrast = {
-                "A": a["verdict"],
-                "B": b["verdict"],
-                "distinguished": a["verdict"] != b["verdict"],
-            }
+            contrast = {"A": a.final, "B": b.final, "distinguished": a.final != b.final}
             if args.as_json:
                 print(
                     json.dumps(
@@ -470,12 +791,23 @@ def main(argv: list[str] | None = None) -> int:
                             "log_matches": same_log,
                             "cases": {
                                 name: {
-                                    "receipt_id": r["receipt"].get("receipt_id"),
-                                    "verdict": r["verdict"],
-                                    "failures": r["failures"],
-                                    "undecidable": r["undecidable"],
+                                    "receipt_id": receipt.get("receipt_id"),
+                                    "integrity_verdict": checks.integrity,
+                                    "authority_verdict": checks.authority,
+                                    "final_verdict": checks.final,
+                                    "integrity": {
+                                        "failures": checks.integrity_failures,
+                                        "undecidable": checks.integrity_undecidable,
+                                    },
+                                    "authority": {
+                                        "failures": checks.authority_failures,
+                                        "undecidable": checks.authority_undecidable,
+                                    },
                                 }
-                                for name, r in (("A", a), ("B", b))
+                                for name, (receipt, checks) in (
+                                    ("A", (receipt_a, a)),
+                                    ("B", (receipt_b, b)),
+                                )
                             },
                             "contrast": contrast,
                         },
@@ -485,39 +817,33 @@ def main(argv: list[str] | None = None) -> int:
                 )
             else:
                 print(f"receiver log: {log_a}  (shared: {same_log})")
-                for name, r in (("A", a), ("B", b)):
-                    print(f"  case {name}: {r['verdict']}")
-                    for item in r["failures"]:
+                for name, checks in (("A", a), ("B", b)):
+                    print(
+                        f"  case {name}: {checks.final} "
+                        f"(integrity {checks.integrity}, authority {checks.authority})"
+                    )
+                    for item in checks.failures:
                         print(f"    FAIL {item}")
-                    for item in r["undecidable"]:
+                    for item in checks.undecidable:
                         print(f"    ?    {item}")
                 print(f"  distinguished: {contrast['distinguished']}")
                 print(
                     "NOT-AN-AUTHORITY-CLAIM: arrival alone is reported; neither case establishes "
                     "whether the action was permitted."
                 )
-            if FAIL in (a["verdict"], b["verdict"]):
+            if FAIL in (a.final, b.final):
                 return EXIT_REJECTED
-            if INCONCLUSIVE in (a["verdict"], b["verdict"]):
+            if INCONCLUSIVE in (a.final, b.final):
                 return EXIT_INCONCLUSIVE
             return EXIT_VERIFIED
 
-        r = results[0]
-        receipt = r["receipt"]
+        receipt, checks = results[0]
         binding = (
             operator_binding(receipt)
-            if receipt.get("schema") == V4 or receipt.get("profile") == PROFILE_WIMSE
+            if receipt.get("schema") == V4 or receipt.get("profile") in WIMSE_PROFILES
             else None
         )
-        return report(
-            receipt.get("schema"),
-            receipt.get("decision"),
-            r["failures"],
-            r["undecidable"],
-            args.as_json,
-            binding,
-            profile=receipt.get("profile"),
-        )
+        return report(receipt, checks, args.as_json, binding)
 
     if args.alg not in ALGS:
         print(f"unknown algorithm {args.alg!r}; known: {', '.join(ALGS)}", file=sys.stderr)
@@ -534,7 +860,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({
             "algorithm": args.alg,
             "verified": ok,
-            "evidence_verdict": "PASS" if ok else "FAIL",
+            "evidence_verdict": PASS if ok else FAIL,
             "public_key_bytes": len(pk),
             "signature_bytes": len(sig),
             "message_bytes": len(message),
@@ -546,4 +872,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

@@ -1,0 +1,44 @@
+{
+  "receipt-v2-clean": {
+    "authority_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "why": "every required member present, status read two seconds before issue"
+  },
+  "receipt-v2-no-response-digest": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "why": "signed and intact, but no digest of the status response to check"
+  },
+  "receipt-v2-no-source-version": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "why": "signed and intact, but the status answer does not say which version answered"
+  },
+  "receipt-v2-stale-status": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "why": "signed and intact, but the status read is an hour old"
+  },
+  "receipt-v2-swapped-capability": {
+    "authority_verdict": "PASS",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "FAIL",
+    "why": "capability_token_ref is inside action, slot 1, so re-pointing it breaks the root"
+  },
+  "receipt-v2-swapped-key-id": {
+    "authority_verdict": "PASS",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "FAIL",
+    "why": "signing_key_id is slot 5, so renaming the key breaks the root and the signature"
+  }
+}

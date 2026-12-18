@@ -43,7 +43,7 @@ def write(tmp_path: Path, receipt: dict) -> Path:
 
 def test_a_wimse_receipt_is_verified_under_its_own_profile(capsys):
     code, out = run(capsys, "--receipt", str(EX01), "--public-key", str(KEY))
-    assert out["profile"] == cli.PROFILE_WIMSE
+    assert out["profile"] == cli.PROFILE_WIMSE_V1
     assert out["evidence_verdict"] == "PASS"
     assert code == cli.EXIT_VERIFIED
     assert out["undecidable"] == [] and out["failures"] == []
@@ -120,7 +120,7 @@ def test_the_base_rule_set_can_be_forced_explicitly(tmp_path, capsys):
 
 def test_an_unrecognised_profile_is_refused_rather_than_read_as_base(tmp_path, capsys):
     receipt = load(EX01)
-    receipt["profile"] = "nti.wimse.interop/2"
+    receipt["profile"] = "nti.wimse.interop/3"
     path = write(tmp_path, receipt)
     code, out = run(capsys, "--receipt", str(path), "--public-key", str(KEY))
     assert out["evidence_verdict"] == "INCONCLUSIVE"
