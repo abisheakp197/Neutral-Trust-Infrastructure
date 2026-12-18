@@ -1,0 +1,166 @@
+{
+  "_comment": [
+    "Expected verdicts for the nti.wimse.interop/3 vectors.",
+    "integrity_verdict says whether the bytes are intact. authority_verdict says whether the",
+    "status claim stands. anchor_verdict says whether the redemption is in a log this",
+    "deployment accepts and whether that log gave one answer. clearing_verdict says whether",
+    "this is the only redemption of the token. final_verdict is the most severe of the four.",
+    "Paths are relative to interop/wimse-v3/."
+  ],
+  "clean-high-assurance": {
+    "receipt": "receipts/receipt-v3-clean.json",
+    "trust_store": "policy/trust-store.json",
+    "state": "state/state-empty.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "final_verdict": "PASS",
+    "exit": 0
+  },
+  "clean-local": {
+    "receipt": "receipts/receipt-v3-clean.json",
+    "mode": "local",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "final_verdict": "PASS",
+    "exit": 0
+  },
+  "no-anchor-local": {
+    "receipt": "receipts/receipt-v3-no-anchor.json",
+    "mode": "local",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "final_verdict": "PASS",
+    "exit": 0
+  },
+  "no-anchor-high-assurance": {
+    "receipt": "receipts/receipt-v3-no-anchor.json",
+    "trust_store": "policy/trust-store.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "INCONCLUSIVE",
+    "clearing_verdict": "INCONCLUSIVE",
+    "final_verdict": "INCONCLUSIVE",
+    "exit": 2
+  },
+  "bad-inclusion": {
+    "receipt": "receipts/receipt-v3-bad-inclusion.json",
+    "trust_store": "policy/trust-store.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "FAIL",
+    "clearing_verdict": "PASS",
+    "final_verdict": "FAIL",
+    "exit": 1
+  },
+  "log-not-accepted": {
+    "receipt": "receipts/receipt-v3-other-log.json",
+    "trust_store": "policy/trust-store.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "INCONCLUSIVE",
+    "clearing_verdict": "PASS",
+    "final_verdict": "INCONCLUSIVE",
+    "exit": 2
+  },
+  "log-accepted-by-another-policy": {
+    "receipt": "receipts/receipt-v3-other-log.json",
+    "trust_store": "policy/trust-store-other-log.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "final_verdict": "PASS",
+    "exit": 0
+  },
+  "checkpoint-key-not-pinned": {
+    "receipt": "receipts/receipt-v3-unpinned-key.json",
+    "trust_store": "policy/trust-store.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "INCONCLUSIVE",
+    "clearing_verdict": "PASS",
+    "final_verdict": "INCONCLUSIVE",
+    "exit": 2
+  },
+  "missing-source-version": {
+    "receipt": "receipts/receipt-v3-no-source-version.json",
+    "trust_store": "policy/trust-store.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "INCONCLUSIVE",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "final_verdict": "INCONCLUSIVE",
+    "exit": 2
+  },
+  "equivocation": {
+    "receipt": "receipts/receipt-v3-clean.json",
+    "trust_store": "policy/trust-store.json",
+    "state": "state/state-conflict.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "FAIL",
+    "clearing_verdict": "PASS",
+    "final_verdict": "FAIL",
+    "exit": 1
+  },
+  "duplicate-redemption": {
+    "receipt": "receipts/receipt-v3-clean.json",
+    "trust_store": "policy/trust-store.json",
+    "state": "state/state-duplicate.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "FAIL",
+    "final_verdict": "FAIL",
+    "exit": 1
+  },
+  "cross-silo-duplicate": {
+    "receipt": "receipts/receipt-v3-clean.json",
+    "trust_store": "policy/trust-store.json",
+    "state": "state/state-cross-silo.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "FAIL",
+    "final_verdict": "FAIL",
+    "exit": 1
+  },
+  "swapped-key-id": {
+    "receipt": "receipts/receipt-v3-swapped-key-id.json",
+    "trust_store": "policy/trust-store.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "FAIL",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "final_verdict": "FAIL",
+    "exit": 1
+  },
+  "swapped-capability": {
+    "receipt": "receipts/receipt-v3-swapped-capability.json",
+    "trust_store": "policy/trust-store.json",
+    "mode": "high-assurance",
+    "integrity_verdict": "FAIL",
+    "authority_verdict": "PASS",
+    "anchor_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "final_verdict": "FAIL",
+    "exit": 1
+  }
+}

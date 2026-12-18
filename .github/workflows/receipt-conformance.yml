@@ -123,6 +123,37 @@ jobs:
                     f"(integrity {out['integrity_verdict']}, authority {out['authority_verdict']})")
           PY
 
+      # Revision 3 adds the anchor and clearing layers. One receipt answers
+      # differently under a different policy or a different view, so each case
+      # carries its own mode and its own inputs.
+      - name: Assert the revision 3 anchor and clearing layers
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess
+          base = pathlib.Path("interop/wimse-v3")
+          key = str(base / "keys" / "WIMSE-V3-EX-01.pub")
+          cases = json.loads((base / "cases.json").read_text())
+          for name, want in sorted(cases.items()):
+              if name.startswith("_"):
+                  continue
+              argv = [
+                  "nti-conformance", "--receipt", str(base / want["receipt"]),
+                  "--public-key", key, "--json", "--mode", want["mode"],
+              ]
+              if want.get("trust_store"):
+                  argv += ["--trust-store", str(base / want["trust_store"])]
+              if want.get("state"):
+                  argv += ["--anchor-state", str(base / want["state"])]
+              proc = subprocess.run(argv, capture_output=True, text=True)
+              out = json.loads(proc.stdout)
+              for field in ("integrity_verdict", "authority_verdict", "anchor_verdict",
+                            "clearing_verdict", "final_verdict"):
+                  assert out[field] == want[field], (name, field, out.get(field), out)
+              assert proc.returncode == want["exit"], (name, proc.returncode)
+              print(f"{name}: {out['final_verdict']} "
+                    f"(anchor {out['anchor_verdict']}, clearing {out['clearing_verdict']})")
+          PY
+
       # The AMEP same-operator case is the reason signer_id exists. Assert it
       # from the JSON, so a gate that stops carrying signer_id fails here.
       - name: Assert the same-operator case answers yes
