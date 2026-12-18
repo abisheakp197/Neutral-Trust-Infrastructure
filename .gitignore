@@ -17,3 +17,7 @@ __pycache__/
 deploy/nti-proxy/receipts.jsonl
 demo-out/
 *.pdf
+
+# build artefacts
+packages/nti-conformance/build/
+*.egg-info/
