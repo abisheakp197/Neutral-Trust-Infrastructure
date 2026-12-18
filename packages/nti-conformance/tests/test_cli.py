@@ -31,7 +31,10 @@ STATUS = {
     "reported_mode": "policy_constant",
     "reason_code": "active",
     "source_id": "policy:nti-test",
-    "response_digest": None,
+    # A status answer that names a source has a response to digest. Leaving this
+    # null is the shape the authority layer now refuses, and a separate test
+    # covers that.
+    "response_digest": "b" * 64,
     "revoked_at": None,
     "recorded_at": "2026-12-07T09:15:00Z",
 }

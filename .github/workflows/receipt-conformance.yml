@@ -98,6 +98,31 @@ jobs:
                   --public-key interop/amep/keys/receipt-same-operator.pub \
                   --profile nti.wimse.interop/1
 
+      # Revision 2 reports integrity and authority apart. Assert all three
+      # verdicts and the exit code against the pinned table, so a change in
+      # behaviour has to be argued with cases.json and not around it.
+      - name: Assert the revision 2 verdict layers
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess
+          base = pathlib.Path("interop/wimse-v2")
+          key = str(base / "keys" / "WIMSE-V2-EX-01.pub")
+          cases = json.loads((base / "cases.json").read_text())
+          for name, want in sorted(cases.items()):
+              proc = subprocess.run(
+                  ["nti-conformance", "--receipt", str(base / "receipts" / f"{name}.json"),
+                   "--public-key", key, "--json"],
+                  capture_output=True, text=True,
+              )
+              out = json.loads(proc.stdout)
+              assert out["integrity_verdict"] == want["integrity_verdict"], (name, out["integrity"])
+              assert out["authority_verdict"] == want["authority_verdict"], (name, out["authority"])
+              assert out["final_verdict"] == want["final_verdict"], (name, out)
+              assert proc.returncode == want["exit"], (name, proc.returncode)
+              print(f"{name}: {out['final_verdict']} "
+                    f"(integrity {out['integrity_verdict']}, authority {out['authority_verdict']})")
+          PY
+
       # The AMEP same-operator case is the reason signer_id exists. Assert it
       # from the JSON, so a gate that stops carrying signer_id fails here.
       - name: Assert the same-operator case answers yes
