@@ -69,6 +69,35 @@ jobs:
             nti-conformance --receipt "$receipt" --public-key "interop/amep/keys/$name.pub"
           done
 
+      # The published tool must dispatch on the profile. These are the pinned
+      # WIMSE projection receipts, unchanged: a PASS that is not 0, or an
+      # INCONCLUSIVE that is not 2, means the dispatch regressed and the tool is
+      # reading the projection as a base receipt again.
+      - name: Verify profile dispatch with the installed tool
+        run: |
+          set -e
+          K=packages/nti-conformance/tests/fixtures/WIMSE-EX-01.pub
+          F=packages/nti-conformance/tests/fixtures
+          check() {
+            expected=$1; shift
+            got=0
+            nti-conformance "$@" > /tmp/out.txt 2>&1 || got=$?
+            cat /tmp/out.txt
+            if [ "$got" -ne "$expected" ]; then
+              echo "expected exit $expected, got $got: $*"
+              exit 1
+            fi
+          }
+          check 0 --receipt "$F/WIMSE-EX-01-execution-observed.json" --public-key "$K"
+          check 2 --receipt "$F/WIMSE-A-zero-arrivals-window-open.json" --public-key "$K"
+          check 1 --receipt "$F/WIMSE-B-zero-arrivals-sealed-submission.json" --public-key "$K"
+          check 1 --pair "$F/WIMSE-A-zero-arrivals-window-open.json" \
+                  "$F/WIMSE-B-zero-arrivals-sealed-submission.json" --public-key "$K"
+          # A base receipt is in scope for this tool, not for the WIMSE profile.
+          check 2 --receipt interop/amep/receipts/receipt-same-operator.json \
+                  --public-key interop/amep/keys/receipt-same-operator.pub \
+                  --profile nti.wimse.interop/1
+
       # The AMEP same-operator case is the reason signer_id exists. Assert it
       # from the JSON, so a gate that stops carrying signer_id fails here.
       - name: Assert the same-operator case answers yes

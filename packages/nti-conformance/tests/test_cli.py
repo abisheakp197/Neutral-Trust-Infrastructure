@@ -132,7 +132,7 @@ def test_a_receipt_without_signer_id_is_inconclusive_not_failed(tmp_path, key, p
     receipt = v4(key)
     receipt["action"].pop("signer_id")
     code, out = run(tmp_path, receipt, pub_hex, capsys)
-    assert code == cli.EXIT_REJECTED
+    assert code == cli.EXIT_INCONCLUSIVE
     assert out["evidence_verdict"] == "INCONCLUSIVE"
     assert out["failures"] == []
     assert "signer_id" in out["undecidable"][0]
@@ -142,7 +142,7 @@ def test_an_unknown_schema_is_inconclusive(tmp_path, key, pub_hex, capsys):
     receipt = v4(key)
     receipt["schema"] = "nti.receipt.pq/9"
     code, out = run(tmp_path, receipt, pub_hex, capsys)
-    assert code == cli.EXIT_REJECTED
+    assert code == cli.EXIT_INCONCLUSIVE
     assert out["evidence_verdict"] == "INCONCLUSIVE"
 
 
