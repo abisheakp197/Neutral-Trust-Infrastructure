@@ -13,6 +13,12 @@
 
 > **Status.** Open Agent Audit lab onboarding in progress at the Linux Foundation. Not an
 > approved lab, not certified, not EU-compliant.
+>
+> **Registered test case.** SAG-CTR / SCITT ledger, bundle `nti-wimse-v2-ex01-20261219`
+> (SHA-256 `94f1f243…4e38`), registered 2026-12-20 after a third-party risk assessment. This is
+> not Linux Foundation approval, not EU AI Act compliance or certification, not an endorsement
+> of all NTI claims, and not independent validation of execution reality. Raw artefacts:
+> [`interop/external/sag-ctr-2026-12/`](interop/external/sag-ctr-2026-12/).
 
 NTI is an open-source execution-receipt protocol for AI agents. An action produces an
 `nti.receipt.pq/4` receipt: a five-slot Merkle root over the action, the decision, the
