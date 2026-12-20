@@ -4,7 +4,6 @@
 [![Spec License](https://img.shields.io/badge/Spec%20License-CSL%201.0-lightgrey)](LICENSE-SPEC)
 [![Core build](https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/workflows/python-bindings.yml/badge.svg)](https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/workflows/python-bindings.yml)
 [![PyPI](https://img.shields.io/pypi/v/ube-foundation)](https://pypi.org/project/ube-foundation/)
-[![OpenSSF Best Practices](https://bestpractices.coreinfrastructure.org/projects/10506/badge)](https://bestpractices.coreinfrastructure.org/projects/10506)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/abisheakp197/Neutral-Trust-Infrastructure/badge)](https://scorecard.dev/viewer/?uri=github.com/abisheakp197/Neutral-Trust-Infrastructure)
 [![SLSA Level 1](https://img.shields.io/badge/SLSA-Level%201-blue)](RELEASE.md)
 [![Signatures](https://img.shields.io/badge/signatures-ML--DSA--87%20%28FIPS%20204%29-purple)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/)
