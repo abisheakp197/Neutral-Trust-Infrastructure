@@ -2,7 +2,7 @@
 
 This file records organizations and projects that integrate with, deploy, or build on
 Neutral Trust Infrastructure (NTI). It follows the LF Decentralized Trust
-[defining adopters](https://lf-decentralized-trust.github.io/governance/governing-documents/defining-adopters.html)
+[defining adopters](https://lf-decentralized-trust.github.io/governance/governing-documents/defining-adopters)
 guidance: an entry references publicly verifiable usage.
 
 No named external adopter is listed at this time. Nothing is claimed here that is not
