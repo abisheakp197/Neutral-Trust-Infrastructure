@@ -1,0 +1,46 @@
+# Neutral Trust Infrastructure (NTI) — Verifiable Execution Receipts for AI Agents
+
+> NTI is an open-source execution-receipt protocol for AI agents. An action produces an
+> nti.receipt.pq/4 receipt: a five-slot Merkle root over the action, the decision, the
+> receiver observation, the receipt identity and the signing key id, signed with ML-DSA-87
+> (FIPS 204). Receipts verify offline with nti-conformance, an implementation that shares no
+> signing code with the producer. Verdicts are fail-closed: PASS, FAIL and INCONCLUSIVE are
+> exit codes 0, 1 and 2.
+
+Status: Open Agent Audit lab onboarding in progress at the Linux Foundation. Not an approved
+lab, not certified, not EU-compliant.
+
+Boundary: a receipt proves representational integrity and observed decision/arrival binding.
+It is not proof that an action was authorized, not legal compliance, and not third-party
+trust.
+
+Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
+(https://github.com/WasmAgent/open-agent-audit), a separate project.
+
+## Protocol
+
+- Receipt format and published vectors: https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/
+- Specification repository: https://github.com/abisheakp197/nti-spec
+- Revision 2 interop vectors: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/wimse-v2
+- Revision 3 interop vectors: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/wimse-v3
+
+## Verification
+
+- Verifier on PyPI: https://pypi.org/project/nti-conformance/
+- Verifier source: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/packages/nti-conformance
+- Browser verifier: https://abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/
+- Reciprocal vector bundle, 31 cases: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/external/njal-2026-12
+
+## Integration
+
+- MCP policy gate: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/deploy/nti-proxy
+- Firecrawl MCP example: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/examples/firecrawl-mcp-nti
+
+## Known gaps
+
+- No expected-payload check inside the receipt profile (issue 161): https://github.com/abisheakp197/Neutral-Trust-Infrastructure/issues/161
+
+## Boundary
+
+- What a receipt does not prove: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/blog/what-an-agent-receipt-does-not-prove.md
+- Adopters and verified artefacts: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/ADOPTERS.md

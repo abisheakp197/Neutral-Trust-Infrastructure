@@ -1,5 +1,4 @@
-# Neutral Trust Infrastructure (NTI)
-### Post-Quantum Cryptographic Trust & Governance Layer for Autonomous Agent Ecosystems
+# Neutral Trust Infrastructure (NTI) — Verifiable Execution Receipts for AI Agents
 
 [![License](https://img.shields.io/github/license/abisheakp197/Neutral-Trust-Infrastructure)](LICENSE)
 [![Spec License](https://img.shields.io/badge/Spec%20License-CSL%201.0-lightgrey)](LICENSE-SPEC)
@@ -9,13 +8,29 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/abisheakp197/Neutral-Trust-Infrastructure/badge)](https://scorecard.dev/viewer/?uri=github.com/abisheakp197/Neutral-Trust-Infrastructure)
 [![SLSA Level 1](https://img.shields.io/badge/SLSA-Level%201-blue)](RELEASE.md)
 [![Signatures](https://img.shields.io/badge/signatures-ML--DSA--87%20%28FIPS%20204%29-purple)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/)
-[![Spec](https://img.shields.io/badge/spec-pq%2F3-informational)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/)
+[![Spec](https://img.shields.io/badge/spec-pq%2F4-informational)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/)
 [![Vectors](https://img.shields.io/badge/vectors-10%20published-informational)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/spec/vectors.json)
 [![Verifier](https://img.shields.io/badge/verify-in%20your%20browser-success)](https://abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/)
 
-> **Status.** A draft specification. A proposal to host this work as a Linux Foundation Decentralized Trust (LFDT) Lab is in progress; until it is decided, this project is described by its repository and by nothing else. It has not been adopted by any standards body, and no approval should be read into the badges above. The core is `ube-foundation` 0.5.1; the current schema is `nti.receipt.pq/4`, and receipts issued under `nti.receipt.pq/3` and `/2` still verify.
+> **Status.** Open Agent Audit lab onboarding in progress at the Linux Foundation. Not an
+> approved lab, not certified, not EU-compliant.
 
-> **TL;DR:** NTI is a zero-trust, post-quantum cryptographic security runtime for autonomous AI agents built in Rust with Python bindings (`pip install ube-foundation`). It enforces real-time capability guardrails, BFT multi-agent consensus, and NIST ML-DSA-87 (FIPS 204) signatures and Kyber1024 key encapsulation in under 1 millisecond.
+NTI is an open-source execution-receipt protocol for AI agents. An action produces an
+`nti.receipt.pq/4` receipt: a five-slot Merkle root over the action, the decision, the
+receiver observation, the receipt identity and the signing key id, signed with ML-DSA-87
+(FIPS 204). The interop profiles `nti.wimse.interop/2` and `nti.wimse.interop/3` fix what a
+verifier must check; revision 3 commits a sixth slot for a neutral anchor.
+
+Verification is offline and fail-closed. `nti-conformance` is a separate implementation that
+shares no signing code, and it reports PASS / FAIL / INCONCLUSIVE as exit codes 0 / 1 / 2.
+
+A receipt proves representational integrity and observed decision/arrival binding. It is not
+proof that an action was authorized, not legal compliance, and not third-party trust. The
+long version, including what the format cannot do, is
+[`docs/blog/what-an-agent-receipt-does-not-prove.md`](docs/blog/what-an-agent-receipt-does-not-prove.md).
+
+Not affiliated with WasmAgent's OpenAgentAudit (WasmAgent/open-agent-audit), a separate
+project.
 
 ## Run it in one command
 

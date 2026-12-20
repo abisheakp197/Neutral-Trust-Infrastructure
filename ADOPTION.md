@@ -67,9 +67,9 @@ an **OpenTelemetry processor** so decisions land in existing traces — the
   repos, most of them templates, reads "unfinished". Four public surfaces carry
   the product: core, spec site, action, one demo. Archive or make private the
   rest, or at minimum stop listing them.
-- **No more cold outreach documents.** `DISCOVERY_PLAYBOOK.md` is a list of
-  places to ask permission. The artifacts above are the same effort and do not
-  depend on anyone replying.
+- **No more cold outreach documents.** A list of places to ask permission is
+  the same effort as shipping the artifacts above, and it depends on someone
+  replying.
 - **Do not chase scorecard points that need a second human.** Branch protection
   and a second reviewer matter, but they do not move adoption. Ship the
   installable thing first.
