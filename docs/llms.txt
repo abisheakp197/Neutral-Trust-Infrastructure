@@ -10,6 +10,11 @@
 Status: Open Agent Audit lab onboarding in progress at the Linux Foundation. Not an approved
 lab, not certified, not EU-compliant.
 
+Registered test case: SAG-CTR / SCITT ledger, bundle nti-wimse-v2-ex01-20261219 (SHA-256
+94f1f243…4e38), registered 2026-12-20 after a third-party risk assessment. Registration of one
+evidence bundle is not Linux Foundation approval, not EU AI Act compliance or certification,
+not an endorsement of all NTI claims, and not independent validation of execution reality.
+
 Boundary: a receipt proves representational integrity and observed decision/arrival binding.
 It is not proof that an action was authorized, not legal compliance, and not third-party
 trust.
@@ -30,6 +35,7 @@ Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
 - Verifier source: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/packages/nti-conformance
 - Browser verifier: https://abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/
 - Reciprocal vector bundle, 31 cases: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/external/njal-2026-12
+- SAG-CTR / SCITT registration record, raw artefacts: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/external/sag-ctr-2026-12
 
 ## Integration
 

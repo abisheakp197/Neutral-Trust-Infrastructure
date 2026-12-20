@@ -24,6 +24,12 @@ Status, exactly as stated in the README: **Open Agent Audit lab onboarding in pr
 Linux Foundation.** Not an approved lab, not certified, not EU-compliant, not adopted by any
 standards body.
 
+**Registered test case, 2026-12-20.** One evidence bundle is registered in the SAG-CTR / SCITT
+ledger: bundle `nti-wimse-v2-ex01-20261219`, SHA-256 `94f1f243…4e38`. This is registration of
+a specific bundle following a third-party risk assessment. It is not Linux Foundation approval,
+not EU AI Act compliance or certification, not an endorsement of all NTI claims, and not
+independent validation of execution reality. Facts and raw artefacts: section 6.
+
 Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
 (`WasmAgent/open-agent-audit`), a separate project.
 
@@ -80,20 +86,37 @@ json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).enc
 That is the whole rule in `canonical_bytes`: UTF-8 JSON, sorted keys, no whitespace, no ASCII
 escaping.
 
-**UNVERIFIED against the brief.** The brief describes "strict RFC 8785 JCS subset / UTF-16 key
-order, duplicate key rejection, unsafe/non-integral number refusal, frozen timestamp/digest
-forms, `body_digest`". None of that exists in `packages/nti-conformance` or `ube-foundation`:
+**Verified 2026-12-20.** The strict rules do exist in this ecosystem, just not in
+`nti-conformance` 0.5.0. They live on an unmerged branch of another repository,
+`abisheakp197/wimse-delegation-interop-profile` commit `e4d164d`, file
+`conformance/nti-receipts/verify_wimse_receipt.py`, proposed upstream as
+`webMethodMan/wimse-delegation-interop-profile` PR #5 (open). Upstream `main` at `a88bfe5`
+carries the same `json.dumps` rule as this repository.
 
-- No RFC 8785 reference, no UTF-16 code-unit ordering, no `object_pairs_hook` duplicate-key
-  rejection, no number-safety check anywhere in the verifier source.
-- Python's `sort_keys=True` orders by Unicode code point. That agrees with UTF-16 code-unit
-  order for BMP keys and diverges for keys containing characters above U+FFFF. No test in the
-  repository pins the non-BMP case.
-- `body_digest` appears only in `docs/eu-article-12/receipts.jsonl`, not in the verifier, not
-  in the spec page, not in any schema file.
+| Property | `nti-conformance` 0.5.0 | interop PR #5 |
+| :--- | :--- | :--- |
+| UTF-16 code-unit key order | no — `sort_keys=True` sorts by code point | yes — `:251` |
+| duplicate-key rejection | no | yes — `:99-108` |
+| integer outside 2^53 refused | no | yes — `:114-129` |
+| non-integral number refused | no | yes — `:213-220` |
+| ECMAScript number formatting | no — emits `1.0`, `1e-07` | yes — `:169-201` |
+| NaN / Infinity refused | no — emits `NaN` | yes — `:110-112` |
+| frozen timestamp and digest forms | no — `fromisoformat` accepts any ISO form | yes — `:260-292` |
+| `body_digest` | no | yes — `:427-428` |
 
-Treat the canonicalisation contract as: sorted-key compact UTF-8 JSON. Anything stronger is a
-requirement to write, not a property to describe.
+The two disagree silently on documents both accept: `{"x":1.0}` becomes `{"x":1.0}` here and
+`{"x":1}` there, and keys `U+FFFF` and `U+1F600` sort differently. They agree on every committed
+fixture: 103 JSON documents scanned, with zero floats, zero non-BMP keys, zero duplicate keys
+and zero roots that differ.
+
+Scored against the strict vectors this repository already ships at
+`interop/external/njal-2026-12/vectors/canonicalization-vectors.json`
+(`NTI-Strict-JCS/1`, 15 cases): `nti-conformance` 0.5.0 passes 10/15, interop PR #5 passes
+15/15. That file cites `NTI-1.md` section 3.4, a document that is not in this repository.
+
+Treat the contract here as: sorted-key compact UTF-8 JSON, which is what the IETF draft
+(`docs/ietf/draft-abisheak-nti-receipts-01.md`) says. Anything stricter is a requirement to
+write, not a property to describe.
 
 ### 2.4 Signature
 
@@ -229,12 +252,29 @@ Counts read from `results.json`:
 So "31/31" is accurate for this bundle, and it is a self-check of one verifier build against
 a fixed table, not an independent audit.
 
-**UNVERIFIED:** the brief refers to "WIMSE PR #2 merged / PR #5 open". In
-`abisheakp197/Neutral-Trust-Infrastructure`, PRs #2 and #5 do not exist (the API returns 404).
-In `abisheakp197/nti-spec`, PR #2 ("Crucible Phase 3 — Enterprise Audit") and PR #5 ("Add
-Architecture Diagram to README") both exist and both are **merged**, and neither is a WIMSE
-interop contribution. Do not cite the PR numbers until someone confirms which repository and
-which PR they mean.
+**Verified 2026-12-20:** "WIMSE PR #2 merged / PR #5 open" is correct for
+`webMethodMan/wimse-delegation-interop-profile`, not for this repository. PR #2
+(`add-nti-receipt-schema`, from the same fork) is merged; PR #5
+(`nti-receipts-canonicalization-hardening`) is open at head `5eed7d4`. Neither number exists in
+`abisheakp197/Neutral-Trust-Infrastructure`, and in `abisheakp197/nti-spec` the same numbers are
+unrelated merged PRs. Cite them with the repository name attached.
+
+**SAG-CTR / SCITT registration, 2026-12-20.** One evidence bundle is registered in the
+SAG-CTR / SCITT ledger. Label
+`softwareassuranceguardian.com/labellink/getTrustedProductLabel?ProductID=94F1F243…4E38`,
+ledger entry `sebbi.pro/entries/2e560b58…344e1b`. Product
+`nti-sagctr-evidence-20261219.zip`, version `nti-wimse-v2-ex01-20261219`, SHA-256
+`94f1f243…4e38`; the ProductID is the digest of the zip, checked against a local copy of it.
+Three details matter before quoting this: the statement's `EvidenceFileHash`
+(`5E6BCA84…D3C9`) is over a SAG-CTR `.txt` record, not the zip; the label page carries no
+ledger URL, so the two artefacts are not linked on the page itself; and the statement's
+signature does not verify from the artefact alone, because its confirmation key carries an x
+coordinate only and no issuer key is published. Raw copies and hashes:
+`interop/external/sag-ctr-2026-12/`.
+
+Boundary: registration of one bundle after a third-party risk assessment. Not Linux Foundation
+approval, not EU AI Act compliance or certification, not endorsement of all NTI claims, not
+independent validation of execution reality.
 
 Issue #161 is real and open: "nti-conformance: optional --expected-payload-hash for permit
 effect_digest equality (c′ gap)".
