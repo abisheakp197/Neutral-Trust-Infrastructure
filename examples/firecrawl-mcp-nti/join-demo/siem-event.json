@@ -4,19 +4,18 @@
     "api_key_name": "nti-demo",
     "workflow": "scrape"
   },
-  "correlation_ids": {
-    "nti-receipt-id": "a9bc7c9c-5136-4785-8630-a20ea9ec35d2"
+  "audit_metadata": {
+    "username": "7716f94b-9b39-4fcd-aba3-5d69734ea672"
   },
   "event_type": "firecrawl.siem.scrape",
   "fetch": {
     "domain": "example.com",
-    "ended_at": "2026-12-21T02:08:55Z",
+    "ended_at": "2026-12-21T02:31:05Z",
     "http_status": 200,
-    "started_at": "2026-12-21T02:08:55Z",
+    "started_at": "2026-12-21T02:31:05Z",
     "url": "https://example.com"
   },
-  "job": {
-    "request_id": "req_e8b6994e473c49c9"
-  },
-  "outcome": "success"
+  "outcome": "success",
+  "request_id": "req_58fefe5aa65641b9",
+  "scrape_id": "fixture-0001"
 }

@@ -42,10 +42,14 @@ export FIRECRAWL_MCP_CMD="npx -y firecrawl-mcp"
 
 ## Joining a receipt to a Firecrawl SIEM audit event
 
-Firecrawl's Enterprise SIEM Audit Logging streams one event per fetched URL and echoes the
-caller's correlation ids on it. [`siem_join.py`](siem_join.py) uses that to produce a receipt
-whose **receipt id is the correlation id**, then checks four conditions between the receipt and
-the event: the signature, the id, the URL/status/outcome/duration, and the response digest.
+Firecrawl's Enterprise SIEM Audit Logging emits one event per fetched URL, carrying a per-fetch
+`scrape_id` and echoing any `auditMetadata` the caller put in the request body. The scrape response
+returns that same `scrape_id` to the caller as `metadata.scrapeId`, which means the join key is
+already inside the bytes the receipt signs.
+
+[`siem_join.py`](siem_join.py) runs five checks between the receipt and the event: the signature (C1),
+`scrape_id` against `metadata.scrapeId` (C2), the optional `auditMetadata` echo (C3), URL / status /
+outcome / time (C4) and the payload digest (C5).
 
 ```console
 python siem_join.py demo                      # writes join-demo/ and checks it: PASS
@@ -53,13 +57,14 @@ python siem_join.py check --receipt join-demo/receipt.json \
                           --public-key join-demo/signer.pub \
                           --event join-demo/siem-event.json \
                           --payload join-demo/payload.json
-python -m unittest -v test_siem_join          # 20 cases, including every failure shape
+python -m unittest -v test_siem_join          # 22 cases, including every failure shape
 ```
 
-What it buys: two independent producers agree about one fetch. What it does not buy: a signature
-from Firecrawl. Their event is not attested, so the join is a correlation and not a cryptographic
-binding. [`join-demo/README.md`](join-demo/README.md) states that limit in full; do not describe
-the result as Firecrawl-signed evidence.
+What it buys: the SIEM event and the signed record are shown to describe the same fetch, using
+Firecrawl's identifier rather than one the caller asserts. What it does not buy: a signature from
+Firecrawl. Their event is not attested, so the join is an equality between two records and not a
+cryptographic binding. [`join-demo/README.md`](join-demo/README.md) states that limit in full; do not
+describe the result as Firecrawl-signed evidence.
 
 ## Run it
 
