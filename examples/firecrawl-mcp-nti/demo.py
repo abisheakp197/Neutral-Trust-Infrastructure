@@ -120,10 +120,16 @@ def mcp_call(*, url: str, downstream: str | None, work: Path) -> dict:
 
 
 def build_receipt(*, response: dict, call_id: str, url: str, key: PqcKeyPair,
-                  source_version: str, now: datetime | None = None) -> dict:
-    """The nti.receipt.pq/4 body: action, decision, observation, root, signature."""
+                  source_version: str, now: datetime | None = None,
+                  receipt_id: str | None = None) -> dict:
+    """The nti.receipt.pq/4 body: action, decision, observation, root, signature.
+
+    `receipt_id` is the caller's correlation identifier when one is supplied. It is
+    committed by slot 4 of the Merkle root, so a reader can join the receipt to an
+    external record without the ID being changeable after signing.
+    """
     now = now or datetime.now(timezone.utc)
-    receipt_id = str(uuid.uuid4())
+    receipt_id = receipt_id or str(uuid.uuid4())
     payload_hash = sha256_hex(canonical_bytes({"tool": TOOL, "url": url}))
     response_digest = sha256_hex(canonical_bytes(response))
 
