@@ -40,6 +40,27 @@ export FIRECRAWL_API_KEY=...            # not committed, not printed
 export FIRECRAWL_MCP_CMD="npx -y firecrawl-mcp"
 ```
 
+## Joining a receipt to a Firecrawl SIEM audit event
+
+Firecrawl's Enterprise SIEM Audit Logging streams one event per fetched URL and echoes the
+caller's correlation ids on it. [`siem_join.py`](siem_join.py) uses that to produce a receipt
+whose **receipt id is the correlation id**, then checks four conditions between the receipt and
+the event: the signature, the id, the URL/status/outcome/duration, and the response digest.
+
+```console
+python siem_join.py demo                      # writes join-demo/ and checks it: PASS
+python siem_join.py check --receipt join-demo/receipt.json \
+                          --public-key join-demo/signer.pub \
+                          --event join-demo/siem-event.json \
+                          --payload join-demo/payload.json
+python -m unittest -v test_siem_join          # 20 cases, including every failure shape
+```
+
+What it buys: two independent producers agree about one fetch. What it does not buy: a signature
+from Firecrawl. Their event is not attested, so the join is a correlation and not a cryptographic
+binding. [`join-demo/README.md`](join-demo/README.md) states that limit in full; do not describe
+the result as Firecrawl-signed evidence.
+
 ## Run it
 
 ```console
