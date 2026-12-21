@@ -1,0 +1,32 @@
+{
+  "all_runs_match_pin": true,
+  "checked_at": {
+    "ist": "2026-12-21 17:52:10 +0530",
+    "utc": "2026-12-21T12:22:10Z"
+  },
+  "redaction": "Public fields only. The local seed path is withheld: the seed is not in this repository and its location is not published here.",
+  "runs": [
+    {
+      "agree": true,
+      "jkt": "KMLnR7uaO4S2w98y5AB0idYtUkas0pmTT4xoKvnUefE",
+      "jkt_match": true,
+      "key": "7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js",
+      "match": true
+    },
+    {
+      "agree": true,
+      "jkt": "KMLnR7uaO4S2w98y5AB0idYtUkas0pmTT4xoKvnUefE",
+      "jkt_match": true,
+      "key": "7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js",
+      "match": true
+    },
+    {
+      "agree": true,
+      "jkt": "KMLnR7uaO4S2w98y5AB0idYtUkas0pmTT4xoKvnUefE",
+      "jkt_match": true,
+      "key": "7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js",
+      "match": true
+    }
+  ],
+  "runs_identical": true
+}

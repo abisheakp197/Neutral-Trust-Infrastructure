@@ -1,4 +1,5 @@
-6c2e643cc827ba02498053e82f67151ee5effa03adb6c20916a70dbc146e6d2c  ./README.md
+63e36c92ce12435f4446b99d7fc06b9129d3b7fdae7cff2d92204c6a07ae557c  ./README.md
+822ce3c4c41ea968e8ff3dace89789a5d36da1d21895d599d52888eb79699a74  ./receiver-nti-open-agent-audit.pub
 89f0fe6ae291047fb14e29ae60b7d4e2071ba69a99bbd9f1137f12a0da542579  ./results.json
 132ffa5d742c03e0671ce46cec847885ff0e267172125945b73d90a4cebc8198  ./run_all.py
 fb137d5141855c57d4b6d15e63ba8a024d64f3dcfe8c58fc73d3bac323f0d382  ./vectors/build_receipts.py
@@ -45,3 +46,4 @@ a65671467b9cca26b45081a0d6dabf5248ff9fc7b6319fd34be401ccc970ec7b  ./vectors/wims
 6410b10e1f86839c540362c9cc7eb02e6f6896d79a2a77cef360788d0a5c108f  ./vectors/wimse-v3/state/state-cross-silo.json
 9ca366f22b7c9a9d00fb3dca12ed1aef3148a65e926ee82ef6857291b8816e9b  ./vectors/wimse-v3/state/state-duplicate.json
 94245cf9951d23fa2c260c6ab267deb47ff11d138e3dfe3c5d7f43e8c38c4f55  ./vectors/wimse-v3/state/state-empty.json
+f2fc8dd276b8e83b284ceea25d84bd402b2663b830c1ed7865ccc04508bcd629  ./verification-record-20261221T122210Z.json

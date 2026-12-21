@@ -65,3 +65,38 @@ returns INCONCLUSIVE must not let the action proceed. Exit codes are 0 PASS,
 
 The specification text and vectors are under the Community Specification License
 1.0; the verifier is Apache-2.0.
+
+## Receiver public key
+
+`receiver-nti-open-agent-audit.pub` is the public half of the Ed25519 key used for the NTI receiver
+in this exchange. Public values only: no private key, no seed, and no copy of either is in this
+repository.
+
+```text
+receiver_id : receiver:nti-open-agent-audit
+key_id      : receipt-nti-20261219
+public_key  : 7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js
+thumbprint  : KMLnR7uaO4S2w98y5AB0idYtUkas0pmTT4xoKvnUefE
+```
+
+The file holds the key alone: 43 characters, base64url without padding, the raw 32-byte public key,
+newline terminated (44 bytes). File SHA-256
+`822ce3c4c41ea968e8ff3dace89789a5d36da1d21895d599d52888eb79699a74`; the 43-character string alone
+hashes to `9947b5a57ee110389b08fb05cd642b3a242feae9b6b11648af4fb0419744fb3c`. The thumbprint is the
+RFC 7638 JWK thumbprint of `{"crv":"Ed25519","kty":"OKP","x":"<public_key>"}`: required members in
+lexicographic order, no whitespace, SHA-256, base64url unpadded.
+
+The key was derived from the local seed by three independent implementations — OpenSSL 3.5.10
+(PKCS#8 DER per RFC 8410), libsodium through PyNaCl 1.6.2, and a pure RFC 8032 scalar multiplication
+using only `hashlib` — and all three matched the value above. The library that generated the key,
+`wag_justtp`, was not installed on the verifying machine and was not re-run.
+`verification-record-20261221T122210Z.json` holds the result, including three repeats in fresh
+processes.
+
+Observer fallback mode is in effect, which is weaker than a live receiver: NTI hosts no receiver, and
+receipts the counterparty signs are verified against this identity rather than served by us. The
+confirmation to the counterparty is pending a new window; the first one, 2026-12-21 09:00-11:00 UTC,
+was missed and no late confirmation was sent.
+
+This is a key pin. It is not an endorsement by JustTP or anyone else, not a certification, and not a
+statement of conformance.
