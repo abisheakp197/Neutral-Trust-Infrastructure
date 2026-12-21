@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "markdown": "# alpha\n\npage 1",
+      "metadata": {
+        "scrapeId": "scr_crawl_65bf8dd9e29e_alpha",
+        "sourceURL": "https://example.com/alpha",
+        "statusCode": 200,
+        "title": "alpha"
+      }
+    }
+  ],
+  "next": "https://api.firecrawl.dev/v2/crawl/x?skip=1",
+  "status": "completed"
+}

@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "markdown": "# beta\n\npage 2",
+      "metadata": {
+        "scrapeId": "scr_crawl_65bf8dd9e29e_beta",
+        "sourceURL": "https://example.com/beta",
+        "statusCode": 200,
+        "title": "beta"
+      }
+    }
+  ],
+  "next": null,
+  "status": "completed"
+}

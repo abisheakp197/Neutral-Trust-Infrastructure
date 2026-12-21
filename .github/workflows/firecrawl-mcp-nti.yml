@@ -52,7 +52,7 @@ jobs:
         working-directory: examples/firecrawl-mcp-nti
         run: python negative_cases.py
 
-      - name: SIEM join, the four conditions on the committed artefacts
+      - name: SIEM join, the five checks on the committed artefacts
         working-directory: examples/firecrawl-mcp-nti
         run: >-
           python siem_join.py check
@@ -65,6 +65,22 @@ jobs:
         working-directory: examples/firecrawl-mcp-nti
         run: python siem_join.py demo --out "$RUNNER_TEMP/join"
 
+      - name: Crawl join, every page plus the failed one, on the committed artefacts
+        working-directory: examples/firecrawl-mcp-nti
+        run: >-
+          python crawl_join.py check
+          --crawl-id "$(cat crawl-demo/crawl-id.txt)"
+          --results crawl-demo/page-1.json
+          --results crawl-demo/page-2.json
+          --events crawl-demo/events.jsonl
+          --errors crawl-demo/errors.json
+          --receipts crawl-demo
+          --public-key crawl-demo/signer.pub
+
+      - name: Crawl join regenerates and passes in a clean directory
+        working-directory: examples/firecrawl-mcp-nti
+        run: python crawl_join.py demo --out "$RUNNER_TEMP/crawl"
+
       - name: Tests
         working-directory: examples/firecrawl-mcp-nti
-        run: python -m unittest -v test_demo test_siem_join
+        run: python -m unittest -v test_demo test_siem_join test_crawl_join

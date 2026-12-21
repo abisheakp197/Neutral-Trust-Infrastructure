@@ -1,0 +1,9 @@
+{
+  "errors": [
+    {
+      "id": "scr_crawl_65bf8dd9e29e_gamma",
+      "url": "https://example.com/gamma",
+      "error": "upstream timeout"
+    }
+  ]
+}

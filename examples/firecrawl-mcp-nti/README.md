@@ -66,6 +66,25 @@ Firecrawl. Their event is not attested, so the join is an equality between two r
 cryptographic binding. [`join-demo/README.md`](join-demo/README.md) states that limit in full; do not
 describe the result as Firecrawl-signed evidence.
 
+### A crawl, page by page
+
+One-off scrapes are the easy case. A crawl has three properties that a naive join gets wrong, and
+Firecrawl confirmed all three: a page that fails never appears in the results data but still emits a
+failure event and appears in the errors endpoint, large result sets paginate, and every event carries
+the crawl id as `request_id`.
+
+[`crawl_join.py`](crawl_join.py) checks a crawl page by page. Each successful page is joined to its
+own event and its own receipt (C1, C2, C4, C5). A failed page is reported as `failed-page` when the
+errors endpoint lists it: accounted for, not counted as agreement. An event claiming a success for a
+page the caller never received is a FAIL, because that is the shape of a fabricated record.
+
+```console
+python crawl_join.py demo                     # two result pages, one failed page: PASS
+python -m unittest -v test_crawl_join         # 11 cases
+```
+
+[`crawl-demo/README.md`](crawl-demo/README.md) has the output and the meaning of every state.
+
 ## Run it
 
 ```console
