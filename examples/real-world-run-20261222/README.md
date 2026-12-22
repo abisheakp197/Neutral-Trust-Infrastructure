@@ -154,4 +154,4 @@ provided as tested-by-dependency-check instructions, not as a verified phone run
 
 ## Run commit
 
-Commit that introduced this folder: `PENDING_COMMIT_HASH`.
+Commit that introduced this folder: `0d6d340`.
