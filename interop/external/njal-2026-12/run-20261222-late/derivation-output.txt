@@ -1,0 +1,12 @@
+Derivation for the 2026-12-22 observer run
+seed read from disk, never printed, never stored in this repository
+
+A-openssl            7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js
+B-pynacl-libsodium   7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js
+C-pure-rfc8032       7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js
+
+pinned public_key    7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js
+all_three_match      True
+thumbprint_rfc7638   KMLnR7uaO4S2w98y5AB0idYtUkas0pmTT4xoKvnUefE
+thumbprint_pinned    KMLnR7uaO4S2w98y5AB0idYtUkas0pmTT4xoKvnUefE
+thumbprint_matches   True

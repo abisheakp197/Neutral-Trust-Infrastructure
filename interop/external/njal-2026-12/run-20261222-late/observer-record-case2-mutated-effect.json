@@ -1,0 +1,20 @@
+{
+  "case": "case2-mutated-effect.json",
+  "expected_digest": "f88aab6781002fe3314f232141b32e40dfdbf890058860e545607a3c7787fcde",
+  "input_sha256": "47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992",
+  "key_id": "receipt-nti-20261219",
+  "mode": "observer-fallback",
+  "note": "REHT does not sign in this receiver identity. This record is signed by the NTI observer key named above; it attests what the observer computed, not what REHT asserts.",
+  "observed_at_ist": "2026-12-22T17:08:48+05:30",
+  "observed_at_utc": "2026-12-22T11:38:48Z",
+  "observed_verdict": "FAIL",
+  "reason": "payload digest 47264b3c63b04026\u2026 does not match the authorizer-bound digest f88aab6781002fe3\u2026; authorised effect {'action': 'credit', 'amount': 100, 'unit': 'TEST-ONLY'} was delivered as {'action': 'credit', 'amount': 1000, 'unit': 'TEST-ONLY'}",
+  "receiver_id": "receiver:nti-open-agent-audit",
+  "schema": "nti.observer-record/1",
+  "signature": {
+    "alg": "Ed25519",
+    "key_id": "receipt-nti-20261219",
+    "public_key": "7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js",
+    "value": "ggyYxXjHLlDnZGtod6aZ63tu84gJxOPqpcI5G2QC7BPP_bnog6Z5PvVU5fhs9UpyhBWmhgSeUBXr-Zeb6tPcBQ"
+  }
+}

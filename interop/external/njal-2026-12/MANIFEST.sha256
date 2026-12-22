@@ -1,6 +1,17 @@
 63e36c92ce12435f4446b99d7fc06b9129d3b7fdae7cff2d92204c6a07ae557c  ./README.md
 822ce3c4c41ea968e8ff3dace89789a5d36da1d21895d599d52888eb79699a74  ./receiver-nti-open-agent-audit.pub
 89f0fe6ae291047fb14e29ae60b7d4e2071ba69a99bbd9f1137f12a0da542579  ./results.json
+7363443300cb4eafd3c98ead65cb5b27df2027286a031e1d42bf2f10fb04b497  ./run-20261222-late/README.md
+47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992  ./run-20261222-late/case1-mutated-effect.json
+f88aab6781002fe3314f232141b32e40dfdbf890058860e545607a3c7787fcde  ./run-20261222-late/case2-authorised-baseline-effect.json
+47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992  ./run-20261222-late/case2-mutated-effect.json
+023d60fe2b33a4fdde5121f430d4583349ccc26a1e74f1a504975dd75c0e88f1  ./run-20261222-late/case3-observation-unsealed.json
+b7942badcd1002810786fda1a217710557145dd3a5d224a2e201820a6a9c757f  ./run-20261222-late/derivation-output.txt
+97af471a6f509bc45b13653b3b6bba8e2f3618734619e87788c25b0fd606ae21  ./run-20261222-late/observer-record-case1-mutated-effect.json
+3dd9592cc763e12f7a498ed08bb5c29c09eff3f3535ddc65c865de6cf37179c4  ./run-20261222-late/observer-record-case2-mutated-effect.json
+41e1041a07bc50f6824610817f9ecc65a11f8e8cd1cbf60834205faa628fcd27  ./run-20261222-late/observer-record-case3-observation-unsealed.json
+d24e2a60cd8e0d454ea6d47d5f147318b6261a3db7ac474a1b515d40e83b23e0  ./run-20261222-late/observer.py
+61856c60b958bf7c845a9c59a43d5f79d80f80a0ba01029d466d5f1dac37f9cd  ./run-20261222-late/verification-output.json
 132ffa5d742c03e0671ce46cec847885ff0e267172125945b73d90a4cebc8198  ./run_all.py
 fb137d5141855c57d4b6d15e63ba8a024d64f3dcfe8c58fc73d3bac323f0d382  ./vectors/build_receipts.py
 86d4df14fe6eca3bb4f0b63ba90c424be4d536348e1406a5709a52c9b35364cd  ./vectors/canonicalization-vectors.json

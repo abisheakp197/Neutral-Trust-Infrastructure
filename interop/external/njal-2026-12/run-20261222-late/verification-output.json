@@ -1,0 +1,66 @@
+{
+  "all_input_digests_match_pins": true,
+  "all_records_verify": true,
+  "checked_at": {
+    "ist": "2026-12-22T17:29:37+05:30",
+    "utc": "2026-12-22T11:59:37Z"
+  },
+  "inputs": [
+    {
+      "file": "case1-mutated-effect.json",
+      "match": true,
+      "pinned": "47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992",
+      "sha256": "47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992"
+    },
+    {
+      "file": "case2-mutated-effect.json",
+      "match": true,
+      "pinned": "47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992",
+      "sha256": "47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992"
+    },
+    {
+      "file": "case2-authorised-baseline-effect.json",
+      "match": true,
+      "pinned": "f88aab6781002fe3314f232141b32e40dfdbf890058860e545607a3c7787fcde",
+      "sha256": "f88aab6781002fe3314f232141b32e40dfdbf890058860e545607a3c7787fcde"
+    },
+    {
+      "file": "case3-observation-unsealed.json",
+      "match": true,
+      "pinned": "023d60fe2b33a4fdde5121f430d4583349ccc26a1e74f1a504975dd75c0e88f1",
+      "sha256": "023d60fe2b33a4fdde5121f430d4583349ccc26a1e74f1a504975dd75c0e88f1"
+    }
+  ],
+  "method": "fresh process, public key only, no seed access",
+  "note": "The observer records were minted with the local seed; this check uses only the pinned public key, so it proves the records verify against the published identity and nothing about who held the seed.",
+  "public_key": "7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js",
+  "records": [
+    {
+      "case": "case1-mutated-effect.json",
+      "file": "observer-record-case1-mutated-effect.json",
+      "input_sha256": "47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992",
+      "observed_at_utc": "2026-12-22T11:38:48Z",
+      "observed_verdict": "PASS",
+      "signature": "VERIFIED",
+      "signed_bytes": "canonical JSON (sorted keys, separators ',' ':'), signature field excluded"
+    },
+    {
+      "case": "case2-mutated-effect.json",
+      "file": "observer-record-case2-mutated-effect.json",
+      "input_sha256": "47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992",
+      "observed_at_utc": "2026-12-22T11:38:48Z",
+      "observed_verdict": "FAIL",
+      "signature": "VERIFIED",
+      "signed_bytes": "canonical JSON (sorted keys, separators ',' ':'), signature field excluded"
+    },
+    {
+      "case": "case3-observation-unsealed.json",
+      "file": "observer-record-case3-observation-unsealed.json",
+      "input_sha256": "023d60fe2b33a4fdde5121f430d4583349ccc26a1e74f1a504975dd75c0e88f1",
+      "observed_at_utc": "2026-12-22T11:38:48Z",
+      "observed_verdict": "INCONCLUSIVE",
+      "signature": "VERIFIED",
+      "signed_bytes": "canonical JSON (sorted keys, separators ',' ':'), signature field excluded"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "case": "case1-mutated-effect.json",
+  "input_sha256": "47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992",
+  "key_id": "receipt-nti-20261219",
+  "mode": "observer-fallback",
+  "note": "REHT does not sign in this receiver identity. This record is signed by the NTI observer key named above; it attests what the observer computed, not what REHT asserts.",
+  "observed_at_ist": "2026-12-22T17:08:48+05:30",
+  "observed_at_utc": "2026-12-22T11:38:48Z",
+  "observed_verdict": "PASS",
+  "reason": "representational integrity only: artifact parses, effect object present, no expected digest supplied for comparison",
+  "receiver_id": "receiver:nti-open-agent-audit",
+  "schema": "nti.observer-record/1",
+  "signature": {
+    "alg": "Ed25519",
+    "key_id": "receipt-nti-20261219",
+    "public_key": "7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js",
+    "value": "Y5I8Rt4ZMidP0-_WMKI9TzNbXkuqeWu1ZMaPUpRyrR_mcA64-0o-q3M0iBayo2-8ia5yUwPmpKvzGDw7Y_7VDw"
+  }
+}

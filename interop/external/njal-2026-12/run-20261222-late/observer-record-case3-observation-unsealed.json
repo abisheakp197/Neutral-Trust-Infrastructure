@@ -1,0 +1,19 @@
+{
+  "case": "case3-observation-unsealed.json",
+  "input_sha256": "023d60fe2b33a4fdde5121f430d4583349ccc26a1e74f1a504975dd75c0e88f1",
+  "key_id": "receipt-nti-20261219",
+  "mode": "observer-fallback",
+  "note": "REHT does not sign in this receiver identity. This record is signed by the NTI observer key named above; it attests what the observer computed, not what REHT asserts.",
+  "observed_at_ist": "2026-12-22T17:08:48+05:30",
+  "observed_at_utc": "2026-12-22T11:38:48Z",
+  "observed_verdict": "INCONCLUSIVE",
+  "reason": "observation carries no seal and no signature, so nothing binds it to a key; an unsealed observation cannot raise or lower a verdict",
+  "receiver_id": "receiver:nti-open-agent-audit",
+  "schema": "nti.observer-record/1",
+  "signature": {
+    "alg": "Ed25519",
+    "key_id": "receipt-nti-20261219",
+    "public_key": "7RzVE8MzIcuRowrTDoZfizag_sujSRu_6lGrmjHP7Js",
+    "value": "2M4HwR0sbe3apgTuCwR8kYfh4ORnIjPRezj1FLhS21UlrGg195C_NXAtno-vmQy7uXF91iNVG7wkpExAcVV1BA"
+  }
+}
