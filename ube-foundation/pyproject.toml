@@ -11,12 +11,29 @@ license = "Apache-2.0"
 readme = "README.md"
 keywords = ["pqc", "post-quantum", "ai-agents", "zero-trust", "cryptography", "security", "governance"]
 requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Rust",
+    "Topic :: Security",
+    "Topic :: Security :: Cryptography",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries",
+]
 dependencies = []
 
 [project.urls]
 Homepage = "https://abisheakp197.github.io/Neutral-Trust-Infrastructure/"
 Documentation = "https://abisheakp197.github.io/Neutral-Trust-Infrastructure/"
 Repository = "https://github.com/abisheakp197/Neutral-Trust-Infrastructure"
+Issues = "https://github.com/abisheakp197/Neutral-Trust-Infrastructure/issues"
+Changelog = "https://github.com/abisheakp197/Neutral-Trust-Infrastructure/releases"
 
 [tool.maturin]
 features = ["python"]

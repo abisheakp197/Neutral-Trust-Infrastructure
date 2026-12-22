@@ -75,6 +75,15 @@ opa eval -d ./nti-policy -i request.json 'data.nti.decision'
 
 Details: [`deploy/README.md`](deploy/README.md).
 
+Or without Docker, in Python:
+
+```bash
+pip install "ube-foundation>=0.5.0"
+python -c "from ube_foundation import PqcKeyPair as K; k=K(); print(k.verify(b'hi', k.sign(b'hi')))"
+```
+
+A fuller 60-second script is [`ube-foundation/examples/quickstart.py`](ube-foundation/examples/quickstart.py).
+
 ---
 
 ## What is Neutral Trust Infrastructure?
@@ -130,10 +139,13 @@ NTI secures all agent capability checks, state transitions, inter-agent mesh han
 
 ### Python SDK (`pip`)
 
+Prebuilt wheels for Linux, macOS and Windows, Python 3.10+. No Rust toolchain needed.
+
 ```bash
-cd ube-foundation
-pip install .
+pip install "ube-foundation>=0.5.0"
 ```
+
+To build from source instead: `cd ube-foundation && pip install .` (needs Rust).
 
 ```python
 import json

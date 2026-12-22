@@ -13,7 +13,7 @@ Get up and running with **Neutral Trust Infrastructure (NTI)** in minutes.
 
 ```bash
 pip install ube-foundation
-python examples/quickstart.py
+python ube-foundation/examples/quickstart.py   # from a clone of this repo
 ```
 
 Copy-paste equivalent:
@@ -34,7 +34,7 @@ pqc = PqcKeyPair()                                        # constructor, not .ge
 print(pqc.verify(b"Authorize Trade", pqc.sign(b"Authorize Trade")))   # True
 
 tok = TokenBuilder("tok-1", "agent_finance", "transfer_funds")
-tok.expires("2027-01-01T00:00:00Z")
+tok.expires("2028-01-01T00:00:00Z")
 tok.max_executions(1)
 tok.value_limit(1000, "USD")
 print(tok.build_json())
@@ -60,7 +60,14 @@ serde_json = "1.0"
 
 ### Option B: Python Package (`pip`)
 
-Install the Python SDK with PyO3 native bindings:
+Prebuilt wheels are published for Linux (x86_64, aarch64, glibc and musl), macOS
+(universal2) and Windows (x86_64), Python 3.10+. No Rust toolchain needed:
+
+```bash
+pip install "ube-foundation>=0.5.0"
+```
+
+To build from source instead (needs a Rust toolchain):
 
 ```bash
 cd ube-foundation

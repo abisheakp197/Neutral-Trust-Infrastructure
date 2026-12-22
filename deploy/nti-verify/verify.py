@@ -51,7 +51,7 @@ def demo() -> int:
     print("key id ->", verifier.key_id())
 
     token = TokenBuilder("tok-1", "agent_finance", "transfer_funds")
-    token.expires("2027-01-01T00:00:00Z")
+    token.expires("2028-01-01T00:00:00Z")
     token.max_executions(1)
     token.value_limit(1000, "USD")
     print("token  ->", token.build_json())
