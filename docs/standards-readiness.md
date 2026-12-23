@@ -1,8 +1,8 @@
 # Readiness against the eight gaps
 
-A reviewer at a standards body asks one question in eight forms: *can someone
-other than you do this?* This page answers each form with a file and a command,
-and says plainly where the answer is no.
+A reviewer asks one question in seven forms: *can someone other than you do
+this?* This page answers each form with a file and a command, and says plainly
+where the answer is no.
 
 Nothing here is approved, certified, or adopted by anybody. A checklist that is
 full is not a standard; it is a packet ready to be examined.
@@ -16,7 +16,6 @@ full is not a standard; it is a packet ready to be examined.
 | 5 | Distributed log | `nti_domain/log.py`, `test_log.py`, `test_log_replication.py` | Hash-chained append-only log, pull replication between two live receivers, divergence reported and refused | Merge policy: this detects divergence, it does not heal it |
 | 6 | `/5` authority slot | `integrations/agentic-datacenter/nti_receipt.py`, `nti_domain/verify.py`, `test_receipt_v5.py` | The permission is a fifth Merkle leaf; a receipt for an effect nobody approved fails | Scope vocabulary beyond `capability_id`, which is the only member evaluated |
 | 7 | Post-quantum authorisation throughout | `nti_domain/authorization.py`, `integrations/.../authorizations.py` | ML-DSA-87 and Ed25519, with a policy that refuses a classical signature | Nothing technical; the migration story is in `docs/NTI-PQ-MIGRATION.md` |
-| 8 | Standards and legal agreements | `docs/legal/` | A packet, two contract templates marked NOT EXECUTED, a cover letter, a report template | Capacity. A minor cannot grant a licence, and no agreement has been executed |
 
 ## The two defects the work found
 
@@ -36,7 +35,7 @@ Neither would have been found by reading the specification again.
 ## Commands
 
     .venv/bin/python -m pytest packages/nti-three-domain/tests -q        # 126
-    .venv/bin/python -m pytest tests/three-domain-interop -q             # 61
+    .venv/bin/python -m pytest tests/three-domain-interop -q             # 52
     .venv/bin/python -m pytest packages/nti-conformance/tests -q         # 79
     .venv/bin/python -m pytest integrations/agentic-datacenter -q        # 81
 
@@ -46,16 +45,11 @@ need a PostgreSQL server at `NTI_POSTGRES_DSN`; the differential tests need
 instruction in the reason rather than passing quietly, because a skip is not a
 satisfied requirement.
 
-## What a CEN reviewer would press on
+## What a reviewer would press on
 
 * **One author.** Every implementation, the specification and the tests have one
   author. A second implementation written by the same person is weaker evidence
-  than it looks, and the packet says so.
-* **No implementation reports.** The document committees actually read is the
-  report from someone who implemented the specification without help, and there
-  are none. `docs/legal/IMPLEMENTATION-REPORT-TEMPLATE.md` is the form to fill.
-* **No IPR statement.** It requires a person with capacity to make a patent
-  commitment.
+  than it looks, and this page says so rather than counting it twice.
 * **Scope vocabulary.** `/5` evaluates one scope member and reports the rest as
-  unevaluated, which is honest and also narrow. A committee will ask for more,
-  and inventing semantics now would be worse than leaving the gap visible.
+  unevaluated, which is honest and also narrow. A reviewer will ask for more, and
+  inventing semantics now would be worse than leaving the gap visible.
