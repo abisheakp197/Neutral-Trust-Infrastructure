@@ -28,5 +28,7 @@ a trust store, and the same receipt without the duplicate still passing) and fiv
 
 ## 0.5.0
 
-FIPS 204 signing from `ube-foundation` 0.5.0; receipts signed with the pre-standard Dilithium variant
-under 0.4.x are not verifiable by this build.
+Bound a redemption to a neutral log and to a single-use position (#160).
+
+Entries before 0.5.1 were never written here; this file starts at the 0.5.1 security fix and is not
+a complete history. Release notes for earlier tags are on the repository's releases page.
