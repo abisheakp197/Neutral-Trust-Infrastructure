@@ -28,6 +28,8 @@ import rfc3161
 
 SCHEMA = "nti.receipt.pq/3"
 SCHEMA_V4 = "nti.receipt.pq/4"
+SCHEMA_V5 = "nti.receipt.pq/5"
+AUTHORITY_SCHEMA = "nti.authority/1"
 LEGACY_SCHEMAS = frozenset({"nti.receipt.pq/2"})
 LEAF_PREFIX = "nti-s5-leaf-v1:"
 NODE_PREFIX = "nti-s5-node-v1:"
@@ -276,6 +278,134 @@ def v4_leaves(
     ]
 
 
+V5_AUTHORITY_KEYS = (
+    "schema",
+    "authorization_id",
+    "authorizer_id",
+    "authorizer_key_id",
+    "approved_effect_digest",
+    "scope",
+    "authorized_at",
+    "expires_at",
+    "signature",
+)
+
+
+def authority_body(authority: dict[str, Any]) -> dict[str, Any]:
+    """The authority as it stands before it is signed or named.
+
+    Both the signature and the name it is given are derived from this, so the
+    id is stable whether or not those two members are present yet.
+    """
+    return {
+        key: value
+        for key, value in authority.items()
+        if key not in ("signature", "authorization_id")
+    }
+
+
+def authority_id(authority: dict[str, Any]) -> str:
+    """Content address of an authority, so a receipt can name one."""
+    return "sha256:" + sha256_hex(canonical_bytes(authority_body(authority)))
+
+
+def signed_authority_bytes(authority: dict[str, Any]) -> bytes:
+    """What the authoriser's key signed: everything except the signature, name included."""
+    return canonical_bytes({key: value for key, value in authority.items() if key != "signature"})
+
+
+def build_authority(
+    *,
+    authorizer_id: str,
+    approved_effect_digest: str,
+    signing_key: Any,
+    scope: dict[str, Any] | None = None,
+    authorized_at: str | None = None,
+    expires_at: str | None = None,
+    algorithm: str | None = None,
+) -> dict[str, Any]:
+    """A signed statement that one effect was permitted, before it ran.
+
+    This is the document the /5 authority slot carries. It is signed by the
+    authoriser, not by the gate, which is what makes the fifth leaf worth
+    committing to: the root then covers permission, not only the claim that a
+    permission was used.
+    """
+    if not isinstance(approved_effect_digest, str) or len(approved_effect_digest) != 64:
+        raise ValueError("approved_effect_digest must be a sha256 hex digest")
+    authorized_at = authorized_at or _now()
+    body: dict[str, Any] = {
+        "schema": AUTHORITY_SCHEMA,
+        "authorizer_id": authorizer_id,
+        "approved_effect_digest": approved_effect_digest,
+        "scope": dict(scope or {}),
+        "authorized_at": authorized_at,
+        "expires_at": expires_at,
+    }
+    signer = nti_algorithms.signer(signing_key, algorithm)
+    body["authorizer_key_id"] = signer.key_id()
+    body["authorization_id"] = authority_id(body)
+    body["signature"] = {"alg": signer.algorithm, "value": signer.sign(signed_authority_bytes(body))}
+    return body
+
+
+def v5_leaves(
+    action: dict[str, Any],
+    decision: str,
+    observed_status: dict[str, Any],
+    receipt_id: str,
+    issued_at: str,
+    authority: dict[str, Any],
+) -> list[str]:
+    """The /4 leaves plus the authority the action was taken under."""
+    return v4_leaves(action, decision, observed_status, receipt_id, issued_at) + [
+        sha256_hex(canonical_bytes(authority))
+    ]
+
+
+def build_v5(
+    *,
+    action: dict[str, Any],
+    decision: str,
+    observed_status: dict[str, Any],
+    authority: dict[str, Any],
+    signing_key: Any,
+    receipt_id: str | None = None,
+    issued_at: str | None = None,
+    algorithm: str | None = None,
+    diagnostics: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """/4 with a fifth leaf: the authority the action was taken under.
+
+    Everything /4 promises still holds; the difference is that the root now
+    commits to the permission as well as to the action, so a receipt cannot
+    present itself as authorised by editing or omitting the authority after the
+    gate signed.
+    """
+    missing = [key for key in V5_AUTHORITY_KEYS if key not in authority]
+    if missing:
+        raise ValueError(f"authority is missing {', '.join(missing)}")
+    if authority.get("schema") != AUTHORITY_SCHEMA:
+        raise ValueError(f"authority.schema is {authority.get('schema')!r}, expected {AUTHORITY_SCHEMA}")
+    if authority_id(authority) != authority.get("authorization_id"):
+        raise ValueError("authority.authorization_id is not the digest of the authority")
+    receipt = build_v4(
+        action=action, decision=decision, observed_status=observed_status,
+        signing_key=signing_key, receipt_id=receipt_id, issued_at=issued_at,
+        algorithm=algorithm, diagnostics=diagnostics,
+    )
+    receipt["schema"] = SCHEMA_V5
+    receipt["authority"] = dict(authority)
+    receipt["merkle_root"] = merkle_root(v5_leaves(
+        receipt["action"], receipt["decision"], receipt["observed_status"],
+        receipt["receipt_id"], receipt["issued_at"], receipt["authority"],
+    ))
+    body = {key: value for key, value in receipt.items() if key != "signature"}
+    signer = nti_algorithms.signer(signing_key, algorithm)
+    receipt["signature"] = {"alg": signer.algorithm, "value": signer.sign(canonical_bytes(body))}
+    return receipt
+
+
 def build_v4(
     *,
     action: dict[str, Any],
@@ -341,7 +471,8 @@ def build_v4(
     return body
 
 
-def _verify_v4(receipt: dict[str, Any], verifier: Any) -> list[str]:
+def _common_failures(receipt: dict[str, Any]) -> list[str]:
+    """The checks that do not depend on which schema version this is."""
     failures: list[str] = []
 
     receipt_id = receipt.get("receipt_id")
@@ -375,34 +506,62 @@ def _verify_v4(receipt: dict[str, Any], verifier: Any) -> list[str]:
     for key in V4_STATUS_KEYS:
         if key not in status:
             failures.append(f"observed_status.{key} is missing")
+    return failures
 
-    if failures:
+
+def _authority_failures(receipt: dict[str, Any]) -> list[str]:
+    failures: list[str] = []
+    authority = receipt.get("authority")
+    if not isinstance(authority, dict):
+        failures.append("a /5 receipt carries no authority block")
         return failures
-
+    missing = [key for key in V5_AUTHORITY_KEYS if key not in authority]
+    if missing:
+        failures.append(f"authority is missing {', '.join(missing)}")
+        return failures
+    if authority.get("schema") != AUTHORITY_SCHEMA:
+        failures.append(
+            f"authority.schema is {authority.get('schema')!r}, expected {AUTHORITY_SCHEMA}"
+        )
+    digest = authority.get("approved_effect_digest")
+    if not isinstance(digest, str) or len(digest) != 64:
+        failures.append("authority.approved_effect_digest is not a sha256 hex digest")
+    if "scope" in authority and not isinstance(authority.get("scope"), dict):
+        failures.append("authority.scope is present but is not an object")
+    if not _valid_timestamp(authority.get("authorized_at")):
+        failures.append("authority.authorized_at must be an RFC 3339 timestamp")
+    expires_at = authority.get("expires_at")
+    if expires_at is not None and not _valid_timestamp(expires_at):
+        failures.append("authority.expires_at must be an RFC 3339 timestamp or null")
     try:
-        expected_root = merkle_root(v4_leaves(action, decision, status, receipt_id, issued_at))
-    except ValueError as error:
-        failures.append(f"receipt cannot be rooted: {error}")
+        recomputed = authority_id(authority)
+    except (TypeError, ValueError) as error:
+        failures.append(f"authority cannot be named: {error}")
         return failures
-    if receipt.get("merkle_root") != expected_root:
-        failures.append(f"merkle root is {receipt.get('merkle_root')}, recomputed {expected_root}")
+    if authority.get("authorization_id") != recomputed:
+        failures.append(
+            f"authority.authorization_id is {authority.get('authorization_id')}, recomputed {recomputed}"
+        )
+    return failures
 
+
+def _check_signature(receipt: dict[str, Any], verifier: Any, failures: list[str]) -> None:
     signature = receipt.get("signature") or {}
     try:
         named = nti_algorithms.resolve(signature.get("alg"))
         checker = nti_algorithms.adapt(verifier)
     except (nti_algorithms.UnknownAlgorithm, TypeError) as error:
         failures.append(str(error))
-        return failures
+        return
     if checker.algorithm != named.name:
         failures.append(f"receipt is signed with {named.name}, verifier implements {checker.algorithm}")
-        return failures
+        return
     if not named.implemented:
         failures.append(
             f"{named.name} is registered but this build cannot verify it; "
             "a receipt naming it is refused rather than half-checked"
         )
-        return failures
+        return
     if receipt.get("signing_key_id") != checker.key_id():
         failures.append("receipt was signed by a key other than the one supplied")
 
@@ -410,6 +569,56 @@ def _verify_v4(receipt: dict[str, Any], verifier: Any) -> list[str]:
     if not checker.verify(canonical_bytes(body), signature.get("value", "")):
         failures.append(f"{named.name} signature does not verify over the receipt body")
 
+
+def _verify_v4(receipt: dict[str, Any], verifier: Any) -> list[str]:
+    failures = _common_failures(receipt)
+    if failures:
+        return failures
+
+    if "authority" in receipt:
+        # A /4 root does not cover an authority block, so a receipt carrying one
+        # under the /4 name would be claiming a property its root cannot give it.
+        return [
+            "a nti.receipt.pq/4 receipt carries an authority block; authority is committed "
+            "to by nti.receipt.pq/5 and a /4 root does not cover it"
+        ]
+
+    action = receipt["action"]
+    status = receipt["observed_status"]
+    try:
+        expected_root = merkle_root(v4_leaves(
+            action, receipt["decision"], status, receipt["receipt_id"], receipt["issued_at"]
+        ))
+    except ValueError as error:
+        return [f"receipt cannot be rooted: {error}"]
+    if receipt.get("merkle_root") != expected_root:
+        failures.append(f"merkle root is {receipt.get('merkle_root')}, recomputed {expected_root}")
+
+    # The signature is checked even when the root already failed: a receipt that
+    # was edited after signing fails both, and the second message says which edit.
+    _check_signature(receipt, verifier, failures)
+    return failures
+
+
+def _verify_v5(receipt: dict[str, Any], verifier: Any) -> list[str]:
+    failures = _common_failures(receipt) + _authority_failures(receipt)
+    if failures:
+        return failures
+
+    action = receipt["action"]
+    status = receipt["observed_status"]
+    authority = receipt["authority"]
+    try:
+        expected_root = merkle_root(v5_leaves(
+            action, receipt["decision"], status, receipt["receipt_id"], receipt["issued_at"],
+            authority,
+        ))
+    except ValueError as error:
+        return [f"receipt cannot be rooted: {error}"]
+    if receipt.get("merkle_root") != expected_root:
+        failures.append(f"merkle root is {receipt.get('merkle_root')}, recomputed {expected_root}")
+
+    _check_signature(receipt, verifier, failures)
     return failures
 
 
@@ -420,10 +629,13 @@ def verify(
 ) -> list[str]:
     """Check a receipt against a public key. Returns failures; empty means valid.
 
-    /4 is checked field by field against the shape above. /3 and /2 are checked
-    by the earlier procedure, which carries leaves and a Merkle domain; they are
-    still accepted so that receipts already issued keep verifying.
+    /5 and /4 are checked field by field against the shape above, and differ only
+    in the number of leaves the root covers. /3 and /2 are checked by the earlier
+    procedure, which carries leaves and a Merkle domain; they are still accepted
+    so that receipts already issued keep verifying.
     """
+    if receipt.get("schema") == SCHEMA_V5:
+        return _verify_v5(receipt, verifier)
     if receipt.get("schema") == SCHEMA_V4:
         return _verify_v4(receipt, verifier)
     return _verify_v3(receipt, verifier, tsa_certificate_pem)

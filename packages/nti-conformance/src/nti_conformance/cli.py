@@ -31,6 +31,7 @@ ALGS = {
 }
 
 V4 = "nti.receipt.pq/4"
+V5 = "nti.receipt.pq/5"
 V3_SCHEMAS = ("nti.receipt.pq/2", "nti.receipt.pq/3")
 
 PROFILE_WIMSE_V1 = "nti.wimse.interop/1"
@@ -229,6 +230,14 @@ def v4_leaves(receipt: dict) -> list[str]:
             canonical_bytes({"receipt_id": receipt["receipt_id"], "issued_at": receipt["issued_at"]})
         ),
     ]
+
+
+def v5_leaves(receipt: dict) -> list[str]:
+    """The five digests a /5 root commits to: /4's four, plus the authority."""
+    authority = receipt.get("authority")
+    if not isinstance(authority, dict):
+        raise ValueError("a /5 receipt must carry an authority object to be rooted")
+    return v4_leaves(receipt) + [sha256_hex(canonical_bytes(authority))]
 
 
 def wimse_leaves(receipt: dict, profile: str | None = None) -> list[str]:
@@ -704,12 +713,11 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
 
     body = canonical_bytes({key: value for key, value in receipt.items() if key != "signature"})
 
-    if schema == V4:
-        missing = [
-            key
-            for key in ("receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root")
-            if key not in receipt
-        ]
+    if schema in (V4, V5):
+        required = ["receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root"]
+        if schema == V5:
+            required.append("authority")
+        missing = [key for key in required if key not in receipt]
         if missing:
             checks.integrity_undecidable.append(f"receipt is missing {', '.join(missing)}")
             return checks
@@ -733,7 +741,29 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
             )
             return checks
 
-        expected = merkle_root(v4_leaves(receipt))
+        if schema == V5:
+            authority = receipt["authority"]
+            if not isinstance(authority, dict):
+                checks.integrity_undecidable.append("authority is not an object")
+                return checks
+            for key in ("schema", "authorization_id", "authorizer_id", "authorizer_key_id",
+                        "approved_effect_digest", "scope", "authorized_at", "expires_at",
+                        "signature"):
+                if key not in authority:
+                    checks.integrity_undecidable.append(f"authority is missing {key}")
+                    return checks
+            named = sha256_hex(canonical_bytes({
+                key: value for key, value in authority.items()
+                if key not in ("signature", "authorization_id")
+            }))
+            if authority.get("authorization_id") != "sha256:" + named:
+                checks.integrity_failures.append(
+                    f"authority.authorization_id is {authority.get('authorization_id')}, "
+                    f"recomputed sha256:{named}"
+                )
+            expected = merkle_root(v5_leaves(receipt))
+        else:
+            expected = merkle_root(v4_leaves(receipt))
         if receipt["merkle_root"] != expected:
             checks.integrity_failures.append(
                 f"merkle root is {receipt['merkle_root']}, recomputed {expected}"

@@ -69,6 +69,8 @@ class Receiver:
     authorization: dict | None = None
     required_evidence: list[str] = field(default_factory=list)
     policy_id: str = ""
+    # A receiver may refuse classical authority even though it can check it.
+    require_post_quantum: bool = False
 
     @classmethod
     def load(cls, path: str | Path) -> "Receiver":
@@ -93,6 +95,7 @@ class Receiver:
             authorization=raw.get("authorization"),
             required_evidence=list(raw.get("required_evidence") or []),
             policy_id=raw.get("policy_id", ""),
+            require_post_quantum=bool(raw.get("require_post_quantum", False)),
         )
 
 
@@ -120,6 +123,10 @@ class EvidenceService:
         if receiver.authorization:
             authorization_request = {
                 **receiver.authorization,
+                "require_post_quantum": (
+                    receiver.require_post_quantum
+                    or bool(receiver.authorization.get("require_post_quantum"))
+                ),
                 "authorizations": bundle.attachments.get("authorizations") or None,
                 "used": self.authorizations.used(),
             }
@@ -334,6 +341,18 @@ class _Handler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             self._send(400, {"error": f"body is not JSON: {exc}"})
             return
+        if self.server.client_ca is not None:
+            subject = _client_common_name(self.connection)
+            provenance = document.get("provenance") if isinstance(document, dict) else None
+            claimed = provenance.get("producer") if isinstance(provenance, dict) else None
+            if subject is not None and claimed is not None and subject != claimed:
+                # With mutual TLS the transport already knows who is calling, so a
+                # bundle naming someone else is a contradiction, not a typo.
+                self._send(403, {
+                    "error": f"the client certificate names {subject!r}, the bundle says "
+                             f"{claimed!r}",
+                })
+                return
         try:
             adjudication = self.service.adjudicate(document)
         except transport.BundleError as exc:
@@ -350,20 +369,129 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(200, adjudication.as_dict())
 
 
+def make_certificate_authority(directory: str | Path) -> tuple[Path, Path]:
+    """A development CA, so a client certificate can be issued and verified.
+
+    This is not a public CA and must not be treated as one. It exists so mutual
+    TLS can be exercised in a test and in the examples without a real PKI.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    cert_path = directory / "ca.crt"
+    key_path = directory / "ca.key"
+    if cert_path.exists() and key_path.exists():
+        return cert_path, key_path
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "nti development CA")])
+    now = datetime.now(timezone.utc)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=30))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    cert_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    key_path.chmod(0o600)
+    return cert_path, key_path
+
+
+def issue_client_certificate(
+    ca_certificate: str | Path, ca_key: str | Path, common_name: str, directory: str | Path
+) -> tuple[Path, Path]:
+    """A client certificate whose CN is the producer name it may speak for."""
+    from datetime import datetime, timedelta, timezone
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    cert_path = directory / f"{common_name}.crt"
+    key_path = directory / f"{common_name}.key"
+
+    authority = x509.load_pem_x509_certificate(Path(ca_certificate).read_bytes())
+    authority_key = serialization.load_pem_private_key(Path(ca_key).read_bytes(), password=None)
+    key = ec.generate_private_key(ec.SECP256R1())
+    now = datetime.now(timezone.utc)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)]))
+        .issuer_name(authority.subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=30))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+        .sign(authority_key, hashes.SHA256())
+    )
+    cert_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    key_path.chmod(0o600)
+    return cert_path, key_path
+
+
+def _client_common_name(connection) -> str | None:
+    """The CN of the verified peer certificate, or None when there is none."""
+    try:
+        certificate = connection.getpeercert()
+    except (AttributeError, ValueError):
+        return None
+    for rdn in (certificate or {}).get("subject", ()):
+        for name, value in rdn:
+            if name == "commonName":
+                return value
+    return None
+
+
 class EvidenceServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
     def __init__(self, address: tuple[str, int], service: EvidenceService, *,
                  certfile: str | Path | None = None, keyfile: str | Path | None = None,
-                 verbose: bool = False):
+                 client_ca: str | Path | None = None, verbose: bool = False):
         super().__init__(address, _Handler)
         self.service = service
         self.verbose = verbose
+        self.client_ca = client_ca
         if certfile is not None:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.minimum_version = ssl.TLSVersion.TLSv1_2
             context.load_cert_chain(certfile=str(certfile), keyfile=str(keyfile))
+            if client_ca is not None:
+                # Mutual TLS: the handshake fails for a caller with no certificate
+                # the server's CA signed, before a byte of HTTP is read.
+                context.verify_mode = ssl.CERT_REQUIRED
+                context.load_verify_locations(cafile=str(client_ca))
             self.socket = context.wrap_socket(self.socket, server_side=True)
         self.scheme = "https" if certfile is not None else "http"
 

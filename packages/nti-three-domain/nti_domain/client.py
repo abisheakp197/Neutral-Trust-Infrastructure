@@ -29,7 +29,9 @@ class TransportError(RuntimeError):
 
 class EvidenceClient:
     def __init__(self, base_url: str, *, ca_file: str | Path | None = None,
-                 timeout: float = 30.0, insecure: bool = False):
+                 timeout: float = 30.0, insecure: bool = False,
+                 cert_file: str | Path | None = None,
+                 key_file: str | Path | None = None):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.insecure = insecure
@@ -39,6 +41,12 @@ class EvidenceClient:
             self.context = ssl.create_default_context(cafile=str(ca_file))
         else:
             self.context = ssl.create_default_context()
+        if cert_file is not None:
+            # Mutual TLS: present a certificate, and fail loudly rather than
+            # silently connecting without one if the receiver asks for it.
+            self.context.load_cert_chain(
+                certfile=str(cert_file), keyfile=str(key_file) if key_file else None
+            )
         if self.base_url.startswith("https://") and not insecure and ca_file is None:
             raise TransportError(
                 "an https client needs a CA file; pass ca_file=<receiver.crt>, or insecure=True "

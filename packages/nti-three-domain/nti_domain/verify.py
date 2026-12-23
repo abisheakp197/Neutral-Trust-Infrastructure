@@ -32,6 +32,8 @@ from pathlib import Path
 
 from nti_conformance.canonical import DuplicateKeyError, canonical_bytes, loads_strict, sha256_hex
 
+import nti_algorithms  # noqa: E402
+
 from . import authorization as authorization_layer
 from . import receipts as receipt_layer
 from . import replay as replay_layer
@@ -219,6 +221,155 @@ def verify_signature(*, public_key_hex: str, message: bytes, signature_hex: str,
             raise MalformedEvidence(f"the verifier produced no JSON: {completed.stderr.strip()[:300]}") from exc
 
 
+PERMISSION_SCHEMA = "nti.authority/1"
+# The scope members this verifier evaluates. One name, and only because the
+# action carries the same name and equality is the whole question. Anything else
+# an authoriser puts in a scope is committed to by the Merkle root and reported
+# as unevaluated, rather than guessed at.
+EVALUATED_SCOPE_MEMBERS = ("capability_id",)
+
+
+def permission_layer(receipt: dict, trust_store: dict) -> list[Layer]:
+    """Whether the /5 authority slot permits the effect the receipt commits to.
+
+    The integrity layer can say the root covers an authority block and that the
+    block is well formed. It cannot say the block was signed by anyone the
+    receiver trusts, because that needs a key the receipt does not carry. This
+    does that, and then compares the effect: a receipt for an effect the
+    authoriser did not approve is a contradiction, not a gap.
+    """
+    wants_authority = bool(trust_store.get("authorizers")) or bool(
+        trust_store.get("require_authority")
+    )
+    if receipt.get("schema") != "nti.receipt.pq/5":
+        if not wants_authority:
+            # Nothing asked for this layer, so it is not applicable rather than
+            # unknown. A /4 receipt that nobody asked to be authorised stays /4.
+            return []
+        return [
+            Layer(
+                "permission",
+                INCONCLUSIVE,
+                [
+                    f"this is a {receipt.get('schema')} receipt: it has no authority slot, so the "
+                    "permission behind it is not in the signed evidence at all"
+                ],
+                {"schema": receipt.get("schema")},
+            )
+        ]
+
+    authority = receipt.get("authority") or {}
+    authorizers = trust_store.get("authorizers") or []
+    effect = (receipt.get("action") or {}).get("payload_hash")
+    failures: list[str] = []
+    unknowns: list[str] = []
+
+    approved = authority.get("approved_effect_digest")
+    if approved != effect:
+        failures.append(
+            f"the authority approves effect {approved}, the receipt commits to {effect}: "
+            "the action is not the effect anyone permitted"
+        )
+
+    if authority.get("schema") != PERMISSION_SCHEMA:
+        unknowns.append(f"authority schema is {authority.get('schema')!r}, not {PERMISSION_SCHEMA}")
+
+    issued_at = _timestamp(receipt.get("issued_at"))
+    authorized_at = _timestamp(authority.get("authorized_at"))
+    expires_at = _timestamp(authority.get("expires_at"))
+    if authorized_at is None:
+        unknowns.append("authority.authorized_at is not a timestamp, so its window cannot be read")
+    elif issued_at is not None and issued_at < authorized_at:
+        failures.append(
+            f"the receipt was issued at {receipt.get('issued_at')}, before the authority was "
+            f"granted at {authority.get('authorized_at')}"
+        )
+    if authority.get("expires_at") is not None:
+        if expires_at is None:
+            unknowns.append("authority.expires_at is not a timestamp")
+        elif issued_at is not None and issued_at > expires_at:
+            failures.append(
+                f"the receipt was issued at {receipt.get('issued_at')}, after the authority "
+                f"expired at {authority.get('expires_at')}"
+            )
+
+    named = [
+        entry
+        for entry in authorizers
+        if entry.get("authorizer_id") == authority.get("authorizer_id")
+    ]
+    if not named:
+        unknowns.append(
+            f"the receiver names no authoriser {authority.get('authorizer_id')!r}, so the "
+            "authority's own signature was not checked against anyone it trusts"
+        )
+    else:
+        key = next(
+            (k for k in named[0].get("keys", []) if k.get("key_id") == authority.get("authorizer_key_id")),
+            None,
+        )
+        if key is None:
+            failures.append(
+                f"the authority was signed with {authority.get('authorizer_key_id')}, which is "
+                f"not a key of {authority.get('authorizer_id')!r}"
+            )
+        else:
+            signature = authority.get("signature") or {}
+            material = key.get("public_key_hex") or key.get("public_key")
+            try:
+                checker = nti_algorithms.verifier(signature.get("alg"), material)
+                body = canonical_bytes(
+                    {name: value for name, value in authority.items() if name != "signature"}
+                )
+                if not checker.verify(body, signature.get("value", "")):
+                    failures.append(
+                        f"the authority's {signature.get('alg')} signature does not verify: the "
+                        "block was edited after it was authorised"
+                    )
+            except (nti_algorithms.UnknownAlgorithm, nti_algorithms.AlgorithmUnavailable) as error:
+                unknowns.append(f"the authority's signature cannot be checked: {error}")
+
+    scope = authority.get("scope") if isinstance(authority.get("scope"), dict) else {}
+    action = receipt.get("action") or {}
+    for member in EVALUATED_SCOPE_MEMBERS:
+        if member in scope and scope[member] != action.get(member):
+            failures.append(
+                f"the authority's scope names {member} {scope[member]!r}, the receipt acts as "
+                f"{action.get(member)!r}"
+            )
+    unevaluated = [member for member in scope if member not in EVALUATED_SCOPE_MEMBERS]
+    if unevaluated:
+        unknowns.append(
+            f"the authority's scope names {', '.join(sorted(unevaluated))}, which this verifier "
+            "does not evaluate: the root covers the scope, so it cannot be edited, but whether "
+            "the effect falls inside it is not decided here"
+        )
+    detail = {
+        "authorization_id": authority.get("authorization_id"),
+        "authorizer_id": authority.get("authorizer_id"),
+        "approved_effect_digest": approved,
+        "signed_effect_digest": effect,
+        "scope": scope,
+        "scope_evaluated": [member for member in scope if member in EVALUATED_SCOPE_MEMBERS],
+        "scope_unevaluated": unevaluated,
+    }
+
+    verdict = FAIL if failures else (PASS if not unknowns else INCONCLUSIVE)
+    return [Layer("permission", verdict, failures + unknowns, detail)]
+
+
+def _timestamp(value) -> "datetime | None":
+    from datetime import datetime, timezone
+
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
 def verify_receipt(
     *,
     receipt_path: str | Path,
@@ -297,6 +448,8 @@ def verify_receipt(
         )
         layers.append(Layer(name, verdict, reasons, {"from": "nti-conformance"}))
 
+    layers.extend(permission_layer(receipt, trust_store))
+
     if expected_effect:
         verdict = report.get("integrity_verdict", INCONCLUSIVE)
         layers.append(
@@ -319,6 +472,7 @@ def verify_receipt(
             arguments=authorization_request["arguments"],
             now_ms=int(authorization_request["now_ms"]),
             used=authorization_request.get("used") or (),
+            require_post_quantum=bool(authorization_request.get("require_post_quantum")),
         )
         layers.append(
             Layer(

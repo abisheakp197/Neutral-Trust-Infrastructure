@@ -52,6 +52,22 @@ USED = "authorization_already_used"
 NOT_SIGNED = "authorization_not_signed"
 EFFECT_MISMATCH = "authorization_names_another_effect"
 CAPABILITY_MISMATCH = "receipt_capability_is_not_the_authorized_contract"
+NOT_POST_QUANTUM = "authorization_is_not_post_quantum"
+
+# The ported rule speaks the ADR's vocabulary ("other_action", "not_yet", ...).
+# The constants above are what a caller reports. Without this map the verdict
+# mapping below never matches, and a not-yet-valid authorisation is reported as a
+# contradiction instead of as an unknown.
+REASONS = {
+    "not_signed": NOT_SIGNED,
+    "not_post_quantum": NOT_POST_QUANTUM,
+    "no_standing": NO_STANDING,
+    "other_action": OTHER_ACTION,
+    "not_yet": NOT_YET,
+    "expired": EXPIRED,
+    "used": USED,
+    "none_presented": NO_AUTHORIZATION,
+}
 
 
 @dataclass(frozen=True)
@@ -70,10 +86,17 @@ class Binding:
 
     @property
     def verdict(self) -> str:
-        """A missing authority is an unknown; a contradicted one is a failure."""
+        """Only an absent authority is an unknown.
+
+        Everything else here is a fact the receiver holds: the document is for
+        another action, unsigned, outside its window, not post-quantum when the
+        policy requires it, or already consumed. Those are refusals, and calling
+        them unknown would let a receiver that has the evidence report that it
+        does not.
+        """
         if self.holds:
             return "PASS"
-        if self.why in (NO_AUTHORIZATION, NOT_YET, USED):
+        if self.why == NO_AUTHORIZATION:
             return "INCONCLUSIVE"
         return "FAIL"
 
@@ -88,6 +111,7 @@ def bind(
     arguments: Mapping[str, Any],
     now_ms: int,
     used: Sequence[str] = (),
+    require_post_quantum: bool = False,
 ) -> Binding:
     """Decide whether *receipt* executed the action *authorizations_presented* allows."""
     action = receipt.get("action")
@@ -116,6 +140,7 @@ def bind(
         arguments=arguments,
         now_ms=now_ms,
         used=used,
+        require_post_quantum=require_post_quantum,
     )
     if not authority.holds:
         return authority
@@ -155,6 +180,7 @@ def check(
     arguments: Mapping[str, Any],
     now_ms: int,
     used: Sequence[str] = (),
+    require_post_quantum: bool = False,
 ) -> Binding:
     """Whether an authority holds for this principal, contract and argument set.
 
@@ -178,10 +204,18 @@ def check(
             detail="the receiver named no authorisation signers, so no authorisation can be accepted",
         )
     found, why = authorizations.find(
-        authorizations_presented, signers, principal, contract_id, arguments, now_ms, used
+        authorizations_presented, signers, principal, contract_id, arguments, now_ms, used,
+        ("ML-DSA-87",) if require_post_quantum else None,
     )
     if not found:
-        return Binding(False, why, detail=f"no presented authorisation holds for this step ({why})")
+        code = REASONS.get(why, why)
+        detail = (
+            "the authorisation is signed with a classical algorithm and this receiver requires "
+            "post-quantum authority"
+            if code == NOT_POST_QUANTUM
+            else f"no presented authorisation holds for this step ({why})"
+        )
+        return Binding(False, code, detail=detail)
     return Binding(True, PRESENT_AND_BOUND, found, "", digest_of(arguments))
 
 
@@ -191,25 +225,40 @@ def digest_of(arguments: Mapping[str, Any]) -> str:
     return hashlib.sha256(authorizations.canonical(dict(arguments))).hexdigest()
 
 
-def signer_entry(name: str, public_key: bytes, algorithm: str = "Ed25519") -> dict:
+def signer_entry(
+    name: str, public_key: bytes | None = None, algorithm: str = "Ed25519", *,
+    public_key_hex: str | None = None,
+) -> dict:
     """The shape the action-authorisation ADR expects for a receiver-side signer.
 
-    Ed25519 is not a preference here: the ADR these functions implement signs
-    with Ed25519, and pretending an ML-DSA key fits the same field would produce
-    documents that verify nowhere. An ML-DSA authorisation would need its own
-    ADR, which is a specification question and not something to invent here.
+    The ADR names Ed25519 and writes the key as base64. An ML-DSA-87 entry is an
+    extension of this repository, not of the ADR: it carries `public_key_hex`
+    and signs hex, matching the receipt format. A receiver that lists an ML-DSA
+    signer accepts those authorisations; one that does not, or a policy that
+    requires post-quantum authority, decides which of the two it will take.
     """
-    if algorithm != "Ed25519":
-        raise ValueError(f"{algorithm} is not supported by the action-authorisation ADR")
     import base64
     import hashlib
 
-    return {
-        "name": name,
-        "alg": "Ed25519",
-        "key_id": "sha256:" + hashlib.sha256(public_key).hexdigest(),
-        "public_key": base64.b64encode(public_key).decode("ascii"),
-    }
+    if algorithm == "Ed25519":
+        if public_key is None:
+            raise ValueError("an Ed25519 signer entry needs the raw 32-byte public key")
+        return {
+            "name": name,
+            "alg": "Ed25519",
+            "key_id": "sha256:" + hashlib.sha256(public_key).hexdigest(),
+            "public_key": base64.b64encode(public_key).decode("ascii"),
+        }
+    if algorithm == "ML-DSA-87":
+        if public_key_hex is None:
+            raise ValueError("an ML-DSA-87 signer entry needs public_key_hex")
+        return {
+            "name": name,
+            "alg": "ML-DSA-87",
+            "key_id": "sha256:" + hashlib.sha256(bytes.fromhex(public_key_hex)).hexdigest(),
+            "public_key_hex": public_key_hex,
+        }
+    raise ValueError(f"{algorithm} is not supported by the action-authorisation ADR")
 
 
 def sign_authorization(
@@ -219,16 +268,18 @@ def sign_authorization(
     arguments: Mapping[str, Any],
     signer_name: str,
     signer_key,
-    signer_public: bytes,
+    signer_public: bytes | None = None,
     issued_at_ms: int,
     expires_at_ms: int,
     reason: str = "",
+    algorithm: str = "Ed25519",
 ) -> dict:
-    """Produce an authorisation in the ADR's shape, signed with Ed25519.
+    """Produce an authorisation in the ADR's shape, signed with Ed25519 or ML-DSA-87.
 
-    `signer_key` is an `Ed25519PrivateKey`. This helper exists so the examples do
-    not each re-derive the content address and the signed bytes; the verification
-    path is the ported rule, not this function.
+    `signer_key` is an `Ed25519PrivateKey`, or an object with `sign` and
+    `public_key_hex` for ML-DSA-87. This helper exists so the examples do not each
+    re-derive the content address and the signed bytes; the verification path is
+    the ported rule, not this function.
     """
     import base64
     import hashlib
@@ -243,16 +294,11 @@ def sign_authorization(
         "expires_at_ms": int(expires_at_ms),
         "reason": reason,
     }
-    signed = authorizations.canonical(body)
-    return {
-        **body,
-        "id": "sha256:" + hashlib.sha256(signed).hexdigest(),
-        "signature": {
-            "alg": "Ed25519",
-            "key_id": signer_entry(signer_name, signer_public)["key_id"],
-            "value": base64.b64encode(signer_key.sign(signed)).decode("ascii"),
-        },
-    }
+    if algorithm == "Ed25519":
+        return authorizations.sign(body, key=signer_key, algorithm="Ed25519")
+    if algorithm == "ML-DSA-87":
+        return authorizations.sign(body, key=signer_key, algorithm="ML-DSA-87")
+    raise ValueError(f"{algorithm} is not a signature algorithm this document defines")
 
 
 def holdings(

@@ -29,7 +29,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 SCHEMA = "agentic_datacenter.action_authorization/1"
 BODY = (
@@ -42,7 +42,12 @@ BODY = (
     "expires_at_ms",
     "reason",
 )
-WHY = ("not_signed", "no_standing", "other_action", "not_yet", "expired", "used")
+WHY = ("not_signed", "not_post_quantum", "no_standing", "other_action", "not_yet", "expired", "used")
+
+# Two encodings, both already in this repository: this document predates the
+# receipt format and writes Ed25519 as base64, while receipts write ML-DSA-87 as
+# hex. Each algorithm keeps the spelling its own vectors use.
+SIGNATURE_ENCODING = {"Ed25519": "base64", "ML-DSA-87": "hex"}
 NONE_PRESENTED = "none_presented"
 
 Authorization = Mapping[str, Any]
@@ -88,7 +93,8 @@ def authorization_id(authorization: Authorization) -> str:
 def _verifies(authorization: Authorization, signers: Sequence[Signer]) -> bool | None:
     """True when signed as it reads, False when not, None when the signer is not listed."""
     signature = authorization.get("signature")
-    if not isinstance(signature, Mapping) or signature.get("alg") != "Ed25519":
+    algorithm = signature.get("alg") if isinstance(signature, Mapping) else None
+    if algorithm not in SIGNATURE_ENCODING:
         return False
     try:
         if authorization.get("id") != authorization_id(authorization):
@@ -101,13 +107,57 @@ def _verifies(authorization: Authorization, signers: Sequence[Signer]) -> bool |
     if signature.get("key_id") != signer.get("key_id"):
         return False
     try:
-        key = Ed25519PublicKey.from_public_bytes(base64.b64decode(str(signer["public_key"])))
-        key.verify(
-            base64.b64decode(str(signature.get("value"))), _signed_bytes(authorization)
-        )
+        if algorithm == "Ed25519":
+            key = Ed25519PublicKey.from_public_bytes(base64.b64decode(str(signer["public_key"])))
+            key.verify(
+                base64.b64decode(str(signature.get("value"))), _signed_bytes(authorization)
+            )
+        else:
+            key = _pqc_verifier(str(signer["public_key_hex"]))
+            if not key.verify(_signed_bytes(authorization), str(signature.get("value"))):
+                raise ValueError("the ML-DSA-87 signature does not verify")
     except (InvalidSignature, ValueError, KeyError):
         return False
     return True
+
+
+def _pqc_verifier(public_key_hex: str):
+    """A verifier for a bare ML-DSA-87 public key, imported only when needed."""
+    try:
+        from ube_foundation import PqcVerifier
+    except ImportError as error:  # pragma: no cover - the package ships with this repo
+        raise ValueError(f"ML-DSA-87 is not available in this build: {error}") from error
+    return PqcVerifier.from_public_key_hex(public_key_hex)
+
+
+def sign(
+    body: Mapping[str, Any],
+    *,
+    key: Any,
+    algorithm: str = "Ed25519",
+) -> dict[str, Any]:
+    """Return *body* with an id and a signature, so a test can present it.
+
+    Signing lives here rather than in the callers so that the encoding and the
+    id rule have one implementation. `algorithm` selects which; a receiver's
+    policy decides which it will accept.
+    """
+    if algorithm == "Ed25519":
+        private = key if hasattr(key, "sign") else Ed25519PrivateKey.from_private_bytes(bytes(key))
+        signed = private.sign(canonical(body))
+        value = base64.b64encode(signed).decode("ascii")
+        key_id = "sha256:" + hashlib.sha256(private.public_key().public_bytes_raw()).hexdigest()
+    elif algorithm == "ML-DSA-87":
+        signed = key.sign(canonical(body))
+        value = signed if isinstance(signed, str) else bytes(signed).hex()
+        key_id = "sha256:" + hashlib.sha256(bytes.fromhex(key.public_key_hex())).hexdigest()
+    else:
+        raise ValueError(f"{algorithm} is not a signature algorithm this document defines")
+    return {
+        **dict(body),
+        "id": "sha256:" + hashlib.sha256(canonical(body)).hexdigest(),
+        "signature": {"alg": algorithm, "key_id": key_id, "value": value},
+    }
 
 
 def why_not(
@@ -118,13 +168,25 @@ def why_not(
     arguments: Mapping[str, Any],
     now_ms: int,
     used: Sequence[str] = (),
+    allowed_algorithms: Sequence[str] | None = None,
 ) -> str:
-    """Why *authorization* does not let this step run; empty when it does."""
+    """Why *authorization* does not let this step run; empty when it does.
+
+    `allowed_algorithms` is the receiver's policy. None accepts either algorithm
+    this document defines; a receiver that needs post-quantum authority passes
+    ("ML-DSA-87",) and an Ed25519 authorisation is then refused as
+    `not_post_quantum` rather than as unsigned, because it is signed.
+    """
     if authorization.get("schema") != SCHEMA:
         return "not_signed"
     verified = _verifies(authorization, signers)
     if verified is False:
         return "not_signed"
+    if allowed_algorithms is not None:
+        signature = authorization.get("signature")
+        algorithm = signature.get("alg") if isinstance(signature, Mapping) else None
+        if algorithm not in allowed_algorithms:
+            return "not_post_quantum"
     if verified is None:
         return "no_standing"
     same = (
@@ -171,13 +233,17 @@ def find(
     arguments: Mapping[str, Any],
     now_ms: int,
     used: Sequence[str] = (),
+    allowed_algorithms: Sequence[str] | None = None,
 ) -> tuple[str | None, str]:
     """Return the id of an authorization that holds for this step, and why none does."""
     nearest = -1
     for authorization in authorizations:
         if not _for_this_step(authorization, principal, contract_id, arguments):
             continue
-        why = why_not(authorization, signers, principal, contract_id, arguments, now_ms, used)
+        why = why_not(
+            authorization, signers, principal, contract_id, arguments, now_ms, used,
+            allowed_algorithms,
+        )
         if not why:
             return str(authorization["id"]), ""
         nearest = max(nearest, WHY.index(why))
