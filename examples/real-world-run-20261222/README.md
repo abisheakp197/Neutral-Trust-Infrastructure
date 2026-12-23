@@ -155,3 +155,5 @@ provided as tested-by-dependency-check instructions, not as a verified phone run
 ## Run commit
 
 Commit that introduced this folder: `0d6d340`.
+
+Re-verified with nti-conformance 0.5.1 after the duplicate-key parse fix; same PASS/FAIL/INCONCLUSIVE verdicts (exit 0/1/2).
