@@ -180,13 +180,28 @@ class Checks:
         self.notes.extend(layer.notes)
 
 
+def _is_file(value: str) -> bool:
+    """Whether *value* names a file, without assuming it could be a path at all.
+
+    An ML-DSA-87 public key is 2592 bytes, so its hex form is 5184 characters.
+    Handing that to `Path.exists()` raises OSError ENAMETOOLONG rather than
+    returning False, which turned a perfectly good hex key into a crash.
+    """
+    if len(value) > 4096:
+        return False
+    try:
+        path = Path(value)
+        return path.exists() and path.is_file()
+    except OSError:
+        return False
+
+
 def _read(value: str, what: str) -> bytes:
     """Accept a path, a hex string, or '-' for stdin."""
     if value == "-":
         return sys.stdin.buffer.read()
-    path = Path(value)
-    if path.exists() and path.is_file():
-        return path.read_bytes()
+    if _is_file(value):
+        return Path(value).read_bytes()
     try:
         return bytes.fromhex(value.strip())
     except ValueError:
@@ -195,9 +210,8 @@ def _read(value: str, what: str) -> bytes:
 
 def _read_key(value: str) -> bytes:
     """A public key is usually a file of hex text; decode that, keep binary as is."""
-    path = Path(value)
-    if value != "-" and path.exists() and path.is_file():
-        raw = path.read_bytes()
+    if value != "-" and _is_file(value):
+        raw = Path(value).read_bytes()
         try:
             return bytes.fromhex(raw.strip().decode("ascii"))
         except (UnicodeDecodeError, ValueError):
@@ -581,6 +595,38 @@ def _check_wimse_v3(
     return checks
 
 
+def _check_expected_effect(receipt: dict, expected: str | None) -> tuple[list[str], list[str]]:
+    """Compare the signed effect digest with the one the caller authorised.
+
+    Without this input a verifier can only ask "is this receipt intact". It
+    cannot ask "is this the effect somebody approved", and a gate that signs the
+    wrong effect produces a receipt that passes every other check. The
+    comparison is opt-in so that existing verdicts do not move, and it lives in
+    the integrity layer because it compares signed content against a supplied
+    expectation rather than making a new claim about the world.
+
+    A receipt that carries no action.payload_hash cannot be compared, which is
+    an unknown rather than a contradiction.
+    """
+    if expected is None:
+        return [], []
+    if not isinstance(expected, str) or len(expected) != 64:
+        return [], [f"the expected effect digest {expected!r} is not a sha256 hex digest"]
+    action = receipt.get("action")
+    actual = action.get("payload_hash") if isinstance(action, dict) else None
+    if not actual:
+        return [], [
+            "the receipt carries no action.payload_hash, so the effect it commits to cannot be "
+            "compared with the effect that was authorised"
+        ]
+    if actual != expected:
+        return [
+            f"action.payload_hash is {actual}, but the authorised effect is {expected}: the receipt "
+            "commits to an effect nobody approved"
+        ], []
+    return [], []
+
+
 def check_receipt(
     receipt: dict,
     pk: bytes,
@@ -589,6 +635,7 @@ def check_receipt(
     mode: str = anchor_policy.LOCAL,
     trust_store: dict | None = None,
     state: dict | None = None,
+    expected_payload_hash: str | None = None,
 ) -> Checks:
     """Check a receipt and report each layer separately.
 
@@ -597,6 +644,23 @@ def check_receipt(
     and is checked under those rules; asked for as a WIMSE projection it is out
     of scope, which is an INCONCLUSIVE answer and not an error.
     """
+    declared = receipt.get("profile")
+    checks = _dispatch(receipt, pk, profile, max_status_age, mode, trust_store, state)
+    failures, undecidable = _check_expected_effect(receipt, expected_payload_hash)
+    checks.integrity_failures.extend(failures)
+    checks.integrity_undecidable.extend(undecidable)
+    return checks
+
+
+def _dispatch(
+    receipt: dict,
+    pk: bytes,
+    profile: str | None,
+    max_status_age: int,
+    mode: str,
+    trust_store: dict | None,
+    state: dict | None,
+) -> Checks:
     declared = receipt.get("profile")
 
     if profile == V4 and declared is None:
@@ -735,7 +799,13 @@ def combine(*verdicts: str) -> str:
     return max(verdicts, key=SEVERITY.__getitem__)
 
 
-def report(receipt: dict, checks: Checks, as_json: bool, binding: dict | None = None) -> int:
+def report(
+    receipt: dict,
+    checks: Checks,
+    as_json: bool,
+    binding: dict | None = None,
+    expected_payload_hash: str | None = None,
+) -> int:
     schema = receipt.get("schema")
     profile = receipt.get("profile")
     decision = receipt.get("decision")
@@ -780,6 +850,8 @@ def report(receipt: dict, checks: Checks, as_json: bool, binding: dict | None = 
             }
         if binding is not None:
             payload["operator_binding"] = binding
+        if expected_payload_hash is not None:
+            payload["expected_payload_hash"] = expected_payload_hash
         print(json.dumps(payload))
     else:
         head = f"{final}: {profile or schema}"
@@ -890,6 +962,12 @@ def main(argv: list[str] | None = None) -> int:
         help=f"checkpoints and redemptions observed elsewhere, for equivocation and replay checks "
         f"({anchor_policy.ANCHOR_STATE_SCHEMA})",
     )
+    parser.add_argument(
+        "--expected-payload-hash",
+        metavar="SHA256",
+        help="the effect digest that was authorised; a receipt committing to another effect is a "
+        "definite failure rather than an unknown (issue 161)",
+    )
     parser.add_argument("--json", action="store_true", dest="as_json", help="machine-readable output")
     args = parser.parse_args(argv)
 
@@ -963,6 +1041,7 @@ def main(argv: list[str] | None = None) -> int:
                     mode=args.mode,
                     trust_store=trust_store,
                     state=state,
+                    expected_payload_hash=args.expected_payload_hash,
                 ),
             )
             for receipt in receipts
@@ -1034,7 +1113,7 @@ def main(argv: list[str] | None = None) -> int:
             if receipt.get("schema") == V4 or receipt.get("profile") in WIMSE_PROFILES
             else None
         )
-        return report(receipt, checks, args.as_json, binding)
+        return report(receipt, checks, args.as_json, binding, args.expected_payload_hash)
 
     if args.alg not in ALGS:
         print(f"unknown algorithm {args.alg!r}; known: {', '.join(ALGS)}", file=sys.stderr)

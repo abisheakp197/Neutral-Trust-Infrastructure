@@ -217,6 +217,10 @@ python3 python_tests/test_python_sdk.py
 
 ## Documentation Links
 
+* [Three domains, one evidence architecture](docs/three-domain-architecture.md) — organization-to-organization exchange, agent-to-agent delegation and machine-to-machine reconciliation on the same receipt, with the authorization gap addressed.
+* [Threat model](docs/three-domain-threat-model.md) — what the evidence layer does and does not defend against, per case.
+* [Conformance mapping](docs/three-domain-conformance-mapping.md) — how the three domains relate to the published WIMSE profiles, ADR 0049 and the in-toto predicate, including the gaps.
+* [Three-domain quickstart](docs/three-domain-quickstart.md) — run all three demonstrations in ten minutes.
 * [Technical Whitepaper & Architecture Specification](WHITEPAPER.md)
 * [Developer Quickstart Guide](QUICKSTART.md)
 * [Implementation Status & Audit Log](IMPLEMENTATION_STATUS.md)
