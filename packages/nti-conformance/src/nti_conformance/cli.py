@@ -610,8 +610,16 @@ def _check_expected_effect(receipt: dict, expected: str | None) -> tuple[list[st
     """
     if expected is None:
         return [], []
-    if not isinstance(expected, str) or len(expected) != 64:
-        return [], [f"the expected effect digest {expected!r} is not a sha256 hex digest"]
+    # Receipts carry a bare digest, but every key id in this repository is
+    # written with the prefix, so callers paste it. Accept either spelling
+    # rather than calling a valid digest malformed.
+    digest = expected[7:] if isinstance(expected, str) and expected.startswith("sha256:") else expected
+    if not isinstance(digest, str) or len(digest) != 64:
+        return [], [
+            f"the expected effect digest {expected!r} is not a sha256 digest: pass 64 hex "
+            "characters, with or without a 'sha256:' prefix"
+        ]
+    expected = digest
     action = receipt.get("action")
     actual = action.get("payload_hash") if isinstance(action, dict) else None
     if not actual:

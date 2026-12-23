@@ -154,3 +154,25 @@ def test_a_key_passed_as_hex_verifies_end_to_end():
     payload = json.loads(completed.stdout)
     assert payload["final_verdict"] == "PASS"
     assert payload["integrity_verdict"] == "PASS"
+
+
+def test_a_prefixed_digest_is_the_same_digest():
+    """Key ids here are written with the prefix, so callers paste it."""
+    receipt = load(RECEIPT)
+    bare = receipt["action"]["payload_hash"]
+    same = _check_expected_effect(receipt, f"sha256:{bare}")
+    assert same == ([], [])
+
+
+def test_a_prefixed_digest_that_differs_still_fails():
+    receipt = load(RECEIPT)
+    failures, unknowns = _check_expected_effect(receipt, "sha256:" + "1" * 64)
+    assert unknowns == []
+    assert "nobody approved" in failures[0]
+
+
+def test_a_short_digest_says_what_to_pass_instead():
+    receipt = load(RECEIPT)
+    failures, unknowns = _check_expected_effect(receipt, "sha256:abc")
+    assert failures == []
+    assert "64 hex characters" in unknowns[0]

@@ -223,7 +223,9 @@ receipt that passed every check, the `c'` case in `interop/external/njal-2026-12
 
 Change: an optional input. Absent: verdicts unchanged. Present and equal: no
 effect on the verdict. Present and different: `FAIL` in the integrity layer,
-naming both digests. The comparison lives in the integrity layer because it
+naming both digests. The digest is 64 hex characters, with or without a
+`sha256:` prefix; anything else is `INCONCLUSIVE` and says so, because a
+malformed expectation is not evidence about the receipt. The comparison lives in the integrity layer because it
 compares signed content against a supplied expectation, not against a new claim
 about the world.
 
