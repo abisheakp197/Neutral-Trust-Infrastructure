@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 
@@ -36,18 +37,26 @@ REPO = _repo_root(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_TS = os.path.join(REPO, "packages", "nti-verify-ts", "src", "cli.ts")
 
 
-def _exit_to_result(code, output):
-    # A verifier writes its verdict to stdout and its complaints to stderr, so a
-    # rejection reads better from stdout when there is one.
+ANSWERED = re.compile(r"^\s*(verdict:\s*)?(PASS|FAIL|INCONCLUSIVE)\b", re.IGNORECASE)
+
+
+def _exit_to_result(code, stdout, stderr):
+    """Map a verifier's exit code, but only when the verifier actually answered.
+
+    A crashed verifier also exits 1, and a crash is not a rejection: counting it
+    as one would let a broken installation accuse honest receipts. So the verdict
+    has to be visible in the output before the exit code means anything.
+    """
+    first = (stdout.strip().splitlines() or [""])[0]
+    if not ANSWERED.match(first):
+        detail = (stderr.strip().splitlines() or [first or f"exited {code}"])[0]
+        return Result(UNDECIDABLE, [f"the verifier did not report a verdict: {detail}"],
+                      "ml-dsa-87", True)
     if code == 0:
         return Result(ACCEPT, [], "ml-dsa-87", True)
     if code == 1:
-        return Result(REJECT, [output.strip().splitlines()[0] if output.strip() else "rejected"],
-                      "ml-dsa-87", True)
-    if code in (2, 64, 65):
-        return Result(UNDECIDABLE, [output.strip().splitlines()[0] if output.strip() else "inconclusive"],
-                      "ml-dsa-87", True)
-    return Result(UNDECIDABLE, [f"verifier exited {code}"], "ml-dsa-87", True)
+        return Result(REJECT, [first], "ml-dsa-87", True)
+    return Result(UNDECIDABLE, [first], "ml-dsa-87", True)
 
 
 def _write(document):
@@ -101,7 +110,7 @@ class PythonVerifier(Adapter):
             return Result(UNDECIDABLE, [f"the Python verifier did not answer: {exc}"], "ml-dsa-87", True)
         finally:
             _cleanup(receipt, key)
-        return _exit_to_result(completed.returncode, completed.stdout or completed.stderr)
+        return _exit_to_result(completed.returncode, completed.stdout, completed.stderr)
 
 
 class TypescriptVerifier(Adapter):
@@ -132,4 +141,4 @@ class TypescriptVerifier(Adapter):
             return Result(UNDECIDABLE, [f"the TypeScript verifier did not answer: {exc}"], "ml-dsa-87", True)
         finally:
             _cleanup(receipt, key)
-        return _exit_to_result(completed.returncode, completed.stdout or completed.stderr)
+        return _exit_to_result(completed.returncode, completed.stdout, completed.stderr)

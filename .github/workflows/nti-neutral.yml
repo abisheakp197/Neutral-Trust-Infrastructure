@@ -38,12 +38,14 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: packages/nti-verify-ts/package-lock.json
-      - name: unit tests
-        working-directory: packages/nti-neutral
-        run: python -m unittest discover -s tests -v
       - name: install the TypeScript verifier's dependencies
         working-directory: packages/nti-verify-ts
         run: npm ci
+      - name: unit tests
+        # Run after npm ci, so the TypeScript verifier is present and its results
+        # are real rather than "did not run".
+        working-directory: packages/nti-neutral
+        run: python -m unittest discover -s tests -v
       - name: matrix, reporting gaps rather than hiding them
         run: PYTHONPATH=packages/nti-neutral python3 -m nti_neutral --vectors interop/neutral-vectors
       - name: vectors match the generator
