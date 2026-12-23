@@ -23,17 +23,23 @@ from __future__ import annotations
 
 import json
 import ssl
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from datetime import datetime, timezone
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import state, transport
+from . import log, state, transport
 
 MAX_BODY_BYTES = 8 * 1024 * 1024
 SERVICE_SCHEMA = "nti.evidence.service/1"
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 class ServiceError(RuntimeError):
@@ -102,10 +108,22 @@ class Receiver:
 class EvidenceService:
     """Adjudicates bundles. Transport-agnostic, so it can be tested without a socket."""
 
-    def __init__(self, receiver: Receiver, database: state.Database, *,
-                 verify_bundle: Callable[[transport.Bundle, Receiver], dict] | None = None):
+    def __init__(self, receiver: Receiver, database, *,
+                 verify_bundle: Callable[[transport.Bundle, Receiver], dict] | None = None,
+                 workdir: str | Path | None = None):
         self.receiver = receiver
         self.database = database
+        # A shared store has no file to sit beside, so the service is told where
+        # to write the receipt it is about to verify. `Database` keeps the
+        # default it always had: next to its own file.
+        if workdir is None:
+            path = getattr(database, "path", None)
+            workdir = Path(path).parent if path is not None else Path(
+                tempfile.mkdtemp(prefix="nti-receiver-")
+            )
+        self.workdir = Path(workdir)
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        self.log = log.AppendOnlyLog(database)
         self.replay = state.SqliteReplayStore(database, policy=receiver.replay_policy)
         self.authorizations = state.AuthorizationLedger(database)
         self.reports = state.ReportStore(database)
@@ -116,7 +134,7 @@ class EvidenceService:
     def _verify_receipt_only(self, bundle: transport.Bundle, receiver: Receiver) -> dict:
         from . import verify as verify_module
 
-        receipt_path = self.database.path.parent / "incoming" / f"{bundle.bundle_id}.json"
+        receipt_path = self.workdir / "incoming" / f"{bundle.bundle_id}.json"
         receipt_path.parent.mkdir(parents=True, exist_ok=True)
         receipt_path.write_text(json.dumps(bundle.receipt), encoding="utf-8")
         authorization_request = None
@@ -192,6 +210,17 @@ class EvidenceService:
         self.reports.put(bundle.bundle_id, report)
         if report.get("final_verdict") == "PASS":
             self.replay.remember(bundle.receipt, domain=self.receiver.domain)
+            # Only a first acceptance is logged. A replay that reached PASS under
+            # a warn policy is the same acceptance seen twice, and logging it
+            # twice would put the same receipt at two places in the chain.
+            if not self.log.contains(bundle.receipt_id):
+                self.log.append(
+                    receipt_id=bundle.receipt_id,
+                    receipt_digest=bundle.receipt.get("action", {}).get("payload_hash", "")
+                    or report.get("receipt_digest", ""),
+                    verdict=report.get("final_verdict", ""),
+                    recorded_at=bundle.created_at or _now(),
+                )
         return Adjudication(bundle.bundle_id, report)
 
     def _authorization_id(self, bundle: transport.Bundle) -> str | None:
@@ -316,6 +345,17 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             self._send(200, {"schema": SERVICE_SCHEMA, "bundle_id": bundle_id, "report": report})
             return
+        if parsed.path == "/v1/log":
+            query = parse_qs(parsed.query)
+            after = int((query.get("after") or ["0"])[0])
+            limit = int((query.get("limit") or ["500"])[0])
+            self._send(200, {
+                "schema": SERVICE_SCHEMA,
+                "entries": self.service.log.entries(after=after, limit=limit),
+                "head": self.service.log.head(),
+                "length": self.service.log.length(),
+            })
+            return
         if parsed.path == "/v1/reports":
             receipt_id = (parse_qs(parsed.query).get("receipt_id") or [None])[0]
             if not receipt_id:
@@ -328,6 +368,33 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/v1/log":
+            try:
+                document = json.loads(self._read_body().decode("utf-8"))
+                outcome = self.service.log.ingest(document.get("entries") or [])
+            except (ServiceError, ValueError, log.LogError) as error:
+                self._send(400, {"error": str(error)})
+                return
+            if outcome.divergence is not None:
+                # 409, not 200 with a note: the caller's history is not this
+                # receiver's history, and applying the rest of it would build a
+                # chain over a past we do not share.
+                self._send(409, {
+                    "error": str(outcome.divergence),
+                    "divergence": {
+                        "sequence": outcome.divergence.sequence,
+                        "ours": outcome.divergence.ours,
+                        "theirs": outcome.divergence.theirs,
+                    },
+                })
+                return
+            self._send(200, {
+                "schema": SERVICE_SCHEMA,
+                "accepted": outcome.accepted,
+                "duplicates": outcome.duplicates,
+                "head": self.service.log.head(),
+            })
+            return
         if parsed.path != "/v1/evidence":
             self._send(404, {"error": "no such route", "path": parsed.path})
             return

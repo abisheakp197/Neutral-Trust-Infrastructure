@@ -488,7 +488,14 @@ def verify_receipt(
         )
 
     if replay_store is not None:
-        observation = replay_store.check(receipt)
+        # A store that can claim does the check and the write in one statement.
+        # Anything else keeps the older two-step behaviour, which is correct for
+        # a single process and is why `claim` exists.
+        claim = getattr(replay_store, "claim", None)
+        if claim is not None:
+            observation = claim(receipt, domain=domain)
+        else:
+            observation = replay_store.check(receipt)
         if observation.outcome == replay_layer.ID_REUSE:
             layers.append(
                 Layer(
@@ -509,7 +516,8 @@ def verify_receipt(
                                                      "(policy warn, verdict unchanged)"]))
         else:
             layers.append(Layer("replay", PASS, [], {"first_seen": True}))
-            replay_store.remember(receipt)
+            if claim is None:
+                replay_store.remember(receipt)
             replay_store.save()
 
     return _finish(domain, receipt, receipt_id, issuer, layers, effect_description, observer, observed_effect_digest)

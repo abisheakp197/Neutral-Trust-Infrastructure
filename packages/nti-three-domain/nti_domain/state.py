@@ -12,9 +12,14 @@ The JSON files in the demonstrations are fine for one process and one run. A
 service needs something that survives a restart, tolerates two threads, and can
 be queried. That is what this module is: no ORM, no server, one file.
 
-What it is not: a distributed store. Two receivers with two databases will each
-accept the same receipt once. Closing that needs a shared, ordered log, and
-this module does not pretend to be one.
+What it is not: consensus. `Database` is one file on one host, and two receivers
+with two files will each accept the same receipt once. `PostgresDatabase` in
+`state_postgres.py` puts the same statements and the same
+`INSERT ... ON CONFLICT DO NOTHING` check in front of a server two receivers can
+share, so the check is decided by one row in one table rather than by two
+independent files. That closes "two nodes each accept it once" for the state
+they share. It does not make the two receivers agree on anything else, and it is
+not a log.
 """
 
 from __future__ import annotations
@@ -57,6 +62,15 @@ CREATE TABLE IF NOT EXISTS reports (
     issued_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS reports_receipt ON reports(receipt_id);
+CREATE TABLE IF NOT EXISTS log_entries (
+    sequence        INTEGER PRIMARY KEY,
+    entry_hash      TEXT NOT NULL,
+    prev_hash       TEXT NOT NULL,
+    receipt_id      TEXT NOT NULL,
+    receipt_digest  TEXT NOT NULL,
+    verdict         TEXT NOT NULL,
+    recorded_at     TEXT NOT NULL
+);
 """
 
 
@@ -107,6 +121,15 @@ class Database:
         with self._lock:
             return list(self._connection.execute(sql, tuple(parameters)))
 
+    def claim_lock(self):
+        """Serialise read-then-write sequences such as appending to the log.
+
+        One file, one process: the thread lock is the whole story, which is why
+        the log's own docstring says two writers on two hosts need the shared
+        backend.
+        """
+        return self._lock
+
     def close(self) -> None:
         with self._lock:
             self._connection.close()
@@ -145,6 +168,34 @@ class SqliteReplayStore:
         if previous == digest:
             return Observation(REPLAY, previous, digest)
         return Observation(ID_REUSE, previous, digest)
+
+    def claim(self, receipt: dict, *, at: str | None = None, domain: str | None = None):
+        """Try to be the receiver that first accepts this receipt, atomically.
+
+        `check` then `remember` is two steps, and two receivers sharing a
+        database can both pass the check before either writes. The insert is the
+        decision: it either creates the row or it does not, and the answer to
+        "did I win?" is the row count, not a comparison made earlier.
+        """
+        from .replay import ID_REUSE, REPLAY, FIRST_SEEN, Observation, digest_of
+
+        receipt_id = receipt.get("receipt_id")
+        if not isinstance(receipt_id, str) or not receipt_id:
+            raise ValueError("a receipt without a receipt_id cannot be claimed")
+        digest = digest_of(receipt)
+        cursor = self.database.execute(
+            "INSERT INTO seen_receipts (receipt_id, digest, first_seen, domain) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT(receipt_id) DO NOTHING",
+            (receipt_id, digest, at or _now(), domain),
+        )
+        if cursor.rowcount == 1:
+            return Observation(FIRST_SEEN, digest, digest)
+        row = self.database.query(
+            "SELECT digest FROM seen_receipts WHERE receipt_id = ?", (receipt_id,)
+        )
+        previous = row[0]["digest"] if row else digest
+        outcome = REPLAY if previous == digest else ID_REUSE
+        return Observation(outcome, previous, digest)
 
     def remember(self, receipt: dict, *, at: str | None = None, domain: str | None = None) -> None:
         from .replay import digest_of

@@ -71,6 +71,12 @@ class EvidenceClient:
         except (urllib.error.URLError, TimeoutError, ssl.SSLError) as exc:
             raise TransportError(f"{method} {url} failed: {exc}") from exc
 
+    def get_log(self, after: int = 0, limit: int = 500) -> dict:
+        return self._request("GET", f"/v1/log?after={int(after)}&limit={int(limit)}")
+
+    def post_log(self, entries: list[dict]) -> dict:
+        return self._request("POST", "/v1/log", {"entries": entries})
+
     def health(self) -> dict:
         return self._request("GET", "/v1/health")
 
