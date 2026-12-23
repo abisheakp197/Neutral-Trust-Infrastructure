@@ -17,6 +17,7 @@ import time
 import uuid
 from queue import Empty, Queue
 
+from . import commit
 from .jsonstrict import DuplicateKeyError, loads_strict
 from .policy import evaluate, name_allowed
 
@@ -186,7 +187,16 @@ class Gate:
             args = {"_value": args}
         allowed, reason = evaluate(self.policy, tool, args)
         redacted, args_sha256 = self.redactor.apply(args)
-        digest = self.receipts.append(tool, redacted, args_sha256, allowed, reason, message.get("id"), caller)
+        digest = self.receipts.append(
+            tool,
+            redacted,
+            args_sha256,
+            allowed,
+            reason,
+            message.get("id"),
+            caller,
+            args_merkle_root=_commit(args),
+        )
         if allowed:
             return True, reason, digest, None
         reply = {
@@ -217,6 +227,20 @@ class Gate:
         """Record a refusal that never reached policy: malformed input, auth failure."""
         redacted, args_sha256 = self.redactor.apply({})
         return self.receipts.append(tool, redacted, args_sha256, False, reason, call_id, caller)
+
+
+def _commit(args):
+    """The field root, or None when the arguments are too large to commit to.
+
+    A call with thousands of fields still needs a receipt, so it falls back to a
+    version 2 record with no disclosure claim rather than no record at all. The
+    absence is visible: the field is simply not there.
+    """
+    try:
+        return commit.field_root(args)
+    except (ValueError, RecursionError) as exc:
+        log(f"no field commitment for this call: {exc}")
+        return None
 
 
 def hide_denied_calls(env_value):

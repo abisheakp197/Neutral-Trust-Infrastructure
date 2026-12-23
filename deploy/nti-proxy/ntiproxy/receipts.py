@@ -5,6 +5,11 @@ arguments it was made about even when the arguments themselves are redacted, and
 `caller` names the authenticated identity that asked, when the transport
 authenticates one.
 
+Version 3 adds `args_merkle_root`: the root of a Merkle tree over the argument
+fields, so one field can later be revealed and proven against this receipt
+without revealing the rest. The root is in the signed body, so a disclosure
+cannot be moved to a different call.
+
 Version 1 records (no args_sha256, no caller) still verify under the field list
 they were written with. A record's field list is chosen by its own `v`, never by
 the reader, and a field outside that list makes the record invalid: an unbound
@@ -23,7 +28,8 @@ from .jsonstrict import DuplicateKeyError, canonical_bytes, loads_strict
 
 RECEIPT_KEYS_V1 = ("v", "tool", "args", "decision", "reason", "call_id", "ts", "prev")
 RECEIPT_KEYS_V2 = ("v", "tool", "args", "args_sha256", "caller", "decision", "reason", "call_id", "ts", "prev")
-RECEIPT_KEYS = {1: RECEIPT_KEYS_V1, 2: RECEIPT_KEYS_V2}
+RECEIPT_KEYS_V3 = RECEIPT_KEYS_V2 + ("args_merkle_root",)
+RECEIPT_KEYS = {1: RECEIPT_KEYS_V1, 2: RECEIPT_KEYS_V2, 3: RECEIPT_KEYS_V3}
 ENVELOPE_KEYS = ("hash", "alg", "sig", "pk")
 
 
@@ -90,9 +96,9 @@ class Receipts:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         os.close(fd)
 
-    def append(self, tool, redacted_args, args_sha256, allowed, reason, call_id, caller=None):
+    def append(self, tool, redacted_args, args_sha256, allowed, reason, call_id, caller=None, args_merkle_root=None):
         record = {
-            "v": 2,
+            "v": 3 if args_merkle_root else 2,
             "tool": tool,
             "args": redacted_args,
             "args_sha256": args_sha256,
@@ -103,7 +109,9 @@ class Receipts:
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "prev": self.prev,
         }
-        base = {key: record[key] for key in RECEIPT_KEYS_V2}
+        if args_merkle_root:
+            record["args_merkle_root"] = args_merkle_root
+        base = {key: record[key] for key in RECEIPT_KEYS[record["v"]]}
         blob = canonical_bytes(base)
         digest = hashlib.sha256(blob).hexdigest()
         record["hash"] = digest

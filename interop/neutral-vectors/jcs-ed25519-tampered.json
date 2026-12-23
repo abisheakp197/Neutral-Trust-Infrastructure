@@ -1,0 +1,23 @@
+{
+  "context": {
+    "keys": {
+      "issuer-1": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+      "issuer-2": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0"
+    }
+  },
+  "document": {
+    "key_id": "issuer-1",
+    "payload": {
+      "at": 1767225600,
+      "decision": "Deny",
+      "path": "/srv/data/a.txt",
+      "tool": "read_file"
+    },
+    "sig_alg": "Ed25519",
+    "signature": "6419b84a0fa23c0ef2cc9a5c01dc3cfdcaa13e07e7bbe44a9198d8e59bcc8bd21fc3594e4ccb898dc34e63d9911767b219553dc22d73e715acc28cff96cd8e08"
+  },
+  "expect": "reject",
+  "format": "demo-jcs-ed25519",
+  "name": "jcs-ed25519-tampered",
+  "why": "the decision was edited after signing"
+}

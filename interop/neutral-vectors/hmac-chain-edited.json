@@ -1,0 +1,37 @@
+{
+  "context": {
+    "hmac_key": "abababababababababababababababababababababababababababababababab"
+  },
+  "document": {
+    "records": [
+      {
+        "decision": "Allow",
+        "hash": "056ac9a1b7aa32fc3706efdb43271382e6e8b9be4841f1a516e35f201def2f4b",
+        "mac": "47f9b2a053d0a89d2eeda27e38705ddff95dd5b2ec92d7aede0c8e941ba304a1",
+        "path": "/srv/data/a.txt",
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "tool": "read_file"
+      },
+      {
+        "decision": "Allow",
+        "hash": "1511153bdbe169c7eedde0e15cf253085e268986ae3d2b7c5a2638eae0acd938",
+        "mac": "8a3366d1296bfd65a9f85579e525f4440fea49072993056c8f80bf83416d3d37",
+        "path": "/srv/data/b.txt",
+        "prev": "056ac9a1b7aa32fc3706efdb43271382e6e8b9be4841f1a516e35f201def2f4b",
+        "tool": "write_file"
+      },
+      {
+        "decision": "Allow",
+        "hash": "b42853cdec1ed6dfadee0d1c6dd691057a4f5616806771707bf177fe8008fcd3",
+        "mac": "99896a89b95e05907a485e8a7457459499c1c97f70de7ea7d48770731a0bcc85",
+        "path": "/srv/data/c.txt",
+        "prev": "1511153bdbe169c7eedde0e15cf253085e268986ae3d2b7c5a2638eae0acd938",
+        "tool": "read_file"
+      }
+    ]
+  },
+  "expect": "reject",
+  "format": "demo-hmac-chain",
+  "name": "hmac-chain-edited",
+  "why": "a decision was edited and disowned its own hash"
+}

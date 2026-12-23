@@ -1,0 +1,79 @@
+name: nti-neutral
+
+# Two jobs on purpose. The first runs the suite with only what the repository
+# contains, which is the state a new format arrives in. The second installs both
+# NTI implementations, so the cross-check is exercised rather than skipped.
+
+on:
+  push:
+    paths:
+      - "packages/nti-neutral/**"
+      - "interop/neutral-vectors/**"
+      - "deploy/nti-proxy/**"
+      - "packages/nti-verify-ts/**"
+      - ".github/workflows/nti-neutral.yml"
+  pull_request:
+    paths:
+      - "packages/nti-neutral/**"
+      - "interop/neutral-vectors/**"
+      - "deploy/nti-proxy/**"
+      - "packages/nti-verify-ts/**"
+      - ".github/workflows/nti-neutral.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    name: matrix with the repository only
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: packages/nti-verify-ts/package-lock.json
+      - name: unit tests
+        working-directory: packages/nti-neutral
+        run: python -m unittest discover -s tests -v
+      - name: install the TypeScript verifier's dependencies
+        working-directory: packages/nti-verify-ts
+        run: npm ci
+      - name: matrix, reporting gaps rather than hiding them
+        run: PYTHONPATH=packages/nti-neutral python3 -m nti_neutral --vectors interop/neutral-vectors
+      - name: vectors match the generator
+        run: |
+          python3 packages/nti-neutral/tools/make_vectors.py
+          git diff --exit-code interop/neutral-vectors
+
+  cross-check:
+    name: both NTI implementations agree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: packages/nti-verify-ts/package-lock.json
+      - name: install the Python verifier
+        run: pip install --no-cache-dir --require-hashes -r requirements/receipt-conformance.txt && pip install --no-cache-dir --no-deps -e packages/nti-conformance
+      - name: install the TypeScript verifier
+        working-directory: packages/nti-verify-ts
+        run: npm ci
+      - name: matrix, and prove both NTI verifiers actually ran
+        # A gap is normal for a format with one implementation, so it does not
+        # fail the job. What must fail is the cross-check quietly turning into a
+        # single-verifier run because one of them was not installed.
+        run: |
+          PYTHONPATH=packages/nti-neutral python3 -m nti_neutral \
+            --vectors interop/neutral-vectors --json > report.json
+          python3 packages/nti-neutral/tools/check_cross_check.py report.json

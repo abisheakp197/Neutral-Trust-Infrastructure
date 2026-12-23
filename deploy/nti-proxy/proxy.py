@@ -13,6 +13,9 @@ hash-chained receipt log, signed when a key is configured.
     python proxy.py --verify receipts.jsonl            # verify chain and signatures
     python proxy.py --verify receipts.jsonl --require-signature
     python proxy.py --http 127.0.0.1:8080              # streamable HTTP instead of stdio
+    python proxy.py --disclose receipts.jsonl --hash H --args call.json --paths ticket_id
+    python proxy.py --verify-disclosure bundle.json --root <field root>
+    python proxy.py --receipts receipts.jsonl --reconcile server.jsonl
 
 Environment:
     NTI_DOWNSTREAM          command that starts the real MCP server (required)
@@ -40,21 +43,25 @@ Redaction of the arguments stored in the receipt is set in the policy file:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import sys
 import threading
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from ntiproxy import http_api, stdio  # noqa: E402
+from ntiproxy import commit, http_api, jsonstrict, reconcile, stdio  # noqa: E402
 from ntiproxy.gate import Downstream, DownstreamError, Gate, log, read_settings  # noqa: E402
 from ntiproxy.oidc import OidcError, OidcVerifier  # noqa: E402
 from ntiproxy.policy import PolicyError, load_policy  # noqa: E402
 from ntiproxy.receipts import Receipts, load_signer, verify_receipts  # noqa: E402
 from ntiproxy.redact import Redactor  # noqa: E402
 
-VERSION = "0.2.0"
+loads_strict = jsonstrict.loads_strict
+
+VERSION = "0.3.0"
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -152,6 +159,95 @@ def run_http(policy, receipts, redactor, max_bytes, reply_timeout, hide_denied, 
     return http_api.serve(gate, downstream, settings, verifier)
 
 
+def reconcile_command(receipts_path, ledger_path, as_json):
+    """Report every disagreement between the gate's log and the server's log."""
+    try:
+        report = reconcile.reconcile(receipts_path, ledger_path)
+    except (OSError, ValueError) as exc:
+        log(str(exc))
+        return 2
+    if as_json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        findings = report["findings"]
+        print(f"verdict: {report['verdict']}")
+        print(f"  receipts: {report['receipts']}  server entries: {report['ledger_entries']}  "
+              f"matched: {report['matched']}  refused before the server: {report['refused_never_forwarded']}")
+        for kind in (reconcile.BYPASS, reconcile.EXECUTED_AFTER_DENIAL, reconcile.UNEXPLAINED):
+            for finding in findings[kind]:
+                where = finding.get("ledger_line") or finding.get("receipt", "")[:16]
+                print(f"  {kind}: {where} tool={finding.get('tool')!r} {finding['why']}")
+        if report["repeated_argument_sets"]:
+            print(f"  note: {len(report['repeated_argument_sets'])} argument digests repeat in the "
+                  "server log; identical calls are indistinguishable from a replay by digest alone")
+    return reconcile.exit_code(report)
+
+
+def disclose(receipts_path, record_hash, args_path, paths):
+    """Print a bundle that reveals the named fields and nothing else."""
+    if not record_hash or not args_path or not paths:
+        log("--disclose needs --hash, --args and --paths")
+        return 2
+    try:
+        record = find_receipt(receipts_path, record_hash)
+    except (OSError, ValueError) as exc:
+        log(f"cannot read {receipts_path}: {exc}")
+        return 2
+    if record is None:
+        log(f"no receipt with hash {record_hash}")
+        return 1
+    root = record.get("args_merkle_root")
+    if not root:
+        log(f"receipt {record_hash[:16]} is version {record.get('v')} and commits to no field root")
+        return 1
+    try:
+        original = loads_strict(Path(args_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        log(f"cannot read {args_path}: {exc}")
+        return 2
+    wanted = [path.strip() for path in paths.split(",") if path.strip()]
+    try:
+        bundle = commit.build(original, wanted, record.get("args_sha256"))
+    except KeyError as exc:
+        log(str(exc))
+        return 1
+    if bundle["root"] != root:
+        log(
+            "these arguments are not the ones this receipt commits to: the field root differs, "
+            "so a bundle built from them would prove nothing"
+        )
+        return 1
+    print(json.dumps(bundle, indent=2, sort_keys=True))
+    return 0
+
+
+def verify_disclosure(bundle_path, expected_root):
+    try:
+        bundle = loads_strict(Path(bundle_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        log(f"cannot read {bundle_path}: {exc}")
+        return 2
+    ok, problems = commit.verify(bundle, expected_root)
+    for problem in problems:
+        print(f"problem: {problem}")
+    if not ok:
+        return 1
+    paths = ", ".join(sorted(field["path"] for field in bundle["fields"]))
+    print(f"disclosure ok: {paths} under root {bundle['root']}")
+    return 0
+
+
+def find_receipt(path, record_hash):
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if not line:
+            continue
+        record = loads_strict(line)
+        if isinstance(record, dict) and record.get("hash") == record_hash:
+            return record
+    return None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="nti-proxy", description="deny-by-default gate for MCP tool calls")
     parser.add_argument("--version", action="store_true")
@@ -159,11 +255,32 @@ def main(argv=None):
     parser.add_argument("--verify", metavar="RECEIPTS", help="verify a receipt log and exit")
     parser.add_argument("--require-signature", action="store_true", help="fail if any record is unsigned")
     parser.add_argument("--http", metavar="HOST:PORT", help="serve streamable HTTP instead of stdio")
+    parser.add_argument("--disclose", metavar="RECEIPTS", help="build a disclosure bundle for one receipt")
+    parser.add_argument("--hash", metavar="HEX", help="receipt hash to disclose")
+    parser.add_argument("--args", metavar="FILE", help="the original arguments, as JSON")
+    parser.add_argument("--paths", metavar="LIST", help="comma-separated argument paths to reveal")
+    parser.add_argument("--verify-disclosure", metavar="BUNDLE", help="verify a disclosure bundle")
+    parser.add_argument("--root", metavar="HEX", help="the field root the receipt signs")
+    parser.add_argument("--receipts", metavar="PATH", help="receipt log to read (default: NTI_RECEIPTS)")
+    parser.add_argument("--reconcile", metavar="LEDGER",
+                        help="reconcile a receipt log against the tool server's own log")
+    parser.add_argument("--json", action="store_true", help="print the reconciliation report as JSON")
     args = parser.parse_args(argv)
 
     if args.version:
         print(VERSION)
         return 0
+
+    receipts_path = args.receipts or os.environ.get("NTI_RECEIPTS", "receipts.jsonl")
+
+    if args.disclose:
+        return disclose(args.disclose, args.hash, args.args, args.paths)
+
+    if args.verify_disclosure:
+        return verify_disclosure(args.verify_disclosure, args.root)
+
+    if args.reconcile:
+        return reconcile_command(receipts_path, args.reconcile, args.json)
 
     if args.verify:
         ok, message = verify_receipts(args.verify, require_signature=args.require_signature)
@@ -186,7 +303,6 @@ def main(argv=None):
 
     max_bytes, reply_timeout = read_settings()
     hide_denied = os.environ.get("NTI_HIDE_DENIED_TOOLS", "0") == "1"
-    receipts_path = os.environ.get("NTI_RECEIPTS", "receipts.jsonl")
     receipts = Receipts(receipts_path, load_signer(log))
     settings = {"version": VERSION, "receipts_path": receipts_path}
 

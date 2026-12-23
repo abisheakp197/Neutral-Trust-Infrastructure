@@ -1,0 +1,65 @@
+{
+  "args": {
+    "customer": {
+      "card": "4111 1111 1111 1111",
+      "name": "A. Rao"
+    },
+    "items": [
+      {
+        "qty": 2,
+        "sku": "sku-1"
+      },
+      {
+        "qty": 1,
+        "sku": "sku-2"
+      }
+    ],
+    "note": null,
+    "ticket_id": "T-4711"
+  },
+  "bundle": {
+    "args_sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "fields": [
+      {
+        "path": "ticket_id",
+        "segments": [
+          "ticket_id"
+        ],
+        "value": "T-4711"
+      },
+      {
+        "path": "items[1].sku",
+        "segments": [
+          "items",
+          1,
+          "sku"
+        ],
+        "value": "sku-2"
+      }
+    ],
+    "proofs": [
+      {
+        "index": 7,
+        "path": "ticket_id",
+        "siblings": [
+          "f3ebc6f6d8d524037f42315a0d8700d40787e78dce963f0cff9183da0dc6b797",
+          "8c025d0cc3ca98d6eed301ad07a605240c30243b797bc93b25216f23778fc258",
+          "f3f017f9bb94d86e0ea985bf8f0b3c0817a1cd54a89c1225cf11a741c9635535"
+        ]
+      },
+      {
+        "index": 5,
+        "path": "items[1].sku",
+        "siblings": [
+          "e51b780a6c50bfb1cf40f06afaa9f84b068c5e0436070ff1bc8940139613e3bc",
+          "0f1e9208c2b95a7a2878a0b09feb82a1ff1a24582945c875852a80686c3297a8",
+          "f3f017f9bb94d86e0ea985bf8f0b3c0817a1cd54a89c1225cf11a741c9635535"
+        ]
+      }
+    ],
+    "root": "34396cbd76e99c63b273e9aa335b9c50defc717309fca7412fe7a0e5c86a7c0f",
+    "tree_size": 8,
+    "v": 1
+  },
+  "root": "34396cbd76e99c63b273e9aa335b9c50defc717309fca7412fe7a0e5c86a7c0f"
+}

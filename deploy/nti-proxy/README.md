@@ -12,6 +12,11 @@ Nothing changes in the server. Nothing changes in your agent. One entry in the
 client config. It speaks stdio, which is what desktop clients spawn, and
 streamable HTTP, which is what a shared gateway needs.
 
+Three things it can prove that a plain log cannot: that no call bypassed it
+(reconciliation), that one argument field was in a signed call without revealing
+the others (selective disclosure), and that the evidence survives a key rotation
+(cross-signed transitions, see `packages/nti-neutral`).
+
 ```
 client  ->  nti-proxy  ->  any MCP server
              |
@@ -189,19 +194,93 @@ The image runs as uid `10001`, reads `/etc/nti/policy.json` and writes
 the proxy's own version rather than the conformance package's, because the two
 ship separately.
 
+## Selective disclosure
+
+A receipt that stores `sha256(arguments)` binds the decision to the call, but an
+auditor can only use that hash to confirm arguments they already hold in full.
+The cases this gate exists for are the other way round: a support call carries a
+`ticket_id` next to a customer record, and the auditor needs the one and not the
+other.
+
+Every receipt therefore also carries `args_merkle_root`, the root of a tree with
+one leaf per argument field, inside the signed body. Anyone who still holds the
+arguments can later reveal chosen fields and prove they belong to that call:
+
+```bash
+# the caller keeps policy.json, receipts.jsonl and the original arguments
+python proxy.py --disclose --receipts receipts.jsonl \
+  --hash 6c7f... --args call.json --paths ticket_id > bundle.json
+
+# the auditor holds only the bundle and the root the receipt signed
+python proxy.py --verify-disclosure bundle.json --root <args_merkle_root>
+# disclosure ok: ticket_id under root 3f9c...
+```
+
+The bundle contains the revealed value, a sibling path, the tree size and the
+root. Nothing else: the other fields are present only as hashes on the path. A
+verifier that recomputes the same root has established that this `ticket_id` was
+in this call, and has learned nothing about the card number beside it.
+
+Leaf names are segment lists, not parsed strings: `{"a.b": 1}` and
+`{"a": {"b": 1}}` are different fields, `items[0].sku` names one element, and a
+label that does not render from its own segments is refused rather than trusted.
+
+## Completeness
+
+A hash chain proves no edits and no deletions among the entries it holds. It
+cannot prove that a call never happened outside the proxy. That needs a second,
+independent record: the tool server's own log.
+
+```bash
+python proxy.py --receipts receipts.jsonl --reconcile server.jsonl
+python proxy.py --receipts receipts.jsonl --reconcile server.jsonl --json
+```
+
+The server log is one JSON object per call, with either the arguments or their
+digest:
+
+```json
+{"tool": "read_file", "args": {"path": "/srv/data/a.txt"}}
+{"tool": "read_file", "args_sha256": "9c1f..."}
+```
+
+Both sides are joined on the tool name and the digest of the canonical
+arguments, never on the JSON-RPC id, which the client chooses. Three
+disagreements are named:
+
+| Finding | Meaning |
+|---|---|
+| `bypass` | the server ran a call the receipt log has no record of |
+| `executed_after_denial` | the server ran a call the gate refused |
+| `receipt_without_call` | the gate allowed a call the server never saw |
+
+A refusal that never reached the server is counted, not flagged. Exit codes: `0`
+clean, `1` a call ran without authorisation, `2` an allowed call has no server
+record, `64`/`65` usage and malformed input.
+
+The limit is worth stating: identical calls produce identical digests, so a
+replay of the same arguments is indistinguishable from legitimate repetition by
+digest alone, and the report counts those as `repeated_argument_sets` instead of
+claiming to have resolved them.
+
 ## Receipts
 
 Every decision appends one line, including the hash of the previous line, so
 editing or deleting an earlier record breaks the chain.
 
 ```json
-{"v":2,"tool":"write_file",
+{"v":3,"tool":"write_file",
  "args":{"_redacted":"hash","_sha256":"9c1f...","_bytes":17,"_keys":["path"]},
- "args_sha256":"9c1f...","caller":"user@example",
+ "args_sha256":"9c1f...","args_merkle_root":"3f9c...","caller":"user@example",
  "decision":"Deny","reason":"explicitly denied","call_id":7,
  "ts":"2026-11-30T18:45:09Z","prev":"0000...","hash":"6c7f...",
  "alg":"ml-dsa-87","sig":"...","pk":"..."}
 ```
+
+Versions 1 and 2 still verify under the field list they were written with. A
+call with more argument fields than the commitment limit is recorded as version 2
+with no disclosure claim, which is visible as a missing field rather than a
+promise that cannot be kept.
 
 `caller` is the authenticated subject in HTTP mode and `null` over stdio, where
 the OS user is the only identity there is.
@@ -278,9 +357,11 @@ why signatures exist.
 python -m unittest discover -s tests -v
 ```
 
-Sixty-three tests cover allow, deny, argument rules, fail-closed behaviour on
+One hundred and eight tests cover allow, deny, argument rules, fail-closed behaviour on
 missing arguments, receipt chaining, tamper detection, ML-DSA-87 signing and
 verification, oversized messages, `tools/list` filtering, policy validation,
 downstream failure, redaction in all three modes, JWT validation over a key set,
-JSON-RPC batching over HTTP, and the refusal budget. The signing test is skipped
+JSON-RPC batching over HTTP, the refusal budget, selective disclosure against
+eight adversarial bundle mutations, and reconciliation against bypasses,
+executions after denial and fabricated receipts. The signing test is skipped
 when `ube-foundation` is not installed.

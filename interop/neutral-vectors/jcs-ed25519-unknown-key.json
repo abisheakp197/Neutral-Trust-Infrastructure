@@ -1,0 +1,23 @@
+{
+  "context": {
+    "keys": {
+      "issuer-1": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+      "issuer-2": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0"
+    }
+  },
+  "document": {
+    "key_id": "issuer-9",
+    "payload": {
+      "at": 1767225600,
+      "decision": "Deny",
+      "path": "/srv/data/a.txt",
+      "tool": "read_file"
+    },
+    "sig_alg": "Ed25519",
+    "signature": "aed5c3957930bd767ae32cdfe24998eec2b5db6390e9e40390f0db8e0fd51807c828a5e26075f24932f9c2759e5f09fee43cca9ec848b524212a1ec86906b90f"
+  },
+  "expect": "undecidable",
+  "format": "demo-jcs-ed25519",
+  "name": "jcs-ed25519-unknown-key",
+  "why": "no key for the named issuer, so no answer can be given"
+}
