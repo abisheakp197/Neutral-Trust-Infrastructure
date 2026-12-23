@@ -27,7 +27,14 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .canonical import canonical_bytes, key_id, sha256_hex, verify_inclusion
+from .canonical import (
+    DuplicateKeyError,
+    canonical_bytes,
+    key_id,
+    loads_strict,
+    sha256_hex,
+    verify_inclusion,
+)
 
 TRUST_STORE_SCHEMA = "nti.trust.accepted-logs/1"
 ANCHOR_STATE_SCHEMA = "nti.anchor.state/1"
@@ -70,7 +77,9 @@ class Layer:
 def load_json(path: str, expected_schema: str, what: str) -> dict:
     """Read a policy or state file, refusing one that does not say what it is."""
     try:
-        document = json.loads(Path(path).read_text(encoding="utf-8"))
+        document = loads_strict(Path(path).read_text(encoding="utf-8"))
+    except DuplicateKeyError as exc:
+        raise DuplicateKeyError(exc.key, what) from exc
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"{what}: {exc}") from exc
     if not isinstance(document, dict):

@@ -131,6 +131,70 @@ def test_a_changed_diagnostic_fails_the_signature_not_the_root(tmp_path, key, pu
     assert any("signature" in f for f in out["failures"])
 
 
+def write_raw(tmp_path: Path, text: str, pub_hex: str) -> tuple[Path, Path]:
+    receipt_path = tmp_path / "raw.json"
+    receipt_path.write_text(text, encoding="utf-8")
+    key_path = tmp_path / "raw.pub"
+    key_path.write_text(pub_hex, encoding="utf-8")
+    return receipt_path, key_path
+
+
+def test_a_duplicate_decision_key_is_refused_not_passed(tmp_path, key, pub_hex, capsys):
+    """The bypass: the attacker's value first, the signed value second.
+
+    `json.loads` keeps the last, so before the fix this file verified as the
+    receipt it claims to be, and any reader that keeps the first saw a different
+    decision in the same bytes. The file is refused, and not with a verdict.
+    """
+    receipt = v4(key)
+    text = json.dumps(receipt)
+    duplicated = '{"decision": "Deny", ' + text[1:]
+    receipt_path, key_path = write_raw(tmp_path, duplicated, pub_hex)
+
+    code = cli.main(["--receipt", str(receipt_path), "--public-key", str(key_path)])
+    captured = capsys.readouterr()
+    assert code == cli.EXIT_MALFORMED
+    assert code not in (cli.EXIT_VERIFIED, cli.EXIT_REJECTED, cli.EXIT_INCONCLUSIVE)
+    assert "duplicate_key" in captured.err
+    assert '"decision"' in captured.err
+    assert "PASS" not in captured.out and "PASS" not in captured.err
+
+
+def test_a_duplicate_at_another_top_level_key_is_refused(tmp_path, key, pub_hex, capsys):
+    receipt = v4(key)
+    text = json.dumps(receipt)
+    duplicated = '{"receipt_id": "r-attacker", ' + text[1:]
+    receipt_path, key_path = write_raw(tmp_path, duplicated, pub_hex)
+
+    code = cli.main(["--receipt", str(receipt_path), "--public-key", str(key_path), "--json"])
+    captured = capsys.readouterr()
+    assert code == cli.EXIT_MALFORMED
+    assert json.loads(captured.out)["error"] == "duplicate_key"
+    assert json.loads(captured.out)["key"] == "receipt_id"
+
+
+def test_the_same_receipt_without_the_duplicate_still_passes(tmp_path, key, pub_hex, capsys):
+    """The vector is a valid receipt plus one injected duplicate, nothing else."""
+    receipt = v4(key)
+    receipt_path, key_path = write_raw(tmp_path, json.dumps(receipt), pub_hex)
+    code = cli.main(["--receipt", str(receipt_path), "--public-key", str(key_path)])
+    capsys.readouterr()
+    assert code == cli.EXIT_VERIFIED
+
+
+def test_a_trust_store_with_a_duplicate_key_is_refused(tmp_path, key, pub_hex, capsys):
+    receipt = v4(key)
+    receipt_path, key_path = write(tmp_path, receipt, pub_hex)
+    store = tmp_path / "trust.json"
+    store.write_text(
+        '{"schema": "nti.trust.accepted-logs/1", "logs": {}, "logs": {}}', encoding="utf-8")
+    code = cli.main(["--receipt", str(receipt_path), "--public-key", str(key_path),
+                     "--mode", "high-assurance", "--trust-store", str(store)])
+    captured = capsys.readouterr()
+    assert code == cli.EXIT_MALFORMED
+    assert "duplicate_key" in captured.err
+
+
 def test_a_receipt_without_signer_id_is_inconclusive_not_failed(tmp_path, key, pub_hex, capsys):
     receipt = v4(key)
     receipt["action"].pop("signer_id")

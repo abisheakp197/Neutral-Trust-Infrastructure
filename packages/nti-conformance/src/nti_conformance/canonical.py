@@ -21,6 +21,39 @@ def canonical_bytes(value) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
+class DuplicateKeyError(ValueError):
+    """A JSON object repeated a key, so two readers can disagree about its value.
+
+    `json.loads` keeps the last duplicate and silently drops the first, which
+    turns `{"decision":"Deny","decision":"Allow"}` into Allow for anything that
+    parses it. A reader that keeps the first sees Deny. One file, two readings,
+    and the verifier would report PASS on the reading its attacker chose.
+    """
+
+    def __init__(self, key: str, what: str | None = None) -> None:
+        self.key = key
+        prefix = f"{what}: " if what else ""
+        super().__init__(f'{prefix}duplicate_key: JSON object repeats the key "{key}"')
+
+
+def _reject_duplicate_keys(pairs):
+    seen = {}
+    for key, value in pairs:
+        if key in seen:
+            raise DuplicateKeyError(key)
+        seen[key] = value
+    return seen
+
+
+def loads_strict(text: str):
+    """Parse JSON, refusing duplicate keys instead of keeping the last one.
+
+    Every verifier input goes through this: a receipt that reads differently to
+    different parsers is not evidence, it is an argument.
+    """
+    return json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+
+
 def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

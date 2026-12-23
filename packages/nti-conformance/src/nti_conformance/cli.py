@@ -15,8 +15,10 @@ from . import anchor as anchor_policy
 from .canonical import (
     LEAF_PREFIX,
     NODE_PREFIX,
+    DuplicateKeyError,
     canonical_bytes,
     key_id,
+    loads_strict,
     merkle_root,
     sha256_hex,
 )
@@ -48,6 +50,10 @@ EXIT_INCONCLUSIVE = 2
 # a CI gate that treats both as the same number will one day treat a malformed
 # invocation as a finding. 64 is EX_USAGE.
 EXIT_USAGE = 64
+# A file that carries the same key twice is not a receipt this tool can read, and
+# it must not look like a finding either. 65 is EX_DATAERR: the input is the
+# problem, not the evidence and not the invocation.
+EXIT_MALFORMED = 65
 
 # How old a status read may be, relative to issued_at, before the authority
 # layer stops answering. Zero disables the check.
@@ -898,6 +904,9 @@ def main(argv: list[str] | None = None) -> int:
             state = anchor_policy.load_json(
                 args.anchor_state, anchor_policy.ANCHOR_STATE_SCHEMA, "anchor state"
             )
+    except DuplicateKeyError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_MALFORMED
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -925,11 +934,23 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.receipt or args.pair:
         paths = args.pair or [args.receipt]
-        try:
-            receipts = [json.loads(Path(path).read_text(encoding="utf-8")) for path in paths]
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return EXIT_USAGE
+        receipts = []
+        for path in paths:
+            try:
+                receipts.append(loads_strict(Path(path).read_text(encoding="utf-8")))
+            except DuplicateKeyError as exc:
+                if args.as_json:
+                    print(json.dumps({
+                        "error": "duplicate_key",
+                        "key": exc.key,
+                        "path": str(path),
+                        "exit_code": EXIT_MALFORMED,
+                    }))
+                print(f"error: {path}: {exc}", file=sys.stderr)
+                return EXIT_MALFORMED
+            except (OSError, json.JSONDecodeError) as exc:
+                print(f"error: {path}: {exc}", file=sys.stderr)
+                return EXIT_USAGE
 
         results = [
             (
