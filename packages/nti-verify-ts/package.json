@@ -1,0 +1,30 @@
+{
+  "name": "nti-verify",
+  "version": "0.1.0",
+  "description": "Verify NTI execution receipts from TypeScript: canonical bytes, Merkle roots, ML-DSA signatures and the WIMSE interoperability profiles.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=23"
+  },
+  "bin": {
+    "nti-verify": "./src/cli.ts"
+  },
+  "exports": {
+    ".": "./src/verify.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

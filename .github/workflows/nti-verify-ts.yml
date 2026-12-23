@@ -1,0 +1,84 @@
+name: nti-verify-ts
+
+# The TypeScript verifier is held to the same vectors as the Python one, and to
+# the Python implementation itself: a parser that disagrees with the producer is
+# a verifier that rejects honest receipts, so the disagreement has to fail here.
+
+on:
+  push:
+    paths:
+      - "packages/nti-verify-ts/**"
+      - ".github/workflows/nti-verify-ts.yml"
+  pull_request:
+    paths:
+      - "packages/nti-verify-ts/**"
+      - ".github/workflows/nti-verify-ts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit and vector tests (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: packages/nti-verify-ts/package-lock.json
+      - name: install
+        working-directory: packages/nti-verify-ts
+        run: npm ci
+      - name: typecheck
+        working-directory: packages/nti-verify-ts
+        run: npm run typecheck
+      - name: tests
+        working-directory: packages/nti-verify-ts
+        run: npm test
+
+  parity:
+    name: agreement with the Python verifier
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: packages/nti-verify-ts/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: install the Python verifier
+        run: pip install --no-cache-dir --require-hashes -r requirements/receipt-conformance.txt && pip install --no-cache-dir --no-deps -e packages/nti-conformance
+      - name: install
+        working-directory: packages/nti-verify-ts
+        run: npm ci
+      - name: compare every vector, both implementations
+        working-directory: packages/nti-verify-ts
+        env:
+          NTI_PYTHON_VERIFIER: nti-conformance
+        run: npm test
+
+  image:
+    name: container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: build
+        run: docker build -t nti-verify-ts:test packages/nti-verify-ts
+      - name: verify a published receipt inside the image
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint node nti-verify-ts:test src/cli.ts --version 2>/dev/null || true
+          docker run --rm \
+            -v "$PWD/packages/nti-conformance/tests/fixtures:/fixtures:ro" \
+            nti-verify-ts:test /fixtures/WIMSE-EX-01-execution-observed.json \
+            --key /fixtures/WIMSE-EX-01.pub

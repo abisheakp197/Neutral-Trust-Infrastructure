@@ -1,0 +1,837 @@
+/**
+ * Receipt verification in TypeScript: the same rule sets the Python verifier
+ * applies, so a Node, Forge or Agentforce runtime can check a receipt without
+ * shelling out to Python.
+ *
+ * Two layers are reported separately, because they fail for different reasons:
+ * integrity is about the bytes (root, signature, key identifier), authority is
+ * about the claim (was the status read fresh, from a named source, and does
+ * "zero arrivals" actually mean non-arrival). Revision 3 adds the anchor and
+ * clearing layers on top of both.
+ *
+ * The verdict is never derived from field names. Dispatch is on `profile`, and a
+ * receipt that does not declare one is read as a base `nti.receipt.pq/4`
+ * receipt. Anything unrecognised is INCONCLUSIVE: this verifier does not fall
+ * back to a rule set the sender did not name.
+ */
+
+import { canonicalBytes, canonicalText } from "./canonical.ts";
+import { DuplicateKeyError, JsonNumber, JsonSyntaxError, isIntegerValue, num, parseStrict, type JsonValue } from "./json-strict.ts";
+import { bytesToHex, hexToBytes, merkleRoot, sha256Hex, verifyInclusion } from "./merkle.ts";
+import { algorithmFor, hexToBytesStrict, signatureVerifies } from "./pqc.ts";
+
+export const VERSION = "0.1.0";
+
+export const PASS = "PASS";
+export const FAIL = "FAIL";
+export const INCONCLUSIVE = "INCONCLUSIVE";
+
+export const EXIT_VERIFIED = 0;
+export const EXIT_REJECTED = 1;
+export const EXIT_INCONCLUSIVE = 2;
+export const EXIT_USAGE = 64;
+export const EXIT_MALFORMED = 65;
+
+export const PROFILE_WIMSE_V1 = "nti.wimse.interop/1";
+export const PROFILE_WIMSE_V2 = "nti.wimse.interop/2";
+export const PROFILE_WIMSE_V3 = "nti.wimse.interop/3";
+export const PROFILE_WIMSE = PROFILE_WIMSE_V3;
+export const V4 = "nti.receipt.pq/4";
+export const V3_SCHEMAS = ["nti.receipt.pq/2", "nti.receipt.pq/3"];
+
+export const STATUS_MAX_AGE_SECONDS = 300;
+export const MODE_LOCAL = "local";
+export const MODE_HIGH_ASSURANCE = "high-assurance";
+export const ANCHOR_MODES = [MODE_LOCAL, MODE_HIGH_ASSURANCE];
+
+const V4_ACTION_KEYS = ["actor", "capability_id", "capability_token_ref", "payload_hash", "signer_id"];
+const V4_STATUS_KEYS = ["reported_mode", "reason_code", "source_id", "response_digest", "revoked_at", "recorded_at"];
+
+const WIMSE_V1_TOP_LEVEL = ["receipt_id", "issued_at", "action", "decision", "merkle_root", "signer_id", "receiver_observation"];
+const WIMSE_V1_OBSERVATION = [
+  "attempt_id",
+  "log_id",
+  "source_id",
+  "response_digest",
+  "recorded_at",
+  "observed_through",
+  "revoked_at",
+  "arrivals",
+  "submission_sealed",
+];
+const WIMSE_V2_TOP_LEVEL = [...WIMSE_V1_TOP_LEVEL, "signing_key_id"];
+const WIMSE_V2_INTEGRITY_OBSERVATION = ["arrivals", "submission_sealed"];
+const WIMSE_V2_AUTHORITY_OBSERVATION = [...WIMSE_V1_OBSERVATION, "source_version"];
+const WIMSE_V2_PROVENANCE = ["source_id", "source_version", "response_digest", "recorded_at"];
+const WIMSE_V2_ACTION = ["actor", "capability_id", "capability_token_ref", "payload_hash"];
+const WIMSE_V3_TOP_LEVEL = [...WIMSE_V2_TOP_LEVEL, "anchor"];
+
+const ANCHOR_KEYS = ["log_id", "policy_id", "tree_size", "tree_head", "leaf", "leaf_index", "inclusion_path", "beacon_round", "checkpoint_signature"];
+const LEAF_KEYS = ["attempt_id", "jti", "receipt_id", "global_sequence"];
+const CHECKPOINT_SIGNATURE_KEYS = ["alg", "key_id", "value"];
+
+export type Obj = { [key: string]: JsonValue };
+
+export function isObject(value: JsonValue | undefined): value is Obj {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof JsonNumber);
+}
+
+function text(value: JsonValue | undefined): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function present(value: JsonValue | undefined): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value === "string") return value.length > 0;
+  if (value instanceof JsonNumber) return true;
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "boolean") return true;
+  return Object.keys(value as Obj).length > 0;
+}
+
+function timestamp(value: JsonValue | undefined): number | undefined {
+  if (typeof value !== "string") return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(value)) return undefined;
+  const milliseconds = Date.parse(value);
+  return Number.isNaN(milliseconds) ? undefined : milliseconds;
+}
+
+export class Layer {
+  failures: string[] = [];
+  undecidable: string[] = [];
+  notes: string[] = [];
+}
+
+export class Checks {
+  integrity = new Layer();
+  authority = new Layer();
+  anchor: Layer | null = null;
+  clearing: Layer | null = null;
+  notes: string[] = [];
+
+  get integrityVerdict(): string {
+    return verdictOf(this.integrity.failures, this.integrity.undecidable);
+  }
+  get authorityVerdict(): string {
+    return verdictOf(this.authority.failures, this.authority.undecidable);
+  }
+  get anchorVerdict(): string | null {
+    return this.anchor === null ? null : verdictOf(this.anchor.failures, this.anchor.undecidable);
+  }
+  get clearingVerdict(): string | null {
+    return this.clearing === null ? null : verdictOf(this.clearing.failures, this.clearing.undecidable);
+  }
+  get finalVerdict(): string {
+    const parts = [this.integrityVerdict, this.authorityVerdict, this.anchorVerdict, this.clearingVerdict].filter(
+      (part): part is string => part !== null,
+    );
+    return combine(...parts);
+  }
+  get failures(): string[] {
+    return [
+      ...this.integrity.failures,
+      ...this.authority.failures,
+      ...(this.anchor?.failures ?? []),
+      ...(this.clearing?.failures ?? []),
+    ];
+  }
+  get undecidable(): string[] {
+    return [
+      ...this.integrity.undecidable,
+      ...this.authority.undecidable,
+      ...(this.anchor?.undecidable ?? []),
+      ...(this.clearing?.undecidable ?? []),
+    ];
+  }
+}
+
+const SEVERITY: Record<string, number> = { [PASS]: 0, [INCONCLUSIVE]: 1, [FAIL]: 2 };
+
+export function verdictOf(failures: string[], undecidable: string[]): string {
+  // A definite failure outranks an unknown: "I know it is wrong" beats "I could
+  // not tell", and the reader needs the stronger answer.
+  if (failures.length > 0) return FAIL;
+  if (undecidable.length > 0) return INCONCLUSIVE;
+  return PASS;
+}
+
+export function combine(...verdicts: string[]): string {
+  let worst = PASS;
+  for (const value of verdicts) {
+    if ((SEVERITY[value] ?? 0) > SEVERITY[worst]!) worst = value;
+  }
+  return worst;
+}
+
+export function exitFor(verdict: string): number {
+  if (verdict === PASS) return EXIT_VERIFIED;
+  if (verdict === FAIL) return EXIT_REJECTED;
+  return EXIT_INCONCLUSIVE;
+}
+
+export function keyId(publicKey: Uint8Array): string {
+  return "sha256:" + sha256Hex(publicKey);
+}
+
+function bodyOf(receipt: Obj): Uint8Array {
+  const body: Obj = {};
+  for (const [key, value] of Object.entries(receipt)) {
+    if (key !== "signature") body[key] = value;
+  }
+  return canonicalBytes(body);
+}
+
+function digestOf(value: JsonValue): string {
+  return sha256Hex(canonicalBytes(value));
+}
+
+function signatureBlock(receipt: Obj): { algorithm?: string; value?: string } {
+  const block = receipt.signature;
+  if (!isObject(block)) return {};
+  return { algorithm: text(block.alg), value: text(block.value) };
+}
+
+export function v4Leaves(receipt: Obj): string[] {
+  return [
+    digestOf(receipt.action!),
+    digestOf({ decision: receipt.decision! }),
+    digestOf(receipt.observed_status!),
+    digestOf({ receipt_id: receipt.receipt_id!, issued_at: receipt.issued_at! }),
+  ];
+}
+
+export function wimseLeaves(receipt: Obj, profile: string): string[] {
+  const leaves = [
+    digestOf(receipt.action!),
+    digestOf({ decision: receipt.decision! }),
+    digestOf(receipt.receiver_observation!),
+    digestOf({ receipt_id: receipt.receipt_id!, issued_at: receipt.issued_at! }),
+  ];
+  if (profile === PROFILE_WIMSE_V2 || profile === PROFILE_WIMSE_V3) {
+    leaves.push(digestOf({ signing_key_id: receipt.signing_key_id! }));
+  }
+  if (profile === PROFILE_WIMSE_V3) {
+    leaves.push(digestOf({ anchor: receipt.anchor! }));
+  }
+  return leaves;
+}
+
+function freshness(recordedAt: JsonValue | undefined, issuedAt: JsonValue | undefined, maxAge: number) {
+  const failures: string[] = [];
+  const undecidable: string[] = [];
+  if (maxAge <= 0) return { failures, undecidable };
+  const recorded = timestamp(recordedAt);
+  const issued = timestamp(issuedAt);
+  if (recorded === undefined || issued === undefined) {
+    undecidable.push("recorded_at or issued_at is not an RFC 3339 timestamp, so status age is unknown");
+    return { failures, undecidable };
+  }
+  const age = (issued - recorded) / 1000;
+  if (age < 0) {
+    undecidable.push(
+      `status was recorded ${Math.abs(Math.trunc(age))}s after the receipt was issued: the ordering is ` +
+        "impossible, so either a clock or the record is wrong and neither can be told apart",
+    );
+    return { failures, undecidable };
+  }
+  if (age > maxAge) {
+    undecidable.push(
+      `status was recorded ${Math.trunc(age)}s before issue, beyond the ${maxAge}s freshness window: ` +
+        "the answer may have changed since it was read",
+    );
+  }
+  return { failures, undecidable };
+}
+
+function outOfScope(declared: string | undefined, receipt: Obj, requested: string | undefined): string {
+  const target = requested ?? PROFILE_WIMSE;
+  if (declared === PROFILE_WIMSE_V1 || declared === PROFILE_WIMSE_V2 || declared === PROFILE_WIMSE_V3) {
+    return (
+      `receipt declares ${declared}, you asked for ${target}. The two revisions use different ` +
+      "Merkle recipes, so a receipt is only checked under the revision it names"
+    );
+  }
+  if (declared === undefined && "observed_status" in receipt) {
+    return (
+      "base nti.receipt.pq/4 receipt: no profile discriminator, carries observed_status. " +
+      `Out of scope for profile ${target}; adjudicate it under the observed_status rules.`
+    );
+  }
+  if (declared === undefined) {
+    return (
+      "no profile discriminator: the receipt does not say which rule set applies, " +
+      "and this verifier does not guess from field names"
+    );
+  }
+  return `unrecognised profile ${declared}: refusing to fall back to base rules`;
+}
+
+function checkWimseV1(receipt: Obj, publicKey: Uint8Array, checks: Checks): void {
+  checks.notes.push(
+    `${PROFILE_WIMSE_V1} predates the status-provenance requirement: it carries no ` +
+      `source_version and no signing_key_id. ${PROFILE_WIMSE_V2} requires both`,
+  );
+  const { algorithm, value } = signatureBlock(receipt);
+  if (algorithmFor(algorithm) === undefined) {
+    checks.integrity.undecidable.push(`algorithm ${JSON.stringify(algorithm)} is not one this tool can check`);
+    return;
+  }
+  const missing = WIMSE_V1_TOP_LEVEL.filter((key) => !(key in receipt));
+  if (missing.length > 0) {
+    checks.integrity.undecidable.push(`receipt is missing ${missing.join(", ")}`);
+    return;
+  }
+  const observation = receipt.receiver_observation;
+  if (!isObject(observation)) {
+    checks.integrity.undecidable.push("receiver_observation is not an object");
+    return;
+  }
+  const absent = WIMSE_V1_OBSERVATION.filter((key) => !(key in observation));
+  if (absent.length > 0) {
+    checks.integrity.undecidable.push(`receiver_observation is missing ${absent.join(", ")}`);
+    return;
+  }
+  const arrivals = observation.arrivals;
+  if (!isIntegerValue(arrivals) || num(arrivals)! < 0) {
+    checks.integrity.undecidable.push(`arrivals is ${canonicalText(arrivals ?? null)}, expected a non-negative integer`);
+    return;
+  }
+  if (typeof observation.submission_sealed !== "boolean") {
+    checks.integrity.undecidable.push(`submission_sealed is ${canonicalText(observation.submission_sealed ?? null)}, expected a boolean`);
+    return;
+  }
+  if (receipt.decision !== "Allow" && receipt.decision !== "Deny") {
+    checks.integrity.undecidable.push(`decision is ${canonicalText(receipt.decision ?? null)}, expected Allow or Deny`);
+    return;
+  }
+  if (!isObject(receipt.action)) {
+    checks.integrity.undecidable.push("action is not an object");
+    return;
+  }
+  const expected = merkleRoot(wimseLeaves(receipt, PROFILE_WIMSE_V1));
+  if (receipt.merkle_root !== expected) {
+    checks.integrity.failures.push(`merkle root is ${canonicalText(receipt.merkle_root ?? null)}, recomputed ${expected}`);
+  }
+  if (!signatureVerifies(algorithm!, publicKey, value, bodyOf(receipt))) {
+    checks.integrity.failures.push(`${algorithm} signature does not verify over the receipt body`);
+  }
+  if (checks.integrity.failures.length > 0) return;
+  const count = num(arrivals)!;
+  if (count > 0) return;
+  if (observation.submission_sealed === true) {
+    checks.authority.failures.push("zero arrivals over a sealed submission: non-arrival is established");
+    return;
+  }
+  checks.authority.undecidable.push(
+    "zero arrivals but the submission is not sealed: the observation covers only up to " +
+      `${canonicalText(observation.observed_through ?? null)}, so non-arrival is not established`,
+  );
+}
+
+function checkWimseV2Plus(receipt: Obj, publicKey: Uint8Array, maxAge: number, profile: string, checks: Checks): void {
+  const { algorithm, value } = signatureBlock(receipt);
+  if (algorithmFor(algorithm) === undefined) {
+    checks.integrity.undecidable.push(`algorithm ${JSON.stringify(algorithm)} is not one this tool can check`);
+    return;
+  }
+  const topLevel = profile === PROFILE_WIMSE_V3 ? WIMSE_V3_TOP_LEVEL : WIMSE_V2_TOP_LEVEL;
+  const missing = topLevel.filter((key) => !(key in receipt));
+  if (missing.length > 0) {
+    checks.integrity.undecidable.push(`receipt is missing ${missing.join(", ")}`);
+    return;
+  }
+  const observation = receipt.receiver_observation;
+  if (!isObject(observation)) {
+    checks.integrity.undecidable.push("receiver_observation is not an object");
+    return;
+  }
+  const absentIntegrity = WIMSE_V2_INTEGRITY_OBSERVATION.filter((key) => !(key in observation));
+  if (absentIntegrity.length > 0) {
+    checks.integrity.undecidable.push(
+      `receiver_observation is missing ${absentIntegrity.join(", ")}: the arrival claim cannot be read`,
+    );
+    return;
+  }
+  if (!isObject(receipt.action)) {
+    checks.integrity.undecidable.push("action is not an object");
+    return;
+  }
+  const arrivals = observation.arrivals;
+  if (!isIntegerValue(arrivals) || num(arrivals)! < 0) {
+    checks.integrity.undecidable.push(`arrivals is ${canonicalText(arrivals ?? null)}, expected a non-negative integer`);
+    return;
+  }
+  if (typeof observation.submission_sealed !== "boolean") {
+    checks.integrity.undecidable.push(`submission_sealed is ${canonicalText(observation.submission_sealed ?? null)}, expected a boolean`);
+    return;
+  }
+  if (receipt.decision !== "Allow" && receipt.decision !== "Deny") {
+    checks.integrity.undecidable.push(`decision is ${canonicalText(receipt.decision ?? null)}, expected Allow or Deny`);
+    return;
+  }
+
+  const expected = merkleRoot(wimseLeaves(receipt, profile));
+  if (receipt.merkle_root !== expected) {
+    checks.integrity.failures.push(`merkle root is ${canonicalText(receipt.merkle_root ?? null)}, recomputed ${expected}`);
+  }
+  if (!signatureVerifies(algorithm!, publicKey, value, bodyOf(receipt))) {
+    checks.integrity.failures.push(`${algorithm} signature does not verify over the receipt body`);
+  }
+  const declaredKey = receipt.signing_key_id;
+  const actualKey = keyId(publicKey);
+  if (declaredKey !== actualKey) {
+    checks.integrity.failures.push(`signing_key_id is ${canonicalText(declaredKey ?? null)}, but the key supplied is ${actualKey}`);
+  }
+  if (checks.integrity.failures.length > 0) return;
+
+  const absentAuthority = WIMSE_V2_AUTHORITY_OBSERVATION.filter((key) => !(key in observation));
+  if (absentAuthority.length > 0) {
+    checks.authority.undecidable.push(
+      `receiver_observation is missing ${absentAuthority.join(", ")}: status cannot be adjudicated`,
+    );
+  } else {
+    const empty = WIMSE_V2_PROVENANCE.filter((key) => !present(observation[key]));
+    if (empty.length > 0) {
+      checks.authority.undecidable.push(
+        `status provenance is empty: ${empty.join(", ")}. A status answer with no digest, ` +
+          "source, version or read time cannot be checked against anything",
+      );
+    }
+  }
+
+  const absentAction = WIMSE_V2_ACTION.filter((key) => !present((receipt.action as Obj)[key]));
+  if (absentAction.length > 0) {
+    checks.authority.undecidable.push(
+      `action is missing ${absentAction.join(", ")}: the grant this decision rests on is not named`,
+    );
+  }
+
+  const age = freshness(observation.recorded_at, receipt.issued_at, maxAge);
+  checks.authority.failures.push(...age.failures);
+  checks.authority.undecidable.push(...age.undecidable);
+
+  const count = num(arrivals)!;
+  if (count > 0) return;
+  if (observation.submission_sealed === true) {
+    checks.authority.failures.push("zero arrivals over a sealed submission: non-arrival is established");
+    return;
+  }
+  checks.authority.undecidable.push(
+    "zero arrivals but the submission is not sealed: the observation covers only up to " +
+      `${canonicalText(observation.observed_through ?? null)}, so non-arrival is not established`,
+  );
+}
+
+interface Options {
+  profile?: string;
+  maxStatusAgeSeconds?: number;
+  mode?: string;
+  trustStore?: Obj;
+  state?: Obj;
+}
+
+function acceptedStatusSource(trustStore: Obj | undefined, sourceId: JsonValue | undefined): Obj | undefined {
+  if (!trustStore) return undefined;
+  const anchors = trustStore.status_anchors;
+  if (!Array.isArray(anchors)) return undefined;
+  for (const entry of anchors) {
+    if (isObject(entry) && entry.source_id === sourceId) return entry;
+  }
+  return undefined;
+}
+
+function acceptedLog(trustStore: Obj | undefined, logId: JsonValue | undefined): Obj | undefined {
+  if (!trustStore) return undefined;
+  const entries = trustStore.accepted;
+  if (!Array.isArray(entries)) return undefined;
+  for (const entry of entries) {
+    if (isObject(entry) && entry.log_id === logId) return entry;
+  }
+  return undefined;
+}
+
+function checkpointStatement(anchor: Obj): Uint8Array {
+  return canonicalBytes({
+    log_id: anchor.log_id ?? null,
+    tree_size: anchor.tree_size ?? null,
+    tree_head: anchor.tree_head ?? null,
+    beacon_round: anchor.beacon_round ?? null,
+  });
+}
+
+function checkAnchor(
+  receipt: Obj,
+  anchor: JsonValue | undefined,
+  trustStore: Obj | undefined,
+  state: Obj | undefined,
+  mode: string,
+): Layer {
+  const layer = new Layer();
+  if (anchor === undefined || anchor === null) {
+    if (mode === MODE_HIGH_ASSURANCE) {
+      layer.undecidable.push(
+        "no anchor: the receipt is self-asserted, and this mode requires a checkpoint from an accepted neutral log",
+      );
+    } else {
+      layer.notes.push("no anchor: local mode allows an offline receipt, so no non-equivocation claim is made");
+    }
+    return layer;
+  }
+  if (!isObject(anchor)) {
+    layer.undecidable.push("anchor is not an object");
+    return layer;
+  }
+  const absent = ANCHOR_KEYS.filter((key) => !(key in anchor));
+  if (absent.length > 0) {
+    layer.undecidable.push(`anchor is missing ${absent.join(", ")}: no inclusion or checkpoint claim can be checked`);
+    return layer;
+  }
+  const leaf = anchor.leaf;
+  if (!isObject(leaf)) {
+    layer.undecidable.push("anchor.leaf is not an object");
+    return layer;
+  }
+  const absentLeaf = LEAF_KEYS.filter((key) => !(key in leaf));
+  if (absentLeaf.length > 0) {
+    layer.undecidable.push(`anchor.leaf is missing ${absentLeaf.join(", ")}`);
+    return layer;
+  }
+  if (!isIntegerValue(anchor.tree_size) || !isIntegerValue(anchor.leaf_index)) {
+    layer.undecidable.push("tree_size or leaf_index is not an integer");
+    return layer;
+  }
+  if (!Array.isArray(anchor.inclusion_path)) {
+    layer.undecidable.push("inclusion_path is not a list");
+    return layer;
+  }
+  const leafHex = digestOf(leaf);
+  const path = anchor.inclusion_path.map((entry) => text(entry) ?? "");
+  if (!verifyInclusion(leafHex, num(anchor.leaf_index)!, num(anchor.tree_size)!, path, text(anchor.tree_head) ?? "")) {
+    layer.failures.push(
+      "inclusion proof does not rebuild the checkpoint head: the redemption is not in the log this receipt names",
+    );
+  }
+  checkCheckpointSignature(anchor, trustStore, mode, layer);
+
+  for (const checkpoint of (state?.checkpoints as JsonValue[] | undefined) ?? []) {
+    if (!isObject(checkpoint) || checkpoint.log_id !== anchor.log_id) continue;
+    if (canonicalText(checkpoint.tree_size ?? null) === canonicalText(anchor.tree_size ?? null) && checkpoint.tree_head !== anchor.tree_head) {
+      layer.failures.push(
+        `log ${canonicalText(anchor.log_id ?? null)} presented two different heads at size ` +
+          `${canonicalText(anchor.tree_size ?? null)}: the append-only property is violated, which is equivocation`,
+      );
+    }
+    if (checkpoint.tree_head === anchor.tree_head && canonicalText(checkpoint.tree_size ?? null) !== canonicalText(anchor.tree_size ?? null)) {
+      layer.failures.push(
+        `the same head is claimed at size ${canonicalText(checkpoint.tree_size ?? null)} and ` +
+          `${canonicalText(anchor.tree_size ?? null)}: one of the two checkpoints is false`,
+      );
+    }
+  }
+  for (const redemption of (state?.redemptions as JsonValue[] | undefined) ?? []) {
+    if (!isObject(redemption) || redemption.receipt_id !== receipt.receipt_id) continue;
+    if (present(redemption.tree_head) && redemption.tree_head !== anchor.tree_head) {
+      layer.failures.push(
+        "this receipt is anchored under two different heads: the log gave two answers for one receipt, which is equivocation",
+      );
+    }
+  }
+  return layer;
+}
+
+function checkCheckpointSignature(anchor: Obj, trustStore: Obj | undefined, mode: string, layer: Layer): void {
+  if (!trustStore) {
+    if (mode === MODE_HIGH_ASSURANCE) {
+      layer.undecidable.push(
+        "no accepted-log policy supplied, so no checkpoint can be attributed to a neutral operator",
+      );
+    } else {
+      layer.notes.push("anchor is self-asserted: no accepted-log policy was supplied, so the checkpoint is not attributable to a neutral operator");
+    }
+    return;
+  }
+  const entry = acceptedLog(trustStore, anchor.log_id);
+  if (!entry) {
+    layer.undecidable.push(`log ${canonicalText(anchor.log_id ?? null)} is not in the accepted trust store: the checkpoint is self-asserted`);
+    return;
+  }
+  const status = text(entry.status) ?? "accepted";
+  if (status !== "accepted") {
+    layer.undecidable.push(`log ${canonicalText(anchor.log_id ?? null)} is listed with status ${JSON.stringify(status)}, not accepted`);
+    return;
+  }
+  if (anchor.policy_id !== trustStore.policy_id) {
+    layer.undecidable.push(
+      `anchor names policy ${canonicalText(anchor.policy_id ?? null)}, the trust store is ` +
+        `${canonicalText(trustStore.policy_id ?? null)}: the receipt was anchored against a different policy`,
+    );
+  }
+  const signature = anchor.checkpoint_signature;
+  if (!isObject(signature) || CHECKPOINT_SIGNATURE_KEYS.some((key) => !(key in signature))) {
+    layer.undecidable.push(`checkpoint_signature must carry ${CHECKPOINT_SIGNATURE_KEYS.join(", ")}`);
+    return;
+  }
+  const pinned = new Map<string, Obj>();
+  for (const item of (entry.checkpoint_keys as JsonValue[] | undefined) ?? []) {
+    if (isObject(item) && typeof item.key_id === "string") pinned.set(item.key_id, item);
+  }
+  const key = pinned.get(text(signature.key_id) ?? "");
+  if (!key) {
+    layer.undecidable.push(
+      `checkpoint key ${canonicalText(signature.key_id ?? null)} is not pinned by policy for ` +
+        `${canonicalText(anchor.log_id ?? null)}: the signature comes from a key this deployment does not accept`,
+    );
+    return;
+  }
+  let publicKey: Uint8Array;
+  try {
+    publicKey = hexToBytesStrict(text(key.public_key) ?? "");
+  } catch {
+    publicKey = new Uint8Array();
+  }
+  if (publicKey.length === 0) {
+    layer.undecidable.push("the pinned checkpoint key is not valid hex");
+    return;
+  }
+  if (keyId(publicKey) !== signature.key_id) {
+    layer.failures.push("checkpoint key_id does not match the public key pinned under that name");
+  }
+  if (!signatureVerifies(text(signature.alg) ?? "", publicKey, signature.value, checkpointStatement(anchor))) {
+    layer.failures.push(
+      `${canonicalText(signature.alg ?? null)} checkpoint signature does not verify over the checkpoint statement`,
+    );
+  }
+}
+
+function checkClearing(receipt: Obj, anchor: JsonValue | undefined, state: Obj | undefined, mode: string): Layer {
+  const layer = new Layer();
+  if (anchor === undefined || anchor === null) {
+    if (mode === MODE_HIGH_ASSURANCE) {
+      layer.undecidable.push("no global ordering proof: single use of the capability token is not established");
+    } else {
+      layer.notes.push("no global ordering proof: local mode allows a receipt that makes no single-use claim");
+    }
+    return layer;
+  }
+  const leaf = isObject(anchor) ? anchor.leaf : undefined;
+  if (!isObject(leaf)) {
+    layer.undecidable.push("anchor carries no leaf, so no redemption is named");
+    return layer;
+  }
+  if (leaf.receipt_id !== receipt.receipt_id) {
+    layer.failures.push("anchor leaf names a different receipt: the ordering proof covers another redemption");
+  }
+  const observation = isObject(receipt.receiver_observation) ? receipt.receiver_observation : undefined;
+  if (leaf.attempt_id !== observation?.attempt_id) {
+    layer.failures.push("anchor leaf names a different attempt than the receiver observed");
+  }
+  for (const redemption of (state?.redemptions as JsonValue[] | undefined) ?? []) {
+    if (!isObject(redemption) || redemption.jti !== leaf.jti) continue;
+    const anchorLog = isObject(anchor) ? anchor.log_id : undefined;
+    if (redemption.log_id !== anchorLog) {
+      layer.failures.push(
+        `cross-silo duplicate: jti ${canonicalText(leaf.jti ?? null)} is also anchored in ` +
+          `${canonicalText(redemption.log_id ?? null)}, so one single-use token was redeemed in two logs`,
+      );
+    } else if (redemption.receipt_id !== leaf.receipt_id) {
+      layer.failures.push(
+        `duplicate redemption: jti ${canonicalText(leaf.jti ?? null)} is already anchored by receipt ` +
+          `${canonicalText(redemption.receipt_id ?? null)} at global sequence ` +
+          `${canonicalText(redemption.global_sequence ?? null)}`,
+      );
+    } else if (canonicalText(redemption.global_sequence ?? null) !== canonicalText(leaf.global_sequence ?? null)) {
+      layer.failures.push(
+        `duplicate redemption: jti ${canonicalText(leaf.jti ?? null)} appears at global sequences ` +
+          `${canonicalText(redemption.global_sequence ?? null)} and ${canonicalText(leaf.global_sequence ?? null)}`,
+      );
+    } else {
+      layer.notes.push(
+        `idempotent: jti ${canonicalText(leaf.jti ?? null)} at global sequence ` +
+          `${canonicalText(leaf.global_sequence ?? null)} is already in the clearing view, so this is the same redemption and not a second one`,
+      );
+    }
+  }
+  return layer;
+}
+
+function checkWimseV3(receipt: Obj, publicKey: Uint8Array, options: Options, checks: Checks): void {
+  const mode = options.mode ?? MODE_LOCAL;
+  const maxAge = options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS;
+  const observation = isObject(receipt.receiver_observation) ? receipt.receiver_observation : undefined;
+  let effectiveAge = maxAge;
+  const policyNotes: string[] = [];
+  const trustStore = options.trustStore;
+  if (trustStore && observation) {
+    const source = acceptedStatusSource(trustStore, observation.source_id);
+    if (!source) {
+      policyNotes.push(
+        `source_id ${canonicalText(observation.source_id ?? null)} is not an accepted status anchor in ` +
+          `${canonicalText(trustStore.policy_id ?? null)}: the status answer comes from an operator this deployment does not accept`,
+      );
+    } else {
+      const versions = Array.isArray(source.source_versions) ? source.source_versions : [];
+      if (versions.length > 0 && !versions.some((version) => version === observation.source_version)) {
+        policyNotes.push(
+          `source_version ${canonicalText(observation.source_version ?? null)} is not one of the versions ` +
+            `accepted for ${canonicalText(source.source_id ?? null)}`,
+        );
+      }
+      const policyAge = num(source.max_age_seconds);
+      if (policyAge !== undefined && Number.isInteger(policyAge) && policyAge >= 0) {
+        effectiveAge = effectiveAge <= 0 ? policyAge : Math.min(effectiveAge, policyAge);
+      }
+    }
+  }
+  checkWimseV2Plus(receipt, publicKey, effectiveAge, PROFILE_WIMSE_V3, checks);
+  checks.authority.undecidable.push(...policyNotes);
+
+  checks.anchor = checkAnchor(receipt, receipt.anchor, trustStore, options.state, mode);
+  checks.clearing = checkClearing(receipt, receipt.anchor, options.state, mode);
+}
+
+function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: Checks): void {
+  const schema = receipt.schema;
+  const { algorithm, value } = signatureBlock(receipt);
+  if (algorithmFor(algorithm) === undefined) {
+    checks.integrity.undecidable.push(`algorithm ${JSON.stringify(algorithm)} is not one this tool can check`);
+    return;
+  }
+  const body = bodyOf(receipt);
+
+  if (schema === V4) {
+    const missing = ["receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root"].filter(
+      (key) => !(key in receipt),
+    );
+    if (missing.length > 0) {
+      checks.integrity.undecidable.push(`receipt is missing ${missing.join(", ")}`);
+      return;
+    }
+    if (!isObject(receipt.action) || !isObject(receipt.observed_status)) {
+      checks.integrity.undecidable.push("action or observed_status is not an object");
+      return;
+    }
+    if ("diagnostics" in receipt && !isObject(receipt.diagnostics)) {
+      checks.integrity.undecidable.push("diagnostics is present but is not an object");
+      return;
+    }
+    const absentAction = V4_ACTION_KEYS.filter((key) => !present((receipt.action as Obj)[key]));
+    if (absentAction.length > 0) {
+      checks.integrity.undecidable.push(`action is missing ${absentAction.join(", ")}`);
+      return;
+    }
+    const status = receipt.observed_status as Obj;
+    const absentStatus = V4_STATUS_KEYS.filter((key) => !(key in status));
+    if (absentStatus.length > 0) {
+      checks.integrity.undecidable.push(`observed_status is missing ${absentStatus.join(", ")}`);
+      return;
+    }
+    if (receipt.decision !== "Allow" && receipt.decision !== "Deny") {
+      checks.integrity.undecidable.push(`decision is ${canonicalText(receipt.decision ?? null)}, expected Allow or Deny`);
+      return;
+    }
+    const expected = merkleRoot(v4Leaves(receipt));
+    if (receipt.merkle_root !== expected) {
+      checks.integrity.failures.push(`merkle root is ${canonicalText(receipt.merkle_root ?? null)}, recomputed ${expected}`);
+    }
+    if (!signatureVerifies(algorithm!, publicKey, value, body)) {
+      checks.integrity.failures.push(`${algorithm} signature does not verify over the receipt body`);
+    }
+    if (checks.integrity.failures.length > 0) return;
+
+    if (status.reported_mode === "policy_constant") {
+      const empty = ["source_id", "response_digest"].filter((key) => !present(status[key]));
+      if (empty.length > 0) {
+        checks.authority.undecidable.push(
+          `reported_mode is policy_constant but ${empty.join(", ")} is empty: a constant answer that names no source cannot be checked`,
+        );
+      }
+    }
+    if (status.reason_code === "revoked" && (status.revoked_at === null || status.revoked_at === undefined)) {
+      checks.authority.undecidable.push(
+        "reason_code is revoked but revoked_at is null: when the revocation took effect is not recorded, " +
+          "so a decision taken before it cannot be told from one after",
+      );
+    }
+    const age = freshness(status.recorded_at, receipt.issued_at, maxAge);
+    checks.authority.failures.push(...age.failures);
+    checks.authority.undecidable.push(...age.undecidable);
+    return;
+  }
+
+  if (typeof schema === "string" && V3_SCHEMAS.includes(schema)) {
+    const leaves = receipt.leaves;
+    if (!Array.isArray(leaves) || leaves.length === 0) {
+      checks.integrity.undecidable.push("receipt carries no leaves");
+      return;
+    }
+    const domain = isObject(receipt.merkle_domain) ? receipt.merkle_domain : {};
+    if (domain.leaf_prefix !== "nti-s5-leaf-v1:" || domain.node_prefix !== "nti-s5-node-v1:") {
+      checks.integrity.undecidable.push("merkle_domain does not name this project's prefixes");
+      return;
+    }
+    const hexLeaves = leaves.map((leaf) => text(leaf) ?? "");
+    const expected = merkleRoot(hexLeaves);
+    if (receipt.merkle_root !== expected) {
+      checks.integrity.failures.push(`merkle root is ${canonicalText(receipt.merkle_root ?? null)}, recomputed ${expected}`);
+    }
+    if (!signatureVerifies(algorithm!, publicKey, value, body)) {
+      checks.integrity.failures.push(`${algorithm} signature does not verify over the receipt body`);
+    }
+    return;
+  }
+
+  checks.integrity.undecidable.push(`schema ${JSON.stringify(schema ?? null)} is not one this tool implements`);
+}
+
+export interface Report {
+  verdict: string;
+  integrity: string;
+  authority: string;
+  anchor: string | null;
+  clearing: string | null;
+  failures: string[];
+  undecidable: string[];
+  notes: string[];
+  exit: number;
+  profile: string | null;
+}
+
+export function verify(receiptText: string, publicKey: Uint8Array, options: Options = {}): Report {
+  const parsed = parseStrict(receiptText);
+  if (!isObject(parsed)) throw new JsonSyntaxError("receipt is not a JSON object");
+  const checks = new Checks();
+  const declared = text(parsed.profile);
+  const requested = options.profile;
+
+  if (requested === V4 && declared === undefined) {
+    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks);
+  } else if (requested && requested !== declared) {
+    checks.integrity.undecidable.push(outOfScope(declared, parsed, requested));
+  } else if (declared === PROFILE_WIMSE_V1) {
+    checkWimseV1(parsed, publicKey, checks);
+  } else if (declared === PROFILE_WIMSE_V2) {
+    checkWimseV2Plus(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, PROFILE_WIMSE_V2, checks);
+  } else if (declared === PROFILE_WIMSE_V3) {
+    checkWimseV3(parsed, publicKey, options, checks);
+  } else if (declared !== undefined) {
+    checks.integrity.undecidable.push(outOfScope(declared, parsed, requested));
+  } else {
+    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks);
+  }
+
+  const verdict = checks.finalVerdict;
+  return {
+    verdict,
+    integrity: checks.integrityVerdict,
+    authority: checks.authorityVerdict,
+    anchor: checks.anchorVerdict,
+    clearing: checks.clearingVerdict,
+    failures: checks.failures,
+    undecidable: checks.undecidable,
+    notes: [...checks.notes, ...checks.integrity.notes, ...checks.authority.notes, ...(checks.anchor?.notes ?? []), ...(checks.clearing?.notes ?? [])],
+    exit: exitFor(verdict),
+    profile: declared ?? null,
+  };
+}
+
+export { DuplicateKeyError, JsonSyntaxError, hexToBytes, bytesToHex };
