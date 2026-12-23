@@ -276,7 +276,7 @@ adjudicated, so a crash between requests loses nothing that was already reported
 The insert is the check for consumption and idempotency, so a retry after a crash
 cannot consume an authorisation twice.
 
-Demonstration: `test_the_receiver_remembers_across_a_restart` and
+Demonstration: `test_the_memory_survives_a_restart` and
 `test_two_threads_racing_for_one_authorisation_yield_one_winner`.
 
 Residual: the file can be deleted, restored from an old backup, or edited by
