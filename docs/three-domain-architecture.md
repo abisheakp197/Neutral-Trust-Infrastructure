@@ -256,33 +256,58 @@ Closing that needs a new receipt profile with an authority-digest slot, which is
 breaking change for every published root. It is proposed in section 7, not
 implemented.
 
-## 7. Proposed, not implemented
+## 7. Implemented since the first draft
+
+1. **Delegation signatures.** `nti.delegation/2` carries an ML-DSA-87 signature
+   over the canonical body, with the key id inside the document and the key itself
+   resolved from the receiver's own list. `nti.delegation/1` still parses; a
+   receiver that requires a signature refuses v1. Signing the body rather than the
+   document is what makes the check possible: the signature cannot be inside the
+   bytes it signs.
+2. **An HTTPS exchange service** (`nti_domain.service` and `.client`). POST a
+   bundle, receive the same report the command line produces. TLS with a
+   self-signed certificate that the client pins; see `three-domain-service.md`.
+3. **Persistent receiver state** (`nti_domain.state`, SQLite): replay memory,
+   consumed authorisations, served requests, issued reports. Survives restarts,
+   tolerates threads, and the insert is the check in each case.
+4. **Neutral vectors** (`interop/three-domain/cases.json`): eight delegation cases,
+   three replay cases, six reconciliation cases, with a committed test key so the
+   signatures are checkable without this repository's code.
+5. **A key provider seam** (`nti_domain.keys`): `FileKeyProvider` refuses a private
+   key readable beyond its owner; `MemoryKeyProvider` exists for tests. This is a
+   seam for an HSM, not an HSM.
+
+## 7.1 Still proposed, not implemented
 
 1. `nti.receipt.pq/5` with an authority slot: a fifth Merkle leaf committing to
    `sha256(canonical(authorization))`, so a receipt alone can be checked against a
    presented authority without trusting the transport. Needs a new profile, a new
    root recipe, and a migration story for `/4`.
-2. Delegation signatures: `nti.delegation/1` is a plain document here. A
-   deployment needs it signed by the delegator, which means choosing an algorithm
-   (ML-DSA for consistency, or Ed25519 to match the authorisation) and adding the
-   signature to the schema. Left open on purpose.
-3. Revocation distribution: the trust store carries `revoked_at` and the verifier
+2. Revocation distribution: the trust store carries `revoked_at` and the verifier
    honours it, but nothing distributes updates. A deployment needs a signed
    revocation feed with its own freshness rule.
-4. A second verifier implementation for `/4`: `nti-neutral` cross-checks the WIMSE
+3. A second verifier implementation for `/4`: `nti-neutral` cross-checks the WIMSE
    profiles against independent implementations. The base `/4` shape has one
    implementation, which is an honest gap, not a defect.
+4. Mutual TLS, request signing at the transport layer, rate limiting and
+   backpressure on the service. None of them exist; all of them are ordinary
+   engineering, and none is claimed.
 
 ## 8. Known limitations
 
-* The demonstrations use file transport. There is no HTTP exchange service; the
-  bundle format is the contract, and a service would be a wrapper around it.
-* `run/` holds demonstration private keys in plain files. A deployment uses an
-  HSM. Nothing here pretends otherwise.
+* The service is single-node. Two receivers with two databases each accept the
+  same receipt once; a shared ordered log is what would close that, and there is
+  none here.
+* `run/` holds demonstration private keys in plain files, mode 0600. The key
+  provider refuses anything wider, and that is the extent of the protection: a
+  deployment uses an HSM or a KMS behind the same interface.
+* The TLS certificate is self-signed and pinned by delivery. That authenticates
+  the receiver to a producer that already has the certificate; it is not a public
+  key infrastructure.
 * The meter can be wrong or dishonest. Only a second independent observation, or
   the consumer's own measurement, catches it.
-* The delegation document is not signed (section 7.2), so its integrity rests on
-  the transport. Its effect is still bound cryptographically, because the receipt
-  commits to the delegated digest.
+* A delegation signature proves who issued the delegation. It does not prove the
+  delegator was entitled to delegate, which is the authorisation layer's job, and
+  that layer is still Ed25519.
 * `nti-three-domain` resolves the repository's `integrations/agentic-datacenter`
   modules by path. That is a packaging compromise, not an architectural choice.

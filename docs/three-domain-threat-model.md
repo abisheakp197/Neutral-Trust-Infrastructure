@@ -113,9 +113,12 @@ the verifier checks again from the delegation, not from the receipt.
 Demonstration: domain 2 `wrong-delegate`, `expired`, `chain-too-wide`,
 `delegation_scope` in the `stale` case.
 
-Residual: the delegation document is not signed, so an attacker who can modify it
-in transit can widen it. Its effect digest is still bound by the receipt, which
-limits the damage to scope and timing rather than to the effect itself.
+Residual: a delegator that signs a wider scope than it should. The signature
+proves who issued the delegation, not that they were entitled to issue it; the
+authorisation layer answers the second question, and it is Ed25519 (see T13).
+
+Demonstration of the signature itself: `tampered-delegation` (signed, then widened:
+`delegation_signature` FAIL) and `unsigned-delegation` (refused before acting).
 
 ### T7. Replay of evidence
 
@@ -128,9 +131,10 @@ receiver, never to the producer.
 Demonstration: domain 1 `replay` (PASS then FAIL), domain 2 `replayed`, domain 3
 section 5 of its demo.
 
-Residual: a receiver that loses its memory accepts a replay. The memory is
-single-node in these demonstrations; a distributed deployment needs a shared,
-ordered log, which is not implemented.
+Residual: a receiver that loses its memory accepts a replay. The SQLite store in
+`nti_domain.state` survives a restart, which removes the accidental case, and it
+is still single-node: two receivers with two databases each accept the same
+receipt once. Closing that needs a shared, ordered log, which is not implemented.
 
 ### T8. Duplicate work behind a repeated request
 
@@ -246,3 +250,36 @@ python -m pytest tests/three-domain-interop -v
 A threat listed here without a corresponding case would be a claim this document
 cannot support. Where that happens, the entry says "residual" instead of naming a
 test.
+
+### T15. Interception or impersonation of the exchange
+
+*Goal:* read the evidence, or answer in place of the receiver.
+
+Mechanism: TLS on the exchange service, with the receiver's certificate pinned by
+the producer. The client refuses to construct against an `https://` URL without a
+CA file, so an unverified connection is a decision, not a default.
+
+Demonstration: `packages/nti-three-domain/tests/test_service.py`, including a test
+that a certificate from a different receiver is refused.
+
+Residual: the certificate is self-signed, so trust arrives by delivery. There is no
+mutual TLS and the service does not authenticate the producer. Nothing here
+protects against a party that can already read the filesystem, and the evidence
+signatures remain the only protection that survives a compromised transport.
+
+### T16. Loss of the receiver's memory
+
+*Goal:* make the receiver forget what it has already accepted.
+
+Mechanism: the state lives in one SQLite file with WAL, written as each request is
+adjudicated, so a crash between requests loses nothing that was already reported.
+The insert is the check for consumption and idempotency, so a retry after a crash
+cannot consume an authorisation twice.
+
+Demonstration: `test_the_receiver_remembers_across_a_restart` and
+`test_two_threads_racing_for_one_authorisation_yield_one_winner`.
+
+Residual: the file can be deleted, restored from an old backup, or edited by
+anyone with write access. There is no append-only log and no signature over the
+state itself. A receiver whose state is untrusted is a receiver that accepts
+replays, and no amount of evidence checking changes that.

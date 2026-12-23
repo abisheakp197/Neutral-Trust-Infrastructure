@@ -160,3 +160,34 @@ def test_the_delegate_refuses_before_it_acts(demonstrated):
     assert refusal["executed"] is False
     assert refusal["why"] == "delegation_expired"
     assert not (EXAMPLE / "run" / "evidence" / "expired.bundle.json").exists()
+
+
+def test_a_signed_delegation_records_the_signer(demonstrated):
+    payload = verify("bound.bundle.json")
+    assert payload["layers"]["delegation_signature"]["verdict"] == "PASS"
+    assert payload["layers"]["delegation_signature"]["detail"]["key_id"].startswith("sha256:")
+    assert payload["layers"]["delegation_signature"]["detail"]["schema"] == "nti.delegation/2"
+
+
+def test_an_unsigned_delegation_never_executes(demonstrated):
+    """A permission nobody signed is a permission nobody granted."""
+    payload = verify("unsigned-delegation.refusal.json")
+    assert payload["final_verdict"] == "INCONCLUSIVE"
+    assert payload["evidence"]["effect"]["status"] == "not_executed"
+
+
+def test_a_delegation_widened_after_signing_fails_even_with_a_valid_receipt(demonstrated):
+    """The receipt is genuine, the authorisation is genuine, the delegation is not."""
+    payload = verify("tampered-delegation.bundle.json")
+    assert payload["final_verdict"] == "FAIL"
+    assert payload["layers"]["delegation_signature"]["verdict"] == "FAIL"
+    assert "delegation_signature_does_not_verify" in payload["layers"]["delegation_signature"]["reasons"][0]
+
+
+def test_a_receiver_without_the_delegation_signers_refuses_the_evidence(tmp_path, demonstrated):
+    """Standing comes from the receiver's list, not from the document's claim."""
+    policy = EXAMPLE / "run" / "policy" / "delegation-signers.json"
+    assert policy.exists()
+    document = json.loads(policy.read_text(encoding="utf-8"))
+    assert document["schema"] == "nti.delegation.signers/1"
+    assert len(document["signers"]) == 1

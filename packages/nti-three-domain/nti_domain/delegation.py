@@ -39,7 +39,9 @@ from typing import Any, Mapping
 
 from .receipts import digest_of_effect
 
-SCHEMA = "nti.delegation/1"
+SCHEMA_V1 = "nti.delegation/1"
+SCHEMA = "nti.delegation/2"
+SCHEMAS = (SCHEMA_V1, SCHEMA)
 REQUIRED = (
     "delegation_id",
     "delegator",
@@ -61,6 +63,9 @@ PARENT_MISMATCH = "parent_delegation_mismatch"
 CHILD_WIDER_THAN_PARENT = "child_delegation_wider_than_parent"
 ALREADY_USED = "delegation_already_used"
 MALFORMED = "delegation_is_malformed"
+UNSIGNED = "delegation_is_unsigned"
+BAD_SIGNATURE = "delegation_signature_does_not_verify"
+UNKNOWN_SIGNER = "delegation_signer_not_known"
 UNKNOWN_DELEGATION = "no_delegation_presented"
 BOUND = "delegation_bound"
 
@@ -81,6 +86,8 @@ class Delegation:
     expires_at_ms: int
     parent_delegation_id: str | None = None
     authorization_id: str | None = None
+    signed: bool = False
+    signature_key_id: str | None = None
     raw: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -98,14 +105,76 @@ class Delegation:
         return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def body_of(document: Mapping[str, Any]) -> dict:
+    """The document as signed: everything except the signature itself."""
+    return {name: value for name, value in document.items() if name != "signature"}
+
+
+def sign(document: Mapping[str, Any], *, key) -> dict:
+    """Return a signed copy, as `nti.delegation/2`.
+
+    Signing the body rather than the whole document is what makes the signature
+    checkable by anyone: the signature cannot be inside the bytes it signs.
+    """
+    from .receipts import canonical_bytes, key_id_of
+
+    body = body_of(document)
+    body["schema"] = SCHEMA
+    signature = key.sign_bytes(canonical_bytes(body))
+    return {
+        **body,
+        "signature": {"alg": "ML-DSA-87", "value": signature.hex(), "key_id": key_id_of(key)},
+    }
+
+
+def verify_signature(document: Mapping[str, Any], *, public_key_hex: str) -> tuple[bool, str]:
+    """Check the signature over the body. Returns (ok, detail)."""
+    from . import verify as verify_module
+    from .receipts import canonical_bytes
+
+    signature = document.get("signature")
+    if not isinstance(signature, Mapping) or not isinstance(signature.get("value"), str):
+        return False, f"{UNSIGNED}: the delegation carries no signature"
+    try:
+        report = verify_module.verify_signature(
+            public_key_hex=public_key_hex,
+            message=canonical_bytes(body_of(document)),
+            signature_hex=signature["value"],
+        )
+    except verify_module.MalformedEvidence as exc:
+        return False, f"{BAD_SIGNATURE}: {exc}"
+    if report.get("evidence_verdict") != "PASS":
+        return False, (
+            f"{BAD_SIGNATURE}: the signature over the delegation body does not verify under "
+            f"the key the delegator is known by"
+        )
+    return True, ""
+
+
+def resolve_signer(document: Mapping[str, Any], signers: Mapping[str, str] | None) -> tuple[str | None, str]:
+    """Which key should have signed this, according to the receiver's list."""
+    signature = document.get("signature")
+    key_id = signature.get("key_id") if isinstance(signature, Mapping) else None
+    if not signers:
+        return None, "the receiver named no delegation signers"
+    if key_id and key_id in signers:
+        return signers[key_id], ""
+    return None, (
+        f"{UNKNOWN_SIGNER}: the delegation was signed by {key_id!r}, which is not in the "
+        f"receiver's list of {len(signers)} delegation signers"
+    )
+
+
 def parse(document: Any) -> Delegation:
     if not isinstance(document, Mapping):
         raise DelegationError(MALFORMED + ": a delegation is an object")
     missing = [name for name in REQUIRED if name not in document]
     if missing:
         raise DelegationError(f"{MALFORMED}: missing {', '.join(missing)}")
-    if document.get("schema") != SCHEMA:
-        raise DelegationError(f"{MALFORMED}: schema is {document.get('schema')!r}, expected {SCHEMA}")
+    if document.get("schema") not in SCHEMAS:
+        raise DelegationError(
+            f"{MALFORMED}: schema is {document.get('schema')!r}, expected one of {list(SCHEMAS)}"
+        )
     for name in ("issued_at_ms", "expires_at_ms"):
         if type(document[name]) is not int:
             raise DelegationError(f"{MALFORMED}: {name} is not an integer")
@@ -132,6 +201,9 @@ def parse(document: Any) -> Delegation:
         expires_at_ms=document["expires_at_ms"],
         parent_delegation_id=document.get("parent_delegation_id"),
         authorization_id=document.get("authorization_id"),
+        signed=isinstance(document.get("signature"), Mapping),
+        signature_key_id=(document.get("signature") or {}).get("key_id")
+        if isinstance(document.get("signature"), Mapping) else None,
         raw=dict(document),
     )
 
@@ -143,6 +215,32 @@ class Decision:
     detail: str = ""
     operation: str | None = None
     units: int | None = None
+
+
+def parse_checked(
+    document: Any,
+    *,
+    signers: Mapping[str, str] | None = None,
+    require_signature: bool = True,
+) -> Delegation:
+    """Parse, and require that the delegator signed it.
+
+    A delegation is a permission. An unsigned one is a permission that anybody
+    who can write to the transport can grant themselves, so a receiver that
+    accepts unsigned delegations has no delegation control at all.
+    """
+    if not isinstance(document, Mapping):
+        raise DelegationError(MALFORMED + ": a delegation is an object")
+    if require_signature and not isinstance(document.get("signature"), Mapping):
+        raise DelegationError(f"{UNSIGNED}: the receiver requires a signed delegation")
+    if isinstance(document.get("signature"), Mapping):
+        public_key_hex, why = resolve_signer(document, signers)
+        if public_key_hex is None:
+            raise DelegationError(why)
+        ok, detail = verify_signature(document, public_key_hex=public_key_hex)
+        if not ok:
+            raise DelegationError(detail)
+    return parse(document)
 
 
 def evaluate(

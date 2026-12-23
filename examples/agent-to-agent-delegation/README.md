@@ -8,7 +8,7 @@ Three documents, three signers, three checks:
 
 | Document | Signed by | Algorithm | Answers |
 |---|---|---|---|
-| delegation (`nti.delegation/1`) | agent A, implicitly by issuing it | — | what may be done, by whom, until when, on what effect |
+| delegation (`nti.delegation/2`) | agent A | ML-DSA-87 | what may be done, by whom, until when, on what effect |
 | authorisation (`agentic_datacenter.action_authorization/1`) | a named person | Ed25519 | this exact action, these exact arguments, once |
 | receipt (`nti.receipt.pq/4`) | agent B | ML-DSA-87 | what B did, committed to by a Merkle root |
 
@@ -61,6 +61,8 @@ python verify_execution.py --bundle run/evidence/bound.bundle.json --json
   stale                              FAIL          expected FAIL          ok
   replayed                           PASS          expected PASS          ok
   replayed                           FAIL          expected FAIL          ok
+  unsigned-delegation                INCONCLUSIVE  expected INCONCLUSIVE  ok
+  tampered-delegation                FAIL          expected FAIL          ok
   forged-authorization               FAIL          expected FAIL          ok
 ```
 
@@ -76,6 +78,11 @@ python verify_execution.py --bundle run/evidence/bound.bundle.json --json
   verifier fails it at four layers: integrity (expected effect), effect binding,
   authorisation, and delegation.
 * **stale** — the same valid receipt, verified after the delegation expired.
+* **unsigned-delegation** — A did not sign the delegation, so B refuses to act on
+  it. An unsigned delegation is a permission anyone on the transport could write.
+* **tampered-delegation** — A signed it, then a field was widened. The receipt is
+  genuine, the authorisation is genuine, and the `delegation_signature` layer is
+  the only thing standing between the widened scope and a PASS.
 * **forged-authorization** — the receipt is genuine and the authorisation's
   signature was altered; only the authorisation layer fails.
 

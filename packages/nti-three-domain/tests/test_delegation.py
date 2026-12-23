@@ -11,7 +11,8 @@ EFFECT = {"order_id": "ORD-1041", "units": 2400}
 
 def document(**overrides):
     base = {
-        "schema": delegation.SCHEMA,
+        # The unsigned form is v1; signing promotes it to v2.
+        "schema": delegation.SCHEMA_V1,
         "delegation_id": "dlg-1",
         "parent_delegation_id": None,
         "delegator": "agent:planner@org:alpha",
@@ -175,3 +176,71 @@ def test_a_matching_receipt_binds():
     decision = delegation.bind_receipt(parsed, receipt)
     assert decision.ok
     assert decision.why == delegation.BOUND
+
+
+# -- signing -------------------------------------------------------------
+
+from ube_foundation import PqcKeyPair  # noqa: E402
+
+PLANNER = PqcKeyPair()
+
+
+def signed(**overrides):
+    return delegation.sign(document(**overrides), key=PLANNER)
+
+
+def test_signing_moves_the_document_to_schema_2_and_records_the_key():
+    document_ = signed()
+    assert document_["schema"] == delegation.SCHEMA == "nti.delegation/2"
+    assert document_["signature"]["alg"] == "ML-DSA-87"
+    assert document_["signature"]["key_id"] == receipts.key_id_of(PLANNER)
+    assert delegation.parse(document_).signed is True
+
+
+def test_a_signed_delegation_parses_when_the_signer_is_known():
+    signers = {receipts.key_id_of(PLANNER): PLANNER.public_key_hex()}
+    parsed = delegation.parse_checked(signed(), signers=signers)
+    assert parsed.signed is True
+    assert parsed.delegation_id == "dlg-1"
+
+
+def test_an_unsigned_delegation_is_refused_when_a_signature_is_required():
+    with pytest.raises(delegation.DelegationError, match="delegation_is_unsigned"):
+        delegation.parse_checked(document(), signers={}, require_signature=True)
+
+
+def test_an_unsigned_delegation_is_accepted_when_the_receiver_does_not_require_one():
+    assert delegation.parse_checked(document(), signers={}, require_signature=False).signed is False
+
+
+def test_a_delegation_widened_after_signing_does_not_verify():
+    tampered = signed()
+    tampered["scope"]["max_units"] = 9000
+    signers = {receipts.key_id_of(PLANNER): PLANNER.public_key_hex()}
+    with pytest.raises(delegation.DelegationError, match="delegation_signature_does_not_verify"):
+        delegation.parse_checked(tampered, signers=signers)
+
+
+def test_a_delegation_signed_by_a_stranger_is_refused():
+    stranger = PqcKeyPair()
+    document_ = delegation.sign(document(), key=stranger)
+    signers = {receipts.key_id_of(PLANNER): PLANNER.public_key_hex()}
+    with pytest.raises(delegation.DelegationError, match="delegation_signer_not_known"):
+        delegation.parse_checked(document_, signers=signers)
+
+
+def test_a_signature_over_a_different_body_does_not_transfer():
+    """A signature is over the bytes it signs, not over a document id."""
+    first = signed(delegation_id="dlg-1")
+    second = signed(delegation_id="dlg-2")
+    second["signature"] = first["signature"]
+    signers = {receipts.key_id_of(PLANNER): PLANNER.public_key_hex()}
+    with pytest.raises(delegation.DelegationError, match="delegation_signature_does_not_verify"):
+        delegation.parse_checked(second, signers=signers)
+
+
+def test_signing_does_not_mutate_the_input_document():
+    original = document()
+    delegation.sign(original, key=PLANNER)
+    assert "signature" not in original
+    assert original["schema"] == delegation.SCHEMA_V1

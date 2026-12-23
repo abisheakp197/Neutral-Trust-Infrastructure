@@ -128,6 +128,22 @@ def read_json(path: Path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def planner_key():
+    return load_or_create_agent_key("agent-planner")
+
+
+def signers_for(key) -> dict:
+    """key_id -> public key, the shape the delegation check expects."""
+    return {receipts.key_id_of(key): key.public_key_hex()}
+
+
+def sign_delegation(document: dict, *, key=None) -> dict:
+    """Agent A signs what it is willing to have done."""
+    from nti_domain import delegation as delegation_module
+
+    return delegation_module.sign(document, key=key or planner_key())
+
+
 def delegation_document(
     *,
     delegation_id: str,

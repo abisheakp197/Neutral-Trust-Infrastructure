@@ -1,7 +1,8 @@
 # Quickstart: run all three domains
 
-Ten minutes, no network, no services. Each domain is two to four programs that
-write files into their own `run/` directory and read nothing from each other.
+Ten minutes, no network access, one local HTTPS service on loopback. Each domain is
+two to four programs that write files into their own `run/` directory and read
+nothing from each other.
 
 ## 0. Prepare
 
@@ -126,7 +127,69 @@ Add `--json` for the machine-readable form, and
 receipt commits to against one you supply. A different digest is a `FAIL`, and
 the message names both.
 
-## 6. Clean up
+## 6. Over HTTPS instead of files
+
+The exchange service accepts a bundle and answers with the same report the command
+line produces. `Receiver` reads one policy file: the trust store, the domain, the
+evidence it requires, and the replay policy.
+
+```console
+cd /workspace/nti
+.venv/bin/python - <<'DEMO'
+import json, pathlib
+from nti_domain import client, service, state, transport
+
+work = pathlib.Path("/tmp/exchange")
+work.mkdir(exist_ok=True)
+policy = work / "policy.json"
+policy.write_text(json.dumps({
+    "schema": "nti.receiver.policy/1",
+    "policy_id": "quickstart",
+    "domain": "org-to-org",
+    # The example's own policy wraps its trust store; the receiver wants the
+    # trust store itself, not the wrapper.
+    "trust_store": json.loads(pathlib.Path(
+        "examples/organization-evidence-exchange/run/trust/org-beta-policy.json"
+    ).read_text())["trust_store"],
+}))
+
+database = state.Database(work / "state.db")
+certificate, key_file = service.make_self_signed_certificate(work / "tls")
+http = service.EvidenceServer(
+    ("127.0.0.1", 0),
+    service.EvidenceService(service.Receiver.load(policy), database),
+    certfile=certificate,
+    keyfile=key_file,
+)
+http.run_in_thread()
+
+api = client.EvidenceClient(http.url, ca_file=certificate)
+bundle = transport.read("examples/organization-evidence-exchange/run/bundles/clean.json")
+print(api.submit(bundle)["final_verdict"])
+print(api.submit(bundle)["duplicate"])
+http.stop()
+database.close()
+DEMO
+```
+
+Expected: `PASS` then `True`. The second submission is the same bundle, so the
+stored report comes back and nothing is adjudicated twice. A receipt presented in a
+*different* bundle is a replay, and the receiver's memory fails it.
+
+`three-domain-service.md` documents the endpoints, why a `FAIL` verdict returns
+`200`, and what the receiver remembers.
+
+## 7. Replay the published vectors
+
+```console
+.venv/bin/python -m pytest tests/three-domain-interop/test_vectors.py -v
+```
+
+Eight delegation cases, three replay cases, six reconciliation cases, in
+`interop/three-domain/cases.json`. A change in behaviour has to change that file on
+purpose, which is the point of pinning it.
+
+## 8. Clean up
 
 Every `run/` directory is generated and gitignored. To start over:
 
@@ -142,6 +205,7 @@ if you run it. Do not run it while preparing a change; the vectors are pinned.
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| `trust_store must be an object with an 'issuers' list` | a whole example policy was passed where a trust store belongs | take the `trust_store` member of the example policy |
 | `ModuleNotFoundError: nti_domain` | package not installed and example run from elsewhere | run the demo from its own directory, or `pip install -e packages/nti-three-domain` |
 | `INCONCLUSIVE` where you expected `PASS` | usually a missing observation or a missing authorisation | read the `reasons` of the layer that is not `PASS` |
 | `FAIL` on the `replay` layer | the receiver has seen this receipt before | use a fresh `--replay-state` file |

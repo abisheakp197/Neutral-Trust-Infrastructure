@@ -26,7 +26,15 @@ import common
 
 sys.path.insert(0, str(common.REPO / "packages" / "nti-three-domain"))
 
-from nti_domain import epistemics, receipts, replay, transport, trust, verify  # noqa: E402
+from nti_domain import (  # noqa: E402
+    epistemics,
+    receipts,
+    reconciliation,
+    replay,
+    transport,
+    trust,
+    verify,
+)
 
 MATCHED = "MATCHED"
 MISMATCH = "MISMATCH"
@@ -145,8 +153,6 @@ def reconcile(name: str, *, replay_path: Path | None = None) -> dict:
         output_matches = receipts.digest_of_effect(effect_record) == effect.get("payload_hash")
 
     receipt_verified = result.final == verify.PASS
-    reasons = []
-    state = MATCHED
     result.layers.append(
         verify.Layer(
             "effect_binding",
@@ -158,47 +164,25 @@ def reconcile(name: str, *, replay_path: Path | None = None) -> dict:
             {"expected_request_digest": expected, "signed_effect": effect.get("payload_hash")},
         )
     )
-    if not receipt_verified:
-        state = MISMATCH
-        reasons.append(
-            f"the receipt does not verify ({result.layer('integrity').verdict} integrity, "
-            f"{result.layer('issuer_trust').verdict} issuer trust)"
-        )
-    if output_matches is False:
-        state = MISMATCH
-        reasons.append(
-            "the output the provider delivered is not the output its receipt commits to: "
-            f"delivered {receipts.digest_of_effect(delivered_output)}, "
-            f"receipt effect {effect.get('payload_hash')}"
-        )
 
     observed_units = observation.get("units_observed")
-    if not observation["present"]:
-        if state == MATCHED:
-            state = UNVERIFIED
-        reasons.append(
-            "no independent observation was presented, so the delivered quantity rests on the "
-            "provider's own account"
-        )
-    elif not observation["verified"]:
-        if state == MATCHED:
-            state = UNVERIFIED
-        reasons.append(f"the observation could not be relied on: {observation['why']}")
-    else:
-        if isinstance(observed_units, int) and observed_units < contract["quantity"] - contract.get(
-            "tolerance_units", 0
-        ):
-            state = DISPUTED if claimed_units and claimed_units > observed_units else MISMATCH
-            reasons.append(
-                f"the meter measured {observed_units} {contract['unit']}, the contract is for "
-                f"{contract['quantity']}, and the provider claims {claimed_units}"
-            )
-        elif isinstance(observed_units, int) and observed_units > contract["quantity"]:
-            state = MISMATCH
-            reasons.append(
-                f"the meter measured {observed_units} {contract['unit']}, more than the "
-                f"{contract['quantity']} contracted: the consumer is being asked to accept more than it asked for"
-            )
+    comparison = reconciliation.compare(
+        contracted=contract["quantity"],
+        unit=contract["unit"],
+        tolerance=contract.get("tolerance_units", 0),
+        claimed=claimed_units,
+        observed=observation.get("units_observed"),
+        observation_present=observation["present"],
+        observation_verified=observation["verified"],
+        observation_why=observation["why"],
+        output_matches=output_matches,
+        receipt_verified=receipt_verified,
+        receipt_note=(
+            f"{result.layer('integrity').verdict} integrity, "
+            f"{result.layer('issuer_trust').verdict} issuer trust"
+        ),
+    )
+    state = comparison["state"]
 
     facts = {
         "provider_claim": epistemics.claim(
@@ -236,8 +220,9 @@ def reconcile(name: str, *, replay_path: Path | None = None) -> dict:
         "contract_id": contract["contract_id"],
         "request_id": request["request_id"],
         "state": state,
-        "exit_code": EXIT[state],
-        "reasons": reasons or ["the verified claim and the verified observation agree with the contract"],
+        "exit_code": comparison["exit_code"],
+        "codes": comparison["codes"],
+        "reasons": comparison["reasons"],
         "quantities": {
             "contracted": contract["quantity"],
             "claimed": claimed_units,

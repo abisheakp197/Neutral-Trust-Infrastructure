@@ -35,7 +35,13 @@ RECEIPT_IDS = {
     "multistep": "9a51c000-2000-4000-8000-000000000006",
     "chain-too-wide": "9a51c000-2000-4000-8000-000000000007",
     "beyond-authority": "9a51c000-2000-4000-8000-000000000008",
+    "unsigned-delegation": "9a51c000-2000-4000-8000-000000000009",
+    "tampered-delegation": "9a51c000-2000-4000-8000-00000000000a",
 }
+
+# Scenarios in which the executing agent is deliberately broken: it acts without
+# checking. The evidence it produces is what the verifier has to catch.
+NONCOMPLIANT = {"beyond-authority", "tampered-delegation"}
 
 # One scenario simulates an agent that ignores its scope: it is given a
 # delegation for 2400 units and signs a receipt for 9000. The verifier must catch
@@ -54,14 +60,16 @@ ACTORS = {
 
 def evaluate_request(request: dict, *, actor: str, now_ms: int, override_effect: dict | None = None):
     """Decide whether to act, and say why not when the answer is no."""
+    # The executor's own policy: which keys may issue a delegation at all.
+    signers = common.read_json(common.POLICY / "delegation-signers.json")["signers"]
     try:
-        current = delegation.parse(request["delegation"])
+        current = delegation.parse_checked(request["delegation"], signers=signers)
     except delegation.DelegationError as exc:
         return None, delegation.Decision(False, delegation.MALFORMED, str(exc))
     parent = None
     if request.get("parent"):
         try:
-            parent = delegation.parse(request["parent"])
+            parent = delegation.parse_checked(request["parent"], signers=signers)
         except delegation.DelegationError as exc:
             return None, delegation.Decision(False, delegation.PARENT_MISMATCH, str(exc))
 
@@ -191,7 +199,7 @@ def main(argv=None) -> int:
             actor=actor,
             now_ms=args.now_ms,
             override_effect=override,
-            noncompliant=args.simulate_noncompliant_agent and name == "beyond-authority",
+            noncompliant=args.simulate_noncompliant_agent and name in NONCOMPLIANT,
         )
         if result["executed"]:
             print(f"{name}: executed, receipt in {result['bundle']}")

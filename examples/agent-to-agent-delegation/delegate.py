@@ -144,8 +144,32 @@ def scenario_chain_too_wide() -> tuple[str, dict]:
     return "chain-too-wide", {"delegation": child, "parent": parent, "authorization": auth}
 
 
+def scenario_unsigned() -> tuple[str, dict]:
+    """A delegation nobody signed.
+
+    Structurally perfect and cryptographically anonymous: whoever holds the
+    transport could have written it, including the agent it authorises.
+    """
+    auth = make_authorization()
+    delegation = common.delegation_document(
+        delegation_id="dlg-2026-12-22-0010", delegate=common.EXECUTOR, authorization_id=auth["id"]
+    )
+    return "unsigned-delegation", {"delegation": delegation, "authorization": auth, "unsigned": True}
+
+
+def scenario_tampered() -> tuple[str, dict]:
+    """Signed, then widened by one field after signing."""
+    auth = make_authorization()
+    delegation = common.delegation_document(
+        delegation_id="dlg-2026-12-22-0011", delegate=common.EXECUTOR, authorization_id=auth["id"]
+    )
+    return "tampered-delegation", {"delegation": delegation, "authorization": auth, "tamper": True}
+
+
 SCENARIOS = {
     "bound": scenario_bound,
+    "unsigned-delegation": scenario_unsigned,
+    "tampered-delegation": scenario_tampered,
     "without-authorization": scenario_without_authorization,
     "authorization-for-another-action": scenario_authorization_for_another_action,
     "expired": scenario_expired,
@@ -165,10 +189,27 @@ def main(argv=None) -> int:
         common.publish_public_key(common.agent_key_name(actor))
     _, approver_public = common.load_or_create_approver_key()
     common.write_json(common.POLICY / "approver-signers.json", {"signers": [common.approver_signer(approver_public)]})
+    planner = common.planner_key()
+    common.publish_public_key("agent-planner")
+    common.write_json(
+        common.POLICY / "delegation-signers.json",
+        {"schema": "nti.delegation.signers/1", "signers": common.signers_for(planner)},
+    )
 
     wanted = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
     for name in wanted:
         label, document = SCENARIOS[name]()
+        # Agent A signs every delegation it issues. An unsigned delegation is a
+        # permission anybody on the transport could have written.
+        unsigned = document.pop("unsigned", False)
+        tamper = document.pop("tamper", False)
+        document["delegation"] = common.sign_delegation(document["delegation"])
+        if document.get("parent"):
+            document["parent"] = common.sign_delegation(document["parent"])
+        if unsigned:
+            document["delegation"].pop("signature", None)
+        if tamper:
+            document["delegation"]["scope"]["max_units"] = 9000
         path = common.write_json(common.REQUESTS / f"{label}.json", document)
         print(f"agent A wrote {path.relative_to(common.HERE)}")
     return 0

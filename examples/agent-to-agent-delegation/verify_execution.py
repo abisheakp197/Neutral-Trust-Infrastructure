@@ -63,24 +63,34 @@ def verify_bundle(path: Path, *, now_ms: int = common.NOW_MS, replay_path: Path 
     receipt = bundle.receipt
     attachments = bundle.attachments
 
+    signers = common.read_json(common.POLICY / "delegation-signers.json")["signers"]
     try:
-        current = delegation.parse(attachments.get("delegation"))
+        current = delegation.parse_checked(attachments.get("delegation"), signers=signers)
     except delegation.DelegationError as exc:
-        result = verify.Result(
+        # An unsigned or badly signed delegation under a policy that requires
+        # signatures is a definite refusal. A structurally broken one is not.
+        definite = str(exc).startswith(
+            (delegation.UNSIGNED, delegation.BAD_SIGNATURE, delegation.UNKNOWN_SIGNER)
+        )
+        layer = verify.Layer(
+            "delegation_signature",
+            verify.FAIL if definite else verify.INCONCLUSIVE,
+            [str(exc)],
+        )
+        return verify.Result(
             domain="agent-to-agent",
             receipt_id=receipt.get("receipt_id"),
             issuer=receipts.issuer_of(receipt),
-            layers=[verify.Layer("delegation", verify.INCONCLUSIVE, [str(exc)])],
+            layers=[layer],
             evidence={"effect": {"status": "provider_claim_only", "confirmed": False}},
         )
-        return result
 
     parent = None
     if attachments.get("parent_delegation"):
         try:
-            parent = delegation.parse(attachments["parent_delegation"])
+            parent = delegation.parse_checked(attachments["parent_delegation"], signers=signers)
         except delegation.DelegationError as exc:
-            current_error = verify.Layer("delegation", verify.INCONCLUSIVE, [str(exc)])
+            current_error = verify.Layer("delegation_signature", verify.FAIL, [str(exc)])
             return verify.Result(
                 domain="agent-to-agent",
                 receipt_id=receipt.get("receipt_id"),
@@ -110,6 +120,15 @@ def verify_bundle(path: Path, *, now_ms: int = common.NOW_MS, replay_path: Path 
             "now_ms": now_ms,
         },
         effect_description=f"{common.OPERATION} of {current.expected_effect}",
+    )
+
+    result.layers.append(
+        verify.Layer(
+            "delegation_signature",
+            verify.PASS,
+            [],
+            {"key_id": current.signature_key_id, "schema": current.raw.get("schema")},
+        )
     )
 
     bound = delegation.bind_receipt(current, receipt)

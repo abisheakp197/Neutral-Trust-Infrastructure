@@ -34,6 +34,13 @@ def signer_for(key, algorithm: str | None = None):
     return nti_algorithms.signer(key, algorithm)
 
 
+def load_key(path) -> "object":
+    """Read a key from the JSON that `PqcKeyPair.to_json` writes."""
+    from ube_foundation import PqcKeyPair
+
+    return PqcKeyPair.from_json(Path(path).read_text(encoding="utf-8"))
+
+
 def key_id_of(key) -> str:
     return signer_for(key).key_id()
 
