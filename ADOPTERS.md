@@ -35,6 +35,25 @@ Boundary: this is registration of one evidence bundle following a third-party ri
 It is not Linux Foundation approval, not EU AI Act compliance or certification, not an
 endorsement of every NTI claim, and not independent validation of execution reality.
 
+## Independent technical reproductions
+
+A reproduction is another party running the published tools themselves and publishing what they
+saw. It is evidence that the artefacts work outside our environment. It is not an endorsement, not
+certification, not LF approval, and not legal compliance.
+
+| Executor | Date | Scope | Report | Report SHA-256 |
+| :--- | :--- | :--- | :--- | :--- |
+| Buzz HiveLife, Hive Life Haven Inc. (Riverview, New Brunswick, Canada) | 2026-12-23 | Independent clean-environment reproduction of `nti-conformance` 0.5.0 + `ube-foundation` 0.5.1 against the public NTI vectors: PASS/FAIL/INCONCLUSIVE, self-tests, canonicalization parity, AITB instrument, and `nti-spec` vectors all matched. | [`NTI-CONFORMANCE-REPRO-2026-12-23.md`](https://github.com/Buzz-Hive-Life/agent-authority-adherence/blob/main/docs/verdicts/NTI-CONFORMANCE-REPRO-2026-12-23.md) | `2704cca28cce6775ea5970f72383bfc509079d415f82523deca06669d5589bb1` |
+
+The digest above was checked against the report as served on 2026-12-23 and matches. The report
+also records that a `tree/main/conformance/nti-receipts/` link returned 404: that suite lives on
+branch `nti-receipts-canonicalization-hardening` at `5eed7d4` in
+`abisheakp197/wimse-delegation-interop-profile`, not on its `main`.
+
+Boundary: independent technical reproduction, not endorsement, not certification, not LF approval,
+not legal compliance. It confirms the tools behave as published on one machine; it does not confirm
+that any receipt describes something that happened.
+
 ## Adding yourself
 
 If you use NTI in a product, service, or research project, open a pull request adding a row
