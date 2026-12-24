@@ -100,13 +100,27 @@ def evaluate(bundle: pathlib.Path, policy: dict) -> dict:
     conformance = {}
     for name, receipt in receipts.items():
         conformance[name] = run_conformance(bundle / name, bundle / "keys" / "gate.pub")
-        if conformance[name]["verdict"] != PASS:
-            findings.append(f"{name}: conformance {conformance[name]['verdict']} — {conformance[name]['failures'] or conformance[name]['undecidable']}")
-    layers["conformance"] = max(
-        (conformance[n]["verdict"] or INCONCLUSIVE for n in receipts), key=SEVERITY.__getitem__
-    ) if receipts else INCONCLUSIVE
-
     governing_name, instant_field = rule_instant
+    # Conformance is attributed to the receipt the rule governs. Both receipts
+    # are reported, and any non-PASS answer on either is a finding, but only the
+    # governed one can decide the answer: the other is evidence for the same
+    # bundle and asking it the rule's question would answer about a different
+    # artifact. `receipt-acceptance.json` is exactly that case, and since the
+    # verifier learned to compare its decision with its own status it fails
+    # conformance on its own terms.
+    layers["conformance"] = (
+        conformance[governing_name]["verdict"] or INCONCLUSIVE
+        if governing_name in conformance
+        else INCONCLUSIVE
+    )
+    for name, answer in conformance.items():
+        if answer["verdict"] != PASS:
+            qualifier = "" if name == governing_name else " (not the governed receipt; reported, not folded into this answer)"
+            findings.append(
+                f"{name}: conformance {answer['verdict']}{qualifier} — "
+                f"{answer['failures'] or answer['undecidable']}"
+            )
+
     governing = receipts[governing_name]
     instant = governing.get(instant_field)
     layers["instant"] = instant

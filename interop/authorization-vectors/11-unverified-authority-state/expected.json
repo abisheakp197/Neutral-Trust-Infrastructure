@@ -1,0 +1,15 @@
+{
+ "args": [
+  "--policy",
+  "authority-at-instant",
+  "--evaluate-at",
+  "2027-05-01T12:00:00Z",
+  "--authority-state",
+  "authority-state.json",
+  "--require-authorized-execution"
+ ],
+ "authorized_execution": "not_established",
+ "exit": 2,
+ "verdict": "INCONCLUSIVE",
+ "why": "no key for the snapshot's signer was supplied, so the snapshot is dropped and the revocation question is unanswered rather than answered"
+}

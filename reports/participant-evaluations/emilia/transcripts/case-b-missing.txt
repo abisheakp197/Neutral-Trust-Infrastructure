@@ -1,4 +1,4 @@
-$ ../../../.venv/bin/python evaluate.py --policy policy/authority-at-acceptance.json --bundle bundles-missing-when
+$ .venv/bin/python reports/participant-evaluations/emilia/evaluate.py --policy reports/participant-evaluations/emilia/policy/authority-at-acceptance.json --bundle reports/participant-evaluations/emilia/bundles-missing-when   # run from the repository root
 policy   policy:emilia:authority-at-acceptance/1
 instant  2027-02-10T10:30:00Z  (from gates.acceptance.issued_at)
 order    sha256:8503fc5caaf379713c6b21c7ea7f11d1445d2fc2e03cbb97a47e51eb76176502
@@ -9,11 +9,10 @@ order    sha256:8503fc5caaf379713c6b21c7ea7f11d1445d2fc2e03cbb97a47e51eb76176502
   authorised_effect      PASS
   revocation_signature   PASS
   policy                 INCONCLUSIVE
-  receipt-signing.json   conformance None (exit 1)
-  receipt-acceptance.json conformance None (exit 1)
+  receipt-signing.json   conformance PASS (exit 0)
+  receipt-acceptance.json conformance INCONCLUSIVE (exit 2)
 
-  - receipt-signing.json: conformance None — []
-  - receipt-acceptance.json: conformance None — []
+  - receipt-acceptance.json: conformance INCONCLUSIVE — ['reason_code is revoked but revoked_at is null: when the revocation took effect is not recorded, so a decision taken before it cannot be told from one after', 'decision Allow with reason_code revoked and no revoked_at: the ordering of the withdrawal against the decision is unknown']
   - the authority was withdrawn but the statement does not say when, so before and after cannot be told apart
 
 FINAL: INCONCLUSIVE

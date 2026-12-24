@@ -1,0 +1,126 @@
+{
+ "schema": "nti.jcs-vectors/1",
+ "oracle": {
+  "package": "jcs",
+  "index": "https://pypi.org/project/jcs/",
+  "implements": "RFC 8785 JSON Canonicalization Scheme",
+  "note": "expected values below were produced by that package, not by NTI's implementation"
+ },
+ "cases": [
+  {
+   "name": "integers",
+   "document": {
+    "ints": [
+     0,
+     1,
+     -1,
+     42,
+     9007199254740992
+    ]
+   },
+   "expected": "{\"ints\":[0,1,-1,42,9007199254740992]}"
+  },
+  {
+   "name": "fractional",
+   "document": {
+    "floats": [
+     1.0,
+     100.0,
+     0.1,
+     -0.0,
+     123.456,
+     1.5e-07
+    ]
+   },
+   "expected": "{\"floats\":[1,100,0.1,0,123.456,1.5e-7]}"
+  },
+  {
+   "name": "exponent",
+   "document": {
+    "exponents": [
+     1e+21,
+     1e+20,
+     1e-06,
+     1e-07,
+     5e-324,
+     1.7976931348623157e+308
+    ]
+   },
+   "expected": "{\"exponents\":[1e+21,100000000000000000000,0.000001,1e-7,5e-324,1.7976931348623157e+308]}"
+  },
+  {
+   "name": "unicode",
+   "document": {
+    "unicode": {
+     "é": "café",
+     "ü": "straße",
+     "€": "€"
+    }
+   },
+   "expected": "{\"unicode\":{\"é\":\"café\",\"ü\":\"straße\",\"€\":\"€\"}}"
+  },
+  {
+   "name": "escapes",
+   "document": {
+    "escapes": {
+     "q": "a\"b\\c",
+     "nl": "a\nb\tc",
+     "ctl": "\u0001\u001f",
+     "del": ""
+    }
+   },
+   "expected": "{\"escapes\":{\"ctl\":\"\\u0001\\u001f\",\"del\":\"\",\"nl\":\"a\\nb\\tc\",\"q\":\"a\\\"b\\\\c\"}}"
+  },
+  {
+   "name": "nested",
+   "document": {
+    "nested": {
+     "z": {
+      "y": {
+       "x": [
+        1,
+        {
+         "w": null
+        }
+       ]
+      }
+     },
+     "a": true
+    }
+   },
+   "expected": "{\"nested\":{\"a\":true,\"z\":{\"y\":{\"x\":[1,{\"w\":null}]}}}}"
+  },
+  {
+   "name": "key-order",
+   "document": {
+    "ordering": {
+     "b": 1,
+     "A": 2,
+     "a": 3,
+     "": 4,
+     "é": 5
+    }
+   },
+   "expected": "{\"ordering\":{\"\":4,\"A\":2,\"a\":3,\"b\":1,\"é\":5}}"
+  },
+  {
+   "name": "astral-order",
+   "document": {
+    "astral": {
+     "😀": 1,
+     "": 2,
+     "a": 3
+    }
+   },
+   "expected": "{\"astral\":{\"a\":3,\"😀\":1,\"\":2}}"
+  },
+  {
+   "name": "nti-divergence",
+   "document": {
+    "protocol_version": 2.0
+   },
+   "expected": "{\"protocol_version\":2}",
+   "why": "NTI's own canonical_bytes writes 2.0 here; that difference is the Creduent finding"
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+{
+ "args": [],
+ "authorized_execution": "not_established",
+ "exit": 2,
+ "verdict": "INCONCLUSIVE",
+ "why": "the status says revoked and records no time, so before and after cannot be told apart"
+}

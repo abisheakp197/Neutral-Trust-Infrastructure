@@ -1,0 +1,19 @@
+{
+ "args": [
+  "--require-authorized-execution",
+  "--policy",
+  "authority-at-instant",
+  "--evaluate-at",
+  "2027-05-01T10:30:00Z",
+  "--authority-state",
+  "authority-state.json",
+  "--authorizer-key",
+  "authorizer.pub",
+  "--signer-key-id",
+  "sha256:37f9a6998a0a93b9d9eee64b93f63e00c7c123194a4d34cfaca73615f529d6db"
+ ],
+ "authorized_execution": "established",
+ "exit": 0,
+ "verdict": "PASS",
+ "why": "revoked at 11:00, evaluated at 10:30: the authority was live when it mattered"
+}

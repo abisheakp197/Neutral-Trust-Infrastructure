@@ -74,6 +74,11 @@ def main() -> int:
 
     (OUT / "ed25519-receipt.json").write_text(json.dumps(receipt, indent=1, sort_keys=True) + "\n")
     (OUT / "ed25519-attestation.json").write_text(json.dumps(attestation, indent=1, sort_keys=True) + "\n")
+    # The signature covers canonical bytes, not the file's own formatting. Writing
+    # them out is what lets the raw-signature path check the same message the
+    # producer signed; passing the pretty-printed file would check different bytes
+    # and fail for a reason that has nothing to do with Ed25519.
+    (OUT / "ed25519-attestation.canonical").write_bytes(nti_receipt.canonical_bytes(ATTESTATION))
     public_hex = bytes(key.public_key_bytes()).hex()
     (OUT / "ed25519.pub").write_text(public_hex + "\n")
 
@@ -85,13 +90,30 @@ def main() -> int:
     print(f"nti_receipt.verify (library, Ed25519)                    {'PASS' if not verdict else verdict}")
     print(f"  signature key id                                       {receipt['signature'].get('key_id', receipt['action']['capability_token_ref'])}")
 
+    # The same receipt under the classical profile: same bytes, same key, and a
+    # rule set that admits the algorithm the producer actually signs with.
+    classical = {key_name: value for key_name, value in receipt.items() if key_name != "signature"}
+    classical["schema"] = "nti.receipt.ed25519/1"
+    classical["signature"] = {
+        "alg": "Ed25519",
+        "key_id": signer.key_id(),
+        "value": signer.sign(nti_receipt.canonical_bytes(classical)),
+    }
+    (OUT / "ed25519-receipt-classical-profile.json").write_text(
+        json.dumps(classical, indent=1, sort_keys=True) + "\n"
+    )
+
     commands = {
         "nti-conformance --receipt (Ed25519 public key)": [
             "--receipt", str(OUT / "ed25519-receipt.json"), "--public-key", str(OUT / "ed25519.pub"),
         ],
+        "nti-conformance --receipt (classical profile)": [
+            "--receipt", str(OUT / "ed25519-receipt-classical-profile.json"),
+            "--public-key", str(OUT / "ed25519.pub"),
+        ],
         "nti-conformance --alg Ed25519 (raw signature)": [
             "--alg", "Ed25519", "--public-key", str(OUT / "ed25519.pub"),
-            "--message", str(OUT / "ed25519-attestation.json"), "--signature", attestation["signature"]["value"],
+            "--message", str(OUT / "ed25519-attestation.canonical"), "--signature", attestation["signature"]["value"],
         ],
     }
     for label, args in commands.items():

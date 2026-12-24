@@ -1,0 +1,7 @@
+{
+ "args": [],
+ "authorized_execution": "not_established",
+ "exit": 0,
+ "verdict": "PASS",
+ "why": "a /4 receipt verifies as bytes and establishes nothing about authorization"
+}

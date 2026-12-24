@@ -1,0 +1,26 @@
+{
+ "action": {
+  "actor": "agent:reports-reader@org:example",
+  "capability_id": "reports:read",
+  "capability_token_ref": "auth:3c469e9d6c5875d37a43f353d4f88e61fcf812c66eee3457465a40b0da4153e0",
+  "payload_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "signer_id": "org:example"
+ },
+ "decision": "Allow",
+ "issued_at": "2027-05-01T10:00:00Z",
+ "merkle_root": "4d5948f69f6192eb590dbad7e15ef3b4fc65b386e1e25017c6033d8e84c42c20",
+ "observed_status": {
+  "reason_code": "executed",
+  "recorded_at": "2027-05-01T09:59:30Z",
+  "reported_mode": "status_read",
+  "response_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "revoked_at": null,
+  "source_id": "status:example:authority-registry"
+ },
+ "receipt_id": "8f14e45f-ceea-467a-9c1e-000000000013",
+ "schema": "nti.receipt.pq/4",
+ "signature": {
+  "alg": "Ed25519",
+  "value": "0c1f48a7c630eeaf17fc57a74e28c591d93e9833514e22c381c580b91ea100d45ad4df4a4d800c0e6e62fb2ff0f1b61dcf3d9f270d9b3fcb06a653290c2df400"
+ }
+}

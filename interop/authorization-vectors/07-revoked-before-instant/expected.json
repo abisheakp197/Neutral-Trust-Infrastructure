@@ -1,0 +1,16 @@
+{
+ "args": [
+  "--policy",
+  "authority-at-instant",
+  "--evaluate-at",
+  "2027-05-01T12:00:00Z",
+  "--authority-state",
+  "authority-state.json",
+  "--authorizer-key",
+  "authorizer.pub"
+ ],
+ "authorized_execution": "contradicted",
+ "exit": 1,
+ "verdict": "FAIL",
+ "why": "revoked at 11:00, evaluated at 12:00, with the revocation signed by the authorizer"
+}

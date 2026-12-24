@@ -1,0 +1,7 @@
+{
+ "args": [],
+ "authorized_execution": "contradicted",
+ "exit": 1,
+ "verdict": "FAIL",
+ "why": "the receipt contradicts itself: one effect approved, another committed"
+}

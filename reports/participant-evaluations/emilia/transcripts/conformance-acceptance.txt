@@ -1,5 +1,12 @@
 $ .venv/bin/python -m nti_conformance.cli --receipt reports/participant-evaluations/emilia/bundles/receipt-acceptance.json --public-key reports/participant-evaluations/emilia/bundles/keys/gate.pub   # run from the repository root
-PASS: nti.receipt.pq/5 decision=Allow
+FAIL: nti.receipt.pq/5 decision=Allow
   integrity: PASS
-  authority: PASS
-EXIT=0
+  authority: FAIL
+    FAIL decision Allow contradicts the receipt's own status: revoked at 2027-02-10T10:15:00Z, issued 2027-02-10T10:30:00Z. The gate allowed an action its own evidence shows was no longer authorised
+  authorized execution: contradicted
+    not_established signer_identity: no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding
+    contradicted    authorization_decision: decision is Allow, but the receipt's own status evidence says the authority was revoked before the receipt was issued
+    not_established authority_validity: no public key was supplied for the authority's signer, so the authority's own signature was not checked
+    not_established evaluation_time_validity: the revocation time is only in the receipt's own status field, which the issuer writes; no independently signed authority-state evidence was supplied
+  NOT-AN-AUTHORIZATION-CLAIM: PASS above means the bytes are intact and the signature is valid. It does not establish that the effect was authorised; the dimensions listed are what stands between this receipt and that claim.
+EXIT=1

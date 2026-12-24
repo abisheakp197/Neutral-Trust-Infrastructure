@@ -1,5 +1,35 @@
 # Changelog — nti-conformance
 
+## 0.6.0 — 2026-12-15
+
+Corrects six findings from the participant evaluations. Two of them changed a
+verdict on artefacts that were already published, so the version is minor rather
+than patch, and every affected report now carries the correction.
+
+- **RFC 8785 (JCS) canonicalisation is implemented**, in `nti_conformance.jcs`, and
+  cross-checked against the `jcs` package on PyPI. Expected octets for both canonical forms are in
+  `interop/jcs-vectors/`, and the TypeScript verifier implements the same rule against the same
+  vectors. The form NTI signs was never JCS; the new module is, and the two are now kept apart by
+  name (see the Creduent finding).
+- **A receipt that contradicts itself no longer passes.** `decision: Allow` with
+  `observed_status.revoked_at` not later than `issued_at` is `FAIL`, naming both timestamps. Until
+  this version `reports/participant-evaluations/emilia` shipped a receipt that did exactly that and
+  received `PASS`; that test asserted the defect and now asserts the fix.
+- **`PASS` says what it is not.** Every verdict now carries a `NOT-AN-AUTHORIZATION-CLAIM` line and
+  the eight authorization dimensions, so a reader cannot take a byte-integrity verdict for an
+  authorization answer.
+- **Ed25519 is in the verifier.** `--alg Ed25519` verifies, and a receipt under the new classical
+  profile `nti.receipt.ed25519/1` passes. The library could always mint one; the verifier could not
+  check one, which made "NTI supports Ed25519" true of one component and false of the other.
+- **Algorithms are admitted by rule set.** A classical signature under a `.pq` schema is `FAIL`, not
+  `INCONCLUSIVE`: the document does not conform to the profile it names. `--require-authorized-execution`
+  turns an unresolved authorization dimension into `INCONCLUSIVE` rather than a pass.
+- **The neutral matrix's `demo-jcs-ed25519` format was misnamed** and is now
+  `demo-sorted-json-ed25519`, with the old name still verifying and saying why. A real
+  `demo-rfc8785-ed25519` format was added, with vectors in both directions.
+- **Inclusion paths are checked against index and tree size**, in Python and TypeScript, with the
+  negative matrix that found the gap.
+
 ## 0.5.1 — 2026-12-23
 
 Security fix. A receipt that repeats a JSON key is now refused instead of read.

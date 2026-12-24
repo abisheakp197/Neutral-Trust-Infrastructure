@@ -1,0 +1,7 @@
+{
+ "args": [],
+ "authorized_execution": "contradicted",
+ "exit": 1,
+ "verdict": "FAIL",
+ "why": "revocation at 09:30 precedes issue at 10:00, and the decision is still Allow"
+}

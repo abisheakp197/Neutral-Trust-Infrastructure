@@ -49,3 +49,11 @@ recompute the path independently. If your tree code produces a different path fo
 leaves, that is a bigger finding than the ordering question, and worth knowing either way.
 
 Abisheak P
+
+## Re-run against 0.6.0 (2026-12-15)
+
+`proof_matrix.py` was re-run: Python and TypeScript still agree on all ten cases, and the lenient
+reading still accepts the two rows it should not (`leaf_index 2, same path`, `leaf_index 0, same
+path`). The inclusion-path rule is now stated normatively in the draft ("Inclusion Paths") with the
+four things a verifier must reject rather than accept with a caveat, which is the same finding
+written for a reader who is implementing rather than reviewing.

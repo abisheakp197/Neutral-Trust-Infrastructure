@@ -188,6 +188,45 @@ commitment an executor can recompute cheaply; `diagnostics` may carry a chain
 of arbitrary depth.  Excluding it from the root does not weaken it: it is
 inside the signed body, so a chain cannot be edited or removed after signing.
 
+# Canonical Forms
+
+Two canonical JSON forms appear in this space, they are not interchangeable, and
+a signature over one is not a signature over the other. This section names both
+and fixes which is which.
+
+`nti.canonical.sorted-keys/1` is the form `/2` through `/6` use: keys sorted by
+Unicode code point, no insignificant whitespace, separators `","` and `":"`,
+non-ASCII characters written as UTF-8, and numbers written as Python's `repr`
+(`2.0` stays `2.0`).
+
+`nti.canonical.jcs/1` is RFC 8785: keys sorted by UTF-16 code unit, the same
+whitespace and separator rules, and numbers written by the ECMAScript rule
+(`2.0` becomes `2`, `1e21` becomes `1e+21`).
+
+| Document | `sorted-keys/1` | `jcs/1` |
+|---|---|---|
+| `{"b":1,"a":2}` | `{"a":2,"b":1}` | `{"a":2,"b":1}` |
+| `{"protocol_version":2.0}` | `{"protocol_version":2.0}` | `{"protocol_version":2}` |
+| `{"\uE000":1,"\u{1F600}":2}` | astral key first | BMP key first |
+| `-0` | `-0.0` | `0` |
+| lone surrogate | permitted | refused: not valid Unicode |
+
+The two agree on documents made of integers and strings, which is most receipts
+and which is why a mismatch can survive a test suite. They disagree the moment a
+non-integer number or an astral code point appears, and the disagreement is
+silent: both sides verify their own bytes and report the other side's signature
+as invalid.
+
+A producer MUST state which form it signs. A verifier MUST canonicalise with the
+form the document declares and MUST NOT fall back to the other, because a
+fallback turns "I cannot check this" into "this signature is invalid". A format
+that signs RFC 8785 bytes MUST NOT be described as JCS while its verifier
+canonicalises the other way; the defect is in the name, and it is cheap to fix
+and expensive to discover later.
+
+Test vectors for both forms, with expected octets produced by the `jcs` package
+on PyPI rather than by this project, are in `interop/jcs-vectors/`.
+
 # Decision and Evidence Verdict
 
 Two questions are easily confused in an audit record, and keeping them apart is
@@ -213,6 +252,60 @@ a required member absent.  Reporting absence as `FAIL` would state that the
 evidence is false when it is merely missing, and a reader acts differently on
 each.
 
+# Authorized Execution
+
+`PASS` answers a question about bytes. It does not answer whether the effect the
+receipt describes was authorised, and a verifier that lets a reader believe
+otherwise has overstated what it checked. This section fixes the dimensions that
+separate the two questions, and the rule that a receipt MUST NOT contradict
+itself and pass.
+
+| Dimension | Question | Values |
+|---|---|---|
+| `receipt_integrity` | do the bytes and the root hold up? | established, contradicted, not_established |
+| `signature_validity` | does the signature verify over the canonical body? | established, contradicted, not_established |
+| `signer_identity` | is the signing key bound to the claimed signer? | established, contradicted, not_established |
+| `authority_validity` | does the authority object verify and cover the effect? | established, contradicted, not_established |
+| `authorization_decision` | does the decision agree with the status the receipt carries? | established, contradicted, not_established |
+| `observed_execution_effect` | what does the receipt say happened? | established, not_established |
+| `expected_effect_match` | does it match the effect the verifier expected? | established, contradicted, not_applicable |
+| `evaluation_time_validity` | was the authority live at a named instant? | established, contradicted, not_established, not_applicable |
+
+`not_established` and `contradicted` are different answers and MUST NOT be
+collapsed. A missing revocation time is `not_established`: nobody said when the
+withdrawal took effect. A withdrawal time earlier than the receipt's own
+`issued_at`, on a receipt whose decision is `Allow`, is `contradicted`: the
+receipt says two things that cannot both be true. The first is `INCONCLUSIVE`;
+the second is `FAIL`.
+
+The contradiction rule is normative and local: it needs no trust store and no
+second document.
+
+> A receipt whose `decision` is `Allow` and whose `observed_status.revoked_at`
+> is present and not later than the receipt's `issued_at` MUST be reported as
+> `FAIL`, naming both timestamps. A verifier MUST NOT report such a receipt as
+> `PASS`.
+
+The rule is deliberately narrow. It does not decide whether the gate was entitled
+to allow, and it does not treat a revoked status as evidence about any other
+receipt. It says only that this document, read on its own, does not support the
+decision it records.
+
+Two further requirements follow from the same principle:
+
+* A verifier MUST state, in output a reader sees, that its verdict is not an
+  authorization claim. A `PASS` that a reader can mistake for "the effect was
+  authorised" is worse than an `INCONCLUSIVE`.
+* A verifier MUST NOT infer the evaluation instant. A rule that governs
+  authority at signing and a rule that governs it at acceptance give different
+  answers over identical bytes, and which rule applies is the receiver's
+  decision, not a property of the evidence. Where an instant is required and
+  absent, the answer is a usage error, not a verdict.
+
+`nti.receipt.pq/6` is the profile that asks the question. Its shape is `/5`, and
+the difference is that a `/6` receipt is a claim about authorized execution, so
+an unresolved authorization dimension is `INCONCLUSIVE` rather than a pass.
+
 # Algorithm Identification
 
 The algorithm is named in the receipt and MUST NOT be inferred by the
@@ -229,8 +322,10 @@ The following names and identifiers are defined:
 
 A verifier MUST:
 
-* reject a receipt whose `signature.alg` is not on its own allow-list;
-* key that allow-list by OID, not by name;
+* report `INCONCLUSIVE` for a receipt whose `signature.alg` it does not
+  implement, and `FAIL` for one whose rule set does not admit that algorithm
+  (see "Admission by rule set");
+* key its allow-lists by OID, not by name;
 * verify with an implementation the issuer did not supply.
 
 The third requirement is not stylistic.  Section 6.1 records a case in which
@@ -242,6 +337,34 @@ OID checks all passed; only a second implementation distinguished the two.
 
 An issuer that cannot produce a signature a third party can verify has not
 implemented the named algorithm, whatever the registry says.
+
+## Admission by rule set
+
+Naming an algorithm is not the same as being entitled to use it. A `.pq` schema
+is a claim that the signature is post-quantum, and a classical signature under
+that schema is not a weaker pass: it is a document that does not conform to the
+profile it names.
+
+| Rule set | Admits |
+|---|---|
+| `nti.receipt.pq/2`, `/3`, `/4`, `/5`, `/6` | ML-DSA-87, ML-DSA-65, ML-DSA-44 |
+| `nti.wimse.interop/1`, `/2`, `/3` | ML-DSA-87, ML-DSA-65, ML-DSA-44 |
+| `nti.receipt.ed25519/1` | Ed25519 |
+
+A verifier MUST:
+
+* verify a signature under an algorithm it implements, whatever the rule set,
+  because refusing to check a signature that can be checked is not caution;
+* report `FAIL` when the rule set does not admit the algorithm, naming both;
+* report `not_applicable` or `false` for quantum safety under a classical
+  algorithm, and never report `PASS` in a way that implies quantum resistance.
+
+`nti.receipt.ed25519/1` exists for the producers whose format is Ed25519. It is
+not a downgrade of `/4`: it is a different schema, and a verifier always reports
+which one it checked. A producer that signs Ed25519 SHOULD name this schema
+rather than a `.pq` one, and a receiver SHOULD treat the two answers — "valid
+signature, classical algorithm" and "valid signature, post-quantum algorithm" —
+as different facts.
 
 ## The mismatch case
 
@@ -283,6 +406,26 @@ step:
 For `/3` and `/2`, steps 3 and 4 apply to the `leaves` array the receipt
 carries, and `merkle_domain` is checked for the fixed prefix pair before the
 root is computed.
+
+# Inclusion Paths
+
+A Merkle inclusion path is verified against a root, an index and a tree size.
+The path MUST advance the index by exactly one level at each step, and MUST NOT
+be applied to an index outside the tree.
+
+A verifier MUST reject, rather than accept with a caveat:
+
+* a path whose length disagrees with the index it claims to prove, since a
+  promoted leaf and a duplicated node both consume a level and a path that skips
+  one is a path for a different tree;
+* an index at or beyond `tree_size`;
+* a path padded or truncated to the expected length;
+* a path for one root presented against another.
+
+Two implementations of this rule are shipped, in Python and in TypeScript, and a
+matrix of negative cases runs both. A verifier that accepts a path for the wrong
+index is not verifying inclusion; it is verifying that some path hashes to
+something.
 
 # Conformance Vectors
 
@@ -334,6 +477,17 @@ from existing registries.
 # Change Log
 
 ## draft-abisheak-nti-receipts-01
+
+* Added "Canonical Forms": `nti.canonical.sorted-keys/1` and
+  `nti.canonical.jcs/1`, the table of divergences, and the requirement that a
+  producer name the form it signs.
+* Added "Authorized Execution": the eight dimensions, the distinction between
+  `not_established` and `contradicted`, the self-contradiction rule, and the
+  requirement that a verdict state what it is not.
+* Added "Admission by rule set", and the classical profile
+  `nti.receipt.ed25519/1`.
+* Added "Inclusion Paths", fixing what a verifier must reject rather than
+  accept with a caveat.
 
 - Envelope is `nti.receipt.pq/4`: `receipt_id`, `issued_at`,
   `action{schema:actor, signer_id, capability_id, capability_token_ref,

@@ -50,3 +50,28 @@ rather than written into the specification unilaterally.
 `pip install nti-conformance==0.5.1` does not install the code under tag `v0.5.1`. That is a
 process defect, recorded in `../reht/REPRODUCTION.md` section 3. The fix is a tag that matches the
 release commit or a new version, and it is the maintainer's decision.
+
+## Corrections in 0.6.0 (2026-12-15)
+
+Four of the items above were acted on. Recorded here rather than in the sections
+themselves, because the sections are the review as it was written.
+
+1. **Canonicalisation (from the Creduent exchange).** RFC 8785 is now implemented
+   (`nti_conformance.jcs`, checked against the `jcs` package), the form NTI signs is named
+   `nti.canonical.sorted-keys/1`, and the draft has a "Canonical Forms" section saying the two are
+   not interchangeable. `demo-jcs-ed25519` in the neutral matrix was misnamed and is now
+   `demo-sorted-json-ed25519`, with a real `demo-rfc8785-ed25519` beside it.
+2. **What a PASS claims (from the REHT exchange).** Every verdict now prints a
+   `NOT-AN-AUTHORIZATION-CLAIM` line and the eight authorization dimensions, including
+   `observed_execution_effect` and `expected_effect_match`. The draft has an "Authorized Execution"
+   section. The claim label is `authorized execution: established | contradicted | not_established`,
+   which is REHT's split rather than a single word.
+3. **Authority at an instant (from the EMILIA exercise).** Decided, and not unilaterally: the
+   contradiction rule is local and needs no policy input (Allow with a revocation time not later
+   than `issued_at` is FAIL), while the evaluation instant stays the receiver's input and is never
+   inferred. `--require-authorized-execution` asks the question, `nti.receipt.pq/6` is the profile
+   that always asks it, and a missing instant is a usage error rather than a verdict. The
+   acceptance receipt in `../emilia/` that used to PASS now FAILs.
+4. **Release provenance.** 0.6.0 is built from a commit that is recorded in
+   `../../releases/0.6.0.json` with the wheel and sdist digests, so the pin has something to point
+   at. The 0.5.1 mismatch stays as it was: a published wheel is not rewritten.

@@ -22,7 +22,7 @@
   "signature": "1c331278e8a1549a27b2671de2e53270993b1e224ea6c369c7c1edb90038bd7fad16e6400bb3c4bf450f7ea95d7d4a98c454bc9c2d3b6f79db43d1b997ae990c"
  },
  "expect": "accept",
- "format": "demo-jcs-ed25519",
+ "format": "demo-rfc8785-ed25519",
  "name": "creduent-one-float",
  "why": "signed over RFC 8785 bytes, the canonical form Creduent requires"
 }

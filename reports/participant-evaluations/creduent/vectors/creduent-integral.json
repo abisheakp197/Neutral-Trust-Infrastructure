@@ -21,7 +21,7 @@
   "signature": "525489481405a9f6e0d421d4923ed45d3e73144481b97ee5818246a8b83e540c0cd24cf8ecbb95c605f0c6c91ed578dd446b3931c5274f610c0ff33ff11fbc03"
  },
  "expect": "accept",
- "format": "demo-jcs-ed25519",
+ "format": "demo-rfc8785-ed25519",
  "name": "creduent-integral",
  "why": "signed over RFC 8785 bytes, the canonical form Creduent requires"
 }

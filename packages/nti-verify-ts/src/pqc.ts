@@ -7,20 +7,46 @@
  * library's argument checks, not on the receipt.
  */
 
+import { createPublicKey, verify } from "node:crypto";
+
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 
 export interface Algorithm {
   name: string;
   publicKeyLength: number;
   signatureLength: number;
+  /** Whether a signature under this algorithm survives a quantum adversary. */
+  quantumSafe: boolean;
   verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) => boolean;
 }
 
+/**
+ * Ed25519 through `node:crypto`. It is registered because a producer's format
+ * may be Ed25519 and refusing to check a signature that can be checked is not
+ * caution. It is not post-quantum, and `quantumSafe` says so where a caller can
+ * read it rather than in a comment.
+ */
+function ed25519Verify(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean {
+  try {
+    const key = createPublicKey({
+      key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(publicKey)]),
+      format: "der",
+      type: "spki",
+    });
+    return verify(null, Buffer.from(message), key, Buffer.from(signature));
+  } catch {
+    return false;
+  }
+}
+
 export const ALGORITHMS: Record<string, Algorithm> = {
-  "ML-DSA-87": { name: "ML-DSA-87", publicKeyLength: 2592, signatureLength: 4627, verify: ml_dsa87.verify },
-  "ML-DSA-65": { name: "ML-DSA-65", publicKeyLength: 1952, signatureLength: 3309, verify: ml_dsa65.verify },
-  "ML-DSA-44": { name: "ML-DSA-44", publicKeyLength: 1312, signatureLength: 2420, verify: ml_dsa44.verify },
+  "ML-DSA-87": { name: "ML-DSA-87", publicKeyLength: 2592, signatureLength: 4627, quantumSafe: true, verify: ml_dsa87.verify },
+  "ML-DSA-65": { name: "ML-DSA-65", publicKeyLength: 1952, signatureLength: 3309, quantumSafe: true, verify: ml_dsa65.verify },
+  "ML-DSA-44": { name: "ML-DSA-44", publicKeyLength: 1312, signatureLength: 2420, quantumSafe: true, verify: ml_dsa44.verify },
+  Ed25519: { name: "Ed25519", publicKeyLength: 32, signatureLength: 64, quantumSafe: false, verify: ed25519Verify },
 };
+
+export const PQ_ALGORITHMS = ["ML-DSA-87", "ML-DSA-65", "ML-DSA-44"];
 
 export function algorithmFor(name: unknown): Algorithm | undefined {
   return typeof name === "string" ? ALGORITHMS[name] : undefined;

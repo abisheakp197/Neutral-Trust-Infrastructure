@@ -22,24 +22,36 @@ receipt signature alg  Ed25519
 public key (32 bytes)  d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737
 
 nti_receipt.verify (library, Ed25519)                    PASS
-nti-conformance --receipt (Ed25519 public key): INCONCLUSIVE: nti.receipt.pq/4 decision=Allow (exit 2)
-  integrity: INCONCLUSIVE
-  ?    algorithm 'Ed25519' is not one this tool can check
-nti-conformance --alg Ed25519 (raw signature): unknown algorithm 'Ed25519'; known: ML-DSA-87, ML-DSA-65, ML-DSA-44 (exit 64)
+  signature key id                                       vaid:sha256:10ba682c8ad13513971e8b56881aab8bd702bb807796eca81932c735a94d6e6d
+nti-conformance --receipt (Ed25519 public key): FAIL: nti.receipt.pq/4 decision=Allow (exit 1)
+  integrity: FAIL
+  FAIL algorithm Ed25519 is not admitted by nti.receipt.pq/4: that rule set admits ML-DSA-87, ML-DSA-65, ML-DSA-44. A classical signature over a document that names a post-quantum rule set is a different claim, not a weaker pass: use the classical profile if that is what the producer signs
+nti-conformance --receipt (classical profile): PASS: nti.receipt.ed25519/1 decision=Allow (exit 0)
+  integrity: PASS
+  authority: PASS
+nti-conformance --alg Ed25519 (raw signature): PASS Ed25519 signature verifies (exit 0)
 ```
 
-Three different answers from one project:
+The three answers are now one answer with three parts, and the parts do not contradict each
+other:
 
 | Question | Answer |
 | --- | --- |
 | Can NTI's receipt library mint and verify an Ed25519 receipt? | **Yes.** `nti_algorithms.registry()` lists Ed25519 as `implemented`; `nti_receipt.verify` returns clean. |
-| Can NTI's conformance verifier check one? | **No.** INCONCLUSIVE, exit 2, `algorithm 'Ed25519' is not one this tool can check`. |
-| Can it even check a raw Ed25519 signature? | **No.** `--alg Ed25519` is a usage error, exit 64; the accepted set is ML-DSA-44/65/87. |
+| Can the conformance verifier check an Ed25519 signature? | **Yes.** `--alg Ed25519` verifies a raw signature, and a receipt under `nti.receipt.ed25519/1` passes. |
+| Can it pass an Ed25519 receipt that *claims* `nti.receipt.pq/4`? | **No, and it says why.** FAIL: the rule set admits ML-DSA only. |
 
-So "NTI supports Ed25519" is true of the library and false of the verifier released to
-participants. That is the interoperability question to settle before any mapping of claims,
-because a receiver holding a VAID-backed receipt gets INCONCLUSIVE, and INCONCLUSIVE must not be
-read as a pass.
+The third row is the one that used to be an INCONCLUSIVE. A classical signature over a document
+that names a post-quantum schema is not a weaker pass and not an unknown: it is a document that
+breaks the rule set it names. The answer is FAIL, with the alternative named in the message.
+
+**Correction, this revision.** Earlier versions of this report recorded INCONCLUSIVE for row 2
+and exit 64 for row 3. Both were real at the time and are now fixed: Ed25519 is registered in the
+verifier, and `nti.receipt.ed25519/1` exists as the classical profile a VAID-shaped producer can
+name instead of a `.pq` schema. The `--alg Ed25519` line also failed in the first run of this
+revision for a reason worth recording: the demo passed the pretty-printed file as `--message`,
+while the signature covered canonical bytes. That was a defect in the demo, not in the verifier,
+and it is fixed by writing the signed bytes to `ed25519-attestation.canonical`.
 
 ## 2. Mapping the two models
 

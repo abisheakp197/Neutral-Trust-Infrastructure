@@ -1,0 +1,11 @@
+{
+ "args": [
+  "--policy",
+  "authority-at-acceptance",
+  "--require-authorized-execution"
+ ],
+ "authorized_execution": "not_established",
+ "exit": 2,
+ "verdict": "INCONCLUSIVE",
+ "why": "asked for the acceptance question, the receipt cannot answer it"
+}

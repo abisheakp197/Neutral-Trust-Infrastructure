@@ -96,7 +96,17 @@ class LiveTest(unittest.TestCase):
     def test_the_vector_directory_loads(self):
         vectors = matrix.load_vectors(VECTORS)
         formats = {item["format"] for item in vectors}
-        self.assertEqual(formats, {"demo-jcs-ed25519", "demo-hmac-chain", "nti-wimse-receipt"})
+        self.assertEqual(
+            formats,
+            {
+                # the name the first four were published under, still accepted
+                "demo-jcs-ed25519",
+                "demo-sorted-json-ed25519",
+                "demo-rfc8785-ed25519",
+                "demo-hmac-chain",
+                "nti-wimse-receipt",
+            },
+        )
         for item in vectors:
             self.assertIn(item["expect"], ("accept", "reject", "undecidable"), item["name"])
             self.assertIn("why", item, "every vector says what it is for")

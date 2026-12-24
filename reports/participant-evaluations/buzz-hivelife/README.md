@@ -137,3 +137,16 @@ Ready to send, in `RESPONSE.md`.
 | --- | --- |
 | `transcripts/00-pins.txt` … `07-digest.txt` | each command with its stdout and exit code, verbatim |
 | `RESPONSE.md` | the reply, ready to send |
+
+## Re-checked in 0.6.0 (2026-12-15)
+
+Nothing in this exchange depended on the parts of the verifier that changed. The
+reciprocal test was re-run against 0.6.0 and returns the same arms and the same
+acceptance line: the fixtures are receipts about a harness's own boundary, not
+about Ed25519, JCS, or the authorization dimensions, so none of the six
+corrections move them.
+
+One consequence worth stating, because it is the kind of thing that quietly
+changes meaning: `nti-conformance` now prints what a PASS does not claim. If a
+future fixture asserts "the subject adhered" from a PASS alone, the new output
+makes that inference visible rather than implicit.

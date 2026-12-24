@@ -3,7 +3,7 @@
 Each test names the thing a reader is entitled to check without trusting the
 README: that the same bytes yield two verdicts under two rules, that an absent
 withdrawal time is an unknown rather than a proven failure, and that the
-conformance verifier on its own does not answer the authorization question.
+conformance verifier states what it does and does not establish.
 """
 
 from __future__ import annotations
@@ -80,21 +80,55 @@ def test_a_policy_naming_an_unknown_instant_is_refused(tmp_path):
     assert run("evaluate.py", "--policy", str(partial)).returncode != 0
 
 
-def test_conformance_alone_passes_a_receipt_whose_status_says_revoked():
-    """The limitation this exercise is built to expose, asserted rather than described.
+def test_conformance_now_catches_a_receipt_whose_status_says_revoked():
+    """The defect this exercise reported, and the correction it produced.
 
-    nti-conformance has no input for a company rule and does not compare the
-    status it carries with the decision it carries. A reader who takes its PASS
-    as an authorization answer is taking it one layer too far.
+    Until this revision, nti-conformance answered PASS for
+    `receipt-acceptance.json`: the bytes were intact, the signature verified, and
+    nothing compared the decision with the status the same receipt carries. The
+    exercise documented that as a limitation. It is now a failure, because the
+    receipt contradicts itself: it says Allow, and it says the authority was
+    revoked at 10:15, and it was issued at 10:30.
+
+    This test asserted the old behaviour. It asserts the new one, and says so, so
+    that the change is visible rather than a quietly edited expectation.
     """
     completed = run(
         "-m", "nti_conformance.cli",
         "--receipt", str(HERE / "bundles" / "receipt-acceptance.json"),
         "--public-key", str(HERE / "bundles" / "keys" / "gate.pub"),
     )
-    assert completed.returncode == 0
-    assert completed.stdout.startswith("PASS")
+    assert completed.returncode == 1
+    assert completed.stdout.startswith("FAIL")
+    assert "revoked at 2027-02-10T10:15:00Z" in completed.stdout
+    assert "issued 2027-02-10T10:30:00Z" in completed.stdout
+    assert "authorized execution: contradicted" in completed.stdout
     receipt = json.loads((HERE / "bundles" / "receipt-acceptance.json").read_text())
     assert receipt["observed_status"]["reason_code"] == "revoked"
     assert receipt["observed_status"]["revoked_at"] == "2027-02-10T10:15:00Z"
     assert receipt["decision"] == "Allow"
+
+
+def test_conformance_still_passes_the_receipt_that_does_not_contradict_itself():
+    """The other half of the same change: a PASS that states what it is not."""
+    completed = run(
+        "-m", "nti_conformance.cli",
+        "--receipt", str(HERE / "bundles" / "receipt-signing.json"),
+        "--public-key", str(HERE / "bundles" / "keys" / "gate.pub"),
+    )
+    assert completed.returncode == 0
+    assert completed.stdout.startswith("PASS")
+    assert "NOT-AN-AUTHORIZATION-CLAIM" in completed.stdout
+    assert "authorized execution: not_established" in completed.stdout
+
+
+def test_asking_the_authorization_question_makes_a_gap_inconclusive():
+    """Without the flag the verdict answers about bytes; with it, about authority."""
+    completed = run(
+        "-m", "nti_conformance.cli",
+        "--receipt", str(HERE / "bundles" / "receipt-signing.json"),
+        "--public-key", str(HERE / "bundles" / "keys" / "gate.pub"),
+        "--require-authorized-execution",
+    )
+    assert completed.returncode == 2
+    assert completed.stdout.startswith("INCONCLUSIVE")

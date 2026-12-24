@@ -101,7 +101,10 @@ def main() -> int:
                 "signature": signature,
             },
             "expect": "accept",
-            "format": "demo-jcs-ed25519",
+            # The format that says what these bytes are. `demo-jcs-ed25519` is the
+            # old name for NTI's own canonical form, which is not RFC 8785 and
+            # rejected this vector for that reason.
+            "format": "demo-rfc8785-ed25519",
             "name": f"creduent-{name.replace(' ', '-')}",
             "why": "signed over RFC 8785 bytes, the canonical form Creduent requires",
         }

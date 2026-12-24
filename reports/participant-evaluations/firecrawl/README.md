@@ -102,3 +102,15 @@ form their own view, not that they have been asked for one.
 | `examples/firecrawl-evaluation/LIMITATIONS.md` | the edited file: new "Where the receipt and the run disagree" section, and the pin clarification |
 | `examples/firecrawl-evaluation/` | the package itself, unchanged otherwise |
 | `reports/participant-evaluations/reht/REPRODUCTION.md` §3 | the source-vs-tag measurement the pin note points at |
+
+## The pin, and what 0.6.0 does about it (2026-12-15)
+
+The finding was that `nti-conformance==0.5.1` on PyPI is not the code under tag
+`v0.5.1`, so a pin named a version without naming a build. 0.6.0 records the
+commit it was built from, with the wheel and sdist digests, in
+`../../releases/0.6.0.json`. A pin can now be accompanied by a digest, which is
+what makes it a pin rather than a hope.
+
+The 0.5.1 artefacts are not rewritten. A published wheel that does not match its
+tag is a fact about the past; the correction is that the next release does not
+repeat it.

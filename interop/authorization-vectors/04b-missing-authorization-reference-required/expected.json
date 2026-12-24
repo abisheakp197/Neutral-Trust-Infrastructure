@@ -1,0 +1,9 @@
+{
+ "args": [
+  "--require-authorized-execution"
+ ],
+ "authorized_execution": "not_established",
+ "exit": 2,
+ "verdict": "INCONCLUSIVE",
+ "why": "the same receipt, asked the authorization question: the answer is that it cannot answer"
+}

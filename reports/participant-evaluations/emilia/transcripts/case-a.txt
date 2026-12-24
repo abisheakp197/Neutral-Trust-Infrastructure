@@ -1,4 +1,4 @@
-$ ../../../.venv/bin/python evaluate.py --policy policy/authority-at-signing.json
+$ .venv/bin/python reports/participant-evaluations/emilia/evaluate.py --policy reports/participant-evaluations/emilia/policy/authority-at-signing.json   # run from the repository root
 policy   policy:emilia:authority-at-signing/1
 instant  2027-02-10T10:00:00Z  (from gates.signing.issued_at)
 order    sha256:8503fc5caaf379713c6b21c7ea7f11d1445d2fc2e03cbb97a47e51eb76176502
@@ -10,8 +10,9 @@ order    sha256:8503fc5caaf379713c6b21c7ea7f11d1445d2fc2e03cbb97a47e51eb76176502
   revocation_signature   PASS
   policy                 PASS
   receipt-signing.json   conformance PASS (exit 0)
-  receipt-acceptance.json conformance PASS (exit 0)
+  receipt-acceptance.json conformance FAIL (exit 1)
 
+  - receipt-acceptance.json: conformance FAIL (not the governed receipt; reported, not folded into this answer) — ["decision Allow contradicts the receipt's own status: revoked at 2027-02-10T10:15:00Z, issued 2027-02-10T10:30:00Z. The gate allowed an action its own evidence shows was no longer authorised"]
   - authority was withdrawn at 2027-02-10T10:15:00Z, after the instant this rule governs (2027-02-10T10:00:00Z): the order did not arrive without authority
 
 FINAL: PASS

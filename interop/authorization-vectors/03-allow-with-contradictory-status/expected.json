@@ -1,0 +1,7 @@
+{
+ "args": [],
+ "authorized_execution": "not_established",
+ "exit": 0,
+ "verdict": "PASS",
+ "why": "a denial in the status block leaves the execution claim unestablished; it is not a self-contradiction the verifier can call false, and the claim says so"
+}

@@ -80,3 +80,16 @@ the surface you tested, the observer run stands as archived rather than accepted
 this reply should be read as a claim about NTI beyond it.
 
 Abisheak P
+
+## Re-run against 0.6.0 (2026-12-15)
+
+`run_matrix.py` was run again on the source at 0.6.0: **11 agree, 0 disagree**, the same verdicts
+and exit codes as the published run. Two of the changes in this revision touch questions this matrix
+asks, and neither moved a row:
+
+- the `observed_execution_effect` / `expected_effect_match` dimensions are now printed, so the
+  `c2 gate signed the mutated effect` row carries a claim label rather than a bare PASS;
+- a classical signature under a `.pq` schema is FAIL rather than INCONCLUSIVE. None of these
+  fixtures is classical, so no row changes.
+
+Results are in `results-source-0.6.0.json` beside the 0.5.1 run.

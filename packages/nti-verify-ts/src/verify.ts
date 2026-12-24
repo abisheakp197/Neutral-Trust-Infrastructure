@@ -18,7 +18,7 @@
 import { canonicalBytes, canonicalText } from "./canonical.ts";
 import { DuplicateKeyError, JsonNumber, JsonSyntaxError, isIntegerValue, num, parseStrict, type JsonValue } from "./json-strict.ts";
 import { bytesToHex, hexToBytes, merkleRoot, sha256Hex, verifyInclusion } from "./merkle.ts";
-import { algorithmFor, hexToBytesStrict, signatureVerifies } from "./pqc.ts";
+import { PQ_ALGORITHMS, algorithmFor, hexToBytesStrict, signatureVerifies } from "./pqc.ts";
 
 export const VERSION = "0.1.0";
 
@@ -37,7 +37,56 @@ export const PROFILE_WIMSE_V2 = "nti.wimse.interop/2";
 export const PROFILE_WIMSE_V3 = "nti.wimse.interop/3";
 export const PROFILE_WIMSE = PROFILE_WIMSE_V3;
 export const V4 = "nti.receipt.pq/4";
+export const V5 = "nti.receipt.pq/5";
+export const V6 = "nti.receipt.pq/6";
 export const V3_SCHEMAS = ["nti.receipt.pq/2", "nti.receipt.pq/3"];
+/** A classical profile, so an Ed25519 producer is not relabelled as post-quantum. */
+export const ED25519_V1 = "nti.receipt.ed25519/1";
+
+/**
+ * Which signature algorithms each rule set admits.
+ *
+ * A `.pq` schema signed with a classical algorithm is not a weaker pass: it is a
+ * receipt that breaks the rules of the profile it names, which is a definite
+ * finding. The Python verifier holds the same table, and the parity test holds
+ * the two to the same answers.
+ */
+export const PROFILE_ALGORITHMS: Record<string, readonly string[]> = {
+  [V4]: PQ_ALGORITHMS,
+  [V5]: PQ_ALGORITHMS,
+  [V6]: PQ_ALGORITHMS,
+  [ED25519_V1]: ["Ed25519"],
+  [PROFILE_WIMSE_V1]: PQ_ALGORITHMS,
+  [PROFILE_WIMSE_V2]: PQ_ALGORITHMS,
+  [PROFILE_WIMSE_V3]: PQ_ALGORITHMS,
+  "nti.receipt.pq/2": PQ_ALGORITHMS,
+  "nti.receipt.pq/3": PQ_ALGORITHMS,
+};
+
+/**
+ * Check the algorithm against the rule set, recording the verdict it deserves.
+ * Returns false when the caller should stop: either the tool cannot check the
+ * algorithm, or the rule set does not admit it.
+ */
+function admitAlgorithm(algorithm: string | undefined, receipt: Obj, checks: Checks): boolean {
+  if (algorithmFor(algorithm) === undefined) {
+    checks.integrity.undecidable.push(`algorithm ${JSON.stringify(algorithm)} is not one this tool can check`);
+    return false;
+  }
+  const ruleSet = text(receipt.profile) ?? text(receipt.schema) ?? "";
+  const admitted = PROFILE_ALGORITHMS[ruleSet];
+  if (admitted !== undefined && !admitted.includes(algorithm!)) {
+    const classical = algorithmFor(algorithm!)!.quantumSafe === false;
+    checks.integrity.failures.push(
+      `algorithm ${algorithm} is not admitted by ${ruleSet}: that rule set admits ${admitted.join(", ")}` +
+        (classical && !ruleSet.startsWith("nti.receipt.ed25519")
+          ? ". A classical signature over a document that names a post-quantum rule set is a different claim, not a weaker pass"
+          : ""),
+    );
+    return false;
+  }
+  return true;
+}
 
 export const STATUS_MAX_AGE_SECONDS = 300;
 export const MODE_LOCAL = "local";
@@ -272,10 +321,7 @@ function checkWimseV1(receipt: Obj, publicKey: Uint8Array, checks: Checks): void
       `source_version and no signing_key_id. ${PROFILE_WIMSE_V2} requires both`,
   );
   const { algorithm, value } = signatureBlock(receipt);
-  if (algorithmFor(algorithm) === undefined) {
-    checks.integrity.undecidable.push(`algorithm ${JSON.stringify(algorithm)} is not one this tool can check`);
-    return;
-  }
+  if (!admitAlgorithm(algorithm, receipt, checks)) return;
   const missing = WIMSE_V1_TOP_LEVEL.filter((key) => !(key in receipt));
   if (missing.length > 0) {
     checks.integrity.undecidable.push(`receipt is missing ${missing.join(", ")}`);
@@ -330,10 +376,7 @@ function checkWimseV1(receipt: Obj, publicKey: Uint8Array, checks: Checks): void
 
 function checkWimseV2Plus(receipt: Obj, publicKey: Uint8Array, maxAge: number, profile: string, checks: Checks): void {
   const { algorithm, value } = signatureBlock(receipt);
-  if (algorithmFor(algorithm) === undefined) {
-    checks.integrity.undecidable.push(`algorithm ${JSON.stringify(algorithm)} is not one this tool can check`);
-    return;
-  }
+  if (!admitAlgorithm(algorithm, receipt, checks)) return;
   const topLevel = profile === PROFILE_WIMSE_V3 ? WIMSE_V3_TOP_LEVEL : WIMSE_V2_TOP_LEVEL;
   const missing = topLevel.filter((key) => !(key in receipt));
   if (missing.length > 0) {
@@ -692,13 +735,10 @@ function checkWimseV3(receipt: Obj, publicKey: Uint8Array, options: Options, che
 function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: Checks): void {
   const schema = receipt.schema;
   const { algorithm, value } = signatureBlock(receipt);
-  if (algorithmFor(algorithm) === undefined) {
-    checks.integrity.undecidable.push(`algorithm ${JSON.stringify(algorithm)} is not one this tool can check`);
-    return;
-  }
+  if (!admitAlgorithm(algorithm, receipt, checks)) return;
   const body = bodyOf(receipt);
 
-  if (schema === V4) {
+  if (schema === V4 || schema === ED25519_V1) {
     const missing = ["receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root"].filter(
       (key) => !(key in receipt),
     );
@@ -813,6 +853,8 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
     checkWimseV2Plus(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, PROFILE_WIMSE_V2, checks);
   } else if (declared === PROFILE_WIMSE_V3) {
     checkWimseV3(parsed, publicKey, options, checks);
+  } else if (declared === ED25519_V1) {
+    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks);
   } else if (declared !== undefined) {
     checks.integrity.undecidable.push(outOfScope(declared, parsed, requested));
   } else {

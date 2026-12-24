@@ -1,0 +1,22 @@
+{
+  "context": {
+    "keys": {
+      "issuer-1": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+      "issuer-2": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0"
+    }
+  },
+  "document": {
+    "key_id": "issuer-1",
+    "payload": {
+      "amount": 3.0,
+      "decision": "Allow",
+      "tool": "read_file"
+    },
+    "sig_alg": "Ed25519",
+    "signature": "c1be5f38087e8f48e2077c750a57c9ee8727b3ebdcde0701f6b7079834bdf7387c01bd6f1b5ead3562af2ef691aa1f5823d14842be6e380894722ced50251301"
+  },
+  "expect": "reject",
+  "format": "demo-sorted-json-ed25519",
+  "name": "sorted-json-ed25519-signed-with-jcs-bytes",
+  "why": "the signature covers RFC 8785 bytes and this format verifies sorted-key bytes: the same document, two canonical forms, two different messages"
+}

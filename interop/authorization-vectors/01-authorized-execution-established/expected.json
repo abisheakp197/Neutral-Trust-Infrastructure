@@ -1,0 +1,17 @@
+{
+ "args": [
+  "--require-authorized-execution",
+  "--authorizer-key",
+  "authorizer.pub",
+  "--signer-key-id",
+  "sha256:37f9a6998a0a93b9d9eee64b93f63e00c7c123194a4d34cfaca73615f529d6db",
+  "--policy",
+  "authority-at-execution",
+  "--authority-state",
+  "authority-state.json"
+ ],
+ "authorized_execution": "established",
+ "exit": 0,
+ "verdict": "PASS",
+ "why": "signed by the expected gate key, authority bound to the same effect, live at the recorded instant, and a signed snapshot says no revocation"
+}

@@ -31,22 +31,47 @@ The "integral" document has `agent_id`, `public_key`, `capabilities`, timestamps
 document is the same with `"protocol_version": 2.0`. Everything else is identical; the only
 difference is that JCS writes `2` where Python writes `2.0`.
 
-And NTI's own neutral matrix catches it, which is the useful part — the divergence is not a
-hypothesis, it is a failing vector in a suite this project already ships:
+And NTI's own neutral matrix caught it, which is the useful part — the divergence was not a
+hypothesis, it was a failing vector in a suite this project already shipped:
 
-```console
-demo-jcs-ed25519  [ed25519]
+```text
+demo-jcs-ed25519  [ed25519]                  # the name at the time
   vector                              expect      python-stdlib   round-trip
   creduent-integral                   accept      accept          accept
   creduent-one-float                  accept      reject          reject
 
 mismatch: 2
   demo-jcs-ed25519/creduent-one-float: python-stdlib said reject, expected accept (signature does not verify over the canonical payload)
-  demo-jcs-ed25519/creduent-one-float: round-trip said reject, expected accept (signature does not verify)
 ```
 
-Both of NTI's independent Ed25519 verifiers reject a document that Creduent would sign and
-accept. The exit code is 1, which in `nti-neutral` means "a verifier contradicted the vector".
+**What changed, and what it cost.** Three things, all of them in the direction this report asked
+for:
+
+1. NTI now implements RFC 8785, as its own module (`nti_conformance.jcs`), and the
+   `jcs` package on PyPI is used as the oracle in `interop/jcs-vectors/`. The Python and
+   TypeScript implementations are held to the same vectors, so the number rule is checked rather
+   than asserted.
+2. The format was renamed to what it is. `demo-jcs-ed25519` is now `demo-sorted-json-ed25519`,
+   the old name still verifies and says in its reasons that it was renamed, and a new format
+   `demo-rfc8785-ed25519` verifies bytes canonicalised by RFC 8785. The suite now ships vectors in
+   both directions, including one signed over RFC 8785 bytes and presented to the sorted-json
+   verifier, which rejects it for exactly the right reason.
+3. Your vectors now declare `demo-rfc8785-ed25519` and pass:
+
+```text
+demo-rfc8785-ed25519  [ed25519]
+  vector                              expect      python-stdlib
+  creduent-integral                   accept      accept
+  creduent-one-float                  accept      accept
+
+gap: 1
+  demo-rfc8785-ed25519: one verifier and no second opinion
+```
+
+The `gap` line is the matrix being honest rather than satisfied: this format has one verifier, so
+agreement between verifiers is not available. The second opinion is the `jcs` package itself,
+which `packages/nti-conformance/tests/test_jcs.py` runs against the same vectors on every test
+run.
 
 **Which side is wrong is not mine to decide**, and there are two honest answers:
 

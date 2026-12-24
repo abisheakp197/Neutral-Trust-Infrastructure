@@ -1,0 +1,10 @@
+{
+ "args": [
+  "--policy",
+  "authority-at-acceptance"
+ ],
+ "authorized_execution": "not_established",
+ "exit": 2,
+ "verdict": "INCONCLUSIVE",
+ "why": "the acceptance policy asks a question the receipt cannot answer, so the answer is INCONCLUSIVE rather than a pass"
+}

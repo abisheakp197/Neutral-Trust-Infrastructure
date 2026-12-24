@@ -1,0 +1,7 @@
+{
+ "args": [],
+ "authorized_execution": "contradicted",
+ "exit": 1,
+ "verdict": "FAIL",
+ "why": "nti.receipt.pq/* admits ML-DSA only; a classical signature there is a different claim"
+}

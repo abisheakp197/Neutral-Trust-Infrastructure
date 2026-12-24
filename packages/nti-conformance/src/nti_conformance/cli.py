@@ -12,6 +12,8 @@ from pathlib import Path
 from dilithium_py.ml_dsa import ML_DSA_44, ML_DSA_65, ML_DSA_87
 
 from . import anchor as anchor_policy
+from . import authorization as authz
+from . import jcs
 from .canonical import (
     LEAF_PREFIX,
     NODE_PREFIX,
@@ -23,22 +25,80 @@ from .canonical import (
     sha256_hex,
 )
 
+
+class _Ed25519:
+    """Ed25519 through `cryptography`, in the shape the ALGS table expects.
+
+    It is registered because a producer's format may be Ed25519 (VAID, Creduent)
+    and refusing to check a signature that can be checked is not caution. What
+    the registration does not do is let an Ed25519 signature stand as a
+    post-quantum one: `PROFILE_ALGORITHMS` decides which algorithms each profile
+    admits, and the claim block always says whether the algorithm is quantum
+    safe.
+    """
+
+    pk_len = 32
+    sig_len = 64
+    quantum_safe = False
+
+    @staticmethod
+    def verify(pk: bytes, message: bytes, signature: bytes) -> bool:
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        except ImportError as exc:  # pragma: no cover - dependency guard
+            raise RuntimeError(
+                "Ed25519 verification needs the `cryptography` package; install it or use an "
+                "ML-DSA profile"
+            ) from exc
+        if len(pk) != 32 or len(signature) != 64:
+            return False
+        try:
+            Ed25519PublicKey.from_public_bytes(pk).verify(signature, message)
+            return True
+        except Exception:
+            return False
+
+
 # name -> (implementation, public key bytes, signature bytes) per FIPS 204
 ALGS = {
     "ML-DSA-87": (ML_DSA_87, 2592, 4627),
     "ML-DSA-65": (ML_DSA_65, 1952, 3309),
     "ML-DSA-44": (ML_DSA_44, 1312, 2420),
+    "Ed25519": (_Ed25519, 32, 64),
 }
+QUANTUM_SAFE = {"ML-DSA-87": True, "ML-DSA-65": True, "ML-DSA-44": True, "Ed25519": False}
+PQ_ALGS = ("ML-DSA-87", "ML-DSA-65", "ML-DSA-44")
 
 V4 = "nti.receipt.pq/4"
 V5 = "nti.receipt.pq/5"
+V6 = "nti.receipt.pq/6"
 V3_SCHEMAS = ("nti.receipt.pq/2", "nti.receipt.pq/3")
+# A classical profile, so that a format which signs with Ed25519 can be carried
+# without relabelling it as post-quantum. It is not a downgrade of /4 or /5: it
+# is a different schema, and a verifier always reports which one it checked.
+ED25519_V1 = "nti.receipt.ed25519/1"
 
 PROFILE_WIMSE_V1 = "nti.wimse.interop/1"
 PROFILE_WIMSE_V2 = "nti.wimse.interop/2"
 PROFILE_WIMSE_V3 = "nti.wimse.interop/3"
 PROFILE_WIMSE = PROFILE_WIMSE_V3
 WIMSE_PROFILES = (PROFILE_WIMSE_V1, PROFILE_WIMSE_V2, PROFILE_WIMSE_V3)
+
+# Which signature algorithms each rule set admits. A `.pq` schema that arrives
+# signed with a classical algorithm is not a weaker pass: it is a receipt that
+# does not conform to the profile it names, and saying so is the point of having
+# the table.
+PROFILE_ALGORITHMS = {
+    V4: PQ_ALGS,
+    V5: PQ_ALGS,
+    V6: PQ_ALGS,
+    ED25519_V1: ("Ed25519",),
+    PROFILE_WIMSE_V1: PQ_ALGS,
+    PROFILE_WIMSE_V2: PQ_ALGS,
+    PROFILE_WIMSE_V3: PQ_ALGS,
+    "nti.receipt.pq/2": PQ_ALGS,
+    "nti.receipt.pq/3": PQ_ALGS,
+}
 
 PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
 SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
@@ -132,6 +192,13 @@ class Checks:
     clearing_failures: list[str] | None = None
     clearing_undecidable: list[str] | None = None
     notes: list[str] = field(default_factory=list)
+    # What the receipt establishes beyond "the bytes are intact": filled in by
+    # `authorization.evaluate`. It is a report, not a verdict, so a caller can
+    # read each dimension instead of trusting one word.
+    authorization: object | None = None
+    # Set when the caller asked for authorized execution to be established, or
+    # when the receipt's own schema requires it (/6).
+    require_authorized_execution: bool = False
 
     @property
     def integrity(self) -> str:
@@ -653,6 +720,12 @@ def check_receipt(
     trust_store: dict | None = None,
     state: dict | None = None,
     expected_payload_hash: str | None = None,
+    policy: str | None = None,
+    evaluate_at: str | None = None,
+    authority_state=None,
+    authorizer_key: bytes | None = None,
+    signer_key_id: str | None = None,
+    require_authorized_execution: bool = False,
 ) -> Checks:
     """Check a receipt and report each layer separately.
 
@@ -660,12 +733,53 @@ def check_receipt(
     that declares no profile and carries observed_status is a base /4 receipt
     and is checked under those rules; asked for as a WIMSE projection it is out
     of scope, which is an INCONCLUSIVE answer and not an error.
+
+    After the layers run, the authorization report is filled in. Its
+    contradictions are failures in every mode, because a receipt that names one
+    approved effect and commits to another contradicts itself. Its gaps only
+    move the verdict when authorized execution was asked for, since "the
+    evidence does not settle it" is not the same finding as "the receipt is
+    wrong" and must not silently become one.
     """
     declared = receipt.get("profile")
     checks = _dispatch(receipt, pk, profile, max_status_age, mode, trust_store, state)
     failures, undecidable = _check_expected_effect(receipt, expected_payload_hash)
     checks.integrity_failures.extend(failures)
     checks.integrity_undecidable.extend(undecidable)
+
+    report = authz.evaluate(
+        receipt,
+        integrity=checks.integrity,
+        authority_verdict=checks.authority,
+        policy=policy,
+        evaluate_at=evaluate_at,
+        authority_state=authority_state,
+        authorizer_key=authorizer_key,
+        verifier=lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body),
+        signer_key_id=signer_key_id,
+        expected_payload_hash=expected_payload_hash,
+    )
+    checks.authorization = report
+    checks.require_authorized_execution = require_authorized_execution or receipt.get("schema") == V6
+    checks.authority_failures.extend(report.failures)
+    if checks.require_authorized_execution:
+        if report.authorized_execution == authz.CONTRADICTED:
+            checks.authority_failures.append(
+                "authorized execution was required and is contradicted by this receipt"
+            )
+        elif report.authorized_execution != authz.ESTABLISHED:
+            missing = [
+                name
+                for name, claim in report.claims.items()
+                if claim.state != authz.ESTABLISHED
+            ]
+            checks.authority_undecidable.append(
+                "authorized execution was required and is not established: "
+                + ", ".join(f"{name} {report.claims[name].state}" for name in missing)
+            )
+    else:
+        checks.authority_undecidable.extend(report.undecidable)
+    checks.notes.extend(report.notes)
     return checks
 
 
@@ -710,12 +824,26 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
     if alg not in ALGS:
         checks.integrity_undecidable.append(f"algorithm {alg!r} is not one this tool can check")
         return checks
+    allowed = PROFILE_ALGORITHMS.get(schema) if schema else None
+    if allowed and alg not in allowed:
+        message = (
+            f"algorithm {alg} is not admitted by {schema}: that rule set admits "
+            f"{', '.join(allowed)}"
+        )
+        if alg in QUANTUM_SAFE and not schema.startswith("nti.receipt.ed25519"):
+            message += (
+                ". A classical signature over a document that names a post-quantum rule set is a "
+                "different claim, not a weaker pass: use the classical profile if that is what "
+                "the producer signs"
+            )
+        checks.integrity_failures.append(message)
+        return checks
 
     body = canonical_bytes({key: value for key, value in receipt.items() if key != "signature"})
 
-    if schema in (V4, V5):
+    if schema in (V4, V5, V6, ED25519_V1):
         required = ["receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root"]
-        if schema == V5:
+        if schema in (V5, V6):
             required.append("authority")
         missing = [key for key in required if key not in receipt]
         if missing:
@@ -741,7 +869,7 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
             )
             return checks
 
-        if schema == V5:
+        if schema in (V5, V6):
             authority = receipt["authority"]
             if not isinstance(authority, dict):
                 checks.integrity_undecidable.append("authority is not an object")
@@ -890,6 +1018,13 @@ def report(
             payload["operator_binding"] = binding
         if expected_payload_hash is not None:
             payload["expected_payload_hash"] = expected_payload_hash
+        claims = getattr(checks, "authorization", None)
+        if claims is not None:
+            payload["claims"] = claims.as_dict()
+            payload["requires_authorized_execution"] = checks.require_authorized_execution
+            payload["signature_quantum_safe"] = QUANTUM_SAFE.get(
+                ((receipt.get("signature") or {}).get("alg")), None
+            )
         print(json.dumps(payload))
     else:
         head = f"{final}: {profile or schema}"
@@ -921,6 +1056,19 @@ def report(
                 print(f"    ?    {item}")
         for note in checks.notes:
             print(f"  note {note}")
+        claims = getattr(checks, "authorization", None)
+        if claims is not None:
+            print(f"  authorized execution: {claims.authorized_execution}")
+            for name, claim in claims.claims.items():
+                if claim.state != authz.ESTABLISHED:
+                    print(f"    {claim.state:15} {name}: {claim.basis}")
+            if claims.authorized_execution != authz.ESTABLISHED:
+                print(
+                    "  NOT-AN-AUTHORIZATION-CLAIM: the verdict above answers whether these bytes "
+                    "are intact and attributable. It does not answer whether the effect was "
+                    "authorised; the dimensions listed are what stands between this receipt and "
+                    "that claim."
+                )
         if binding is not None and binding.get("signer_id"):
             same = binding.get("same_operator")
             relation = {
@@ -958,8 +1106,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="nti-conformance",
         description="Verify an ML-DSA signature, or an NTI receipt, with an implementation the signer did not write.",
     )
-    parser.add_argument("--alg", default="ML-DSA-87", help="ML-DSA-87 (default), ML-DSA-65, ML-DSA-44")
-    parser.add_argument("--public-key", required=True, help="public key: file path, hex, or -")
+    parser.add_argument("--alg", default="ML-DSA-87", help="ML-DSA-87 (default), ML-DSA-65, ML-DSA-44, Ed25519")
+    parser.add_argument("--public-key", help="public key: file path, hex, or -")
     parser.add_argument("--signature", help="signature: file path, hex, or -")
     parser.add_argument("--message", help="message: file path, hex, or -")
     parser.add_argument("--receipt", help="an NTI receipt JSON file; the signature is taken from it")
@@ -1006,8 +1154,78 @@ def main(argv: list[str] | None = None) -> int:
         help="the effect digest that was authorised; a receipt committing to another effect is a "
         "definite failure rather than an unknown (issue 161)",
     )
+    parser.add_argument(
+        "--policy",
+        choices=authz.POLICIES,
+        metavar="NAME",
+        help="the instant authority is evaluated at: "
+        + ", ".join(authz.POLICIES)
+        + " (default: authority-at-signing for the claims block only)",
+    )
+    parser.add_argument(
+        "--evaluate-at",
+        metavar="RFC3339",
+        help="evaluate authority at this explicit instant; required by authority-at-instant",
+    )
+    parser.add_argument(
+        "--authority-state",
+        metavar="PATH",
+        help=f"a signed statement about an authority's window and revocation ({authz.AUTHORITY_STATE_SCHEMA})",
+    )
+    parser.add_argument(
+        "--authorizer-key",
+        metavar="KEY",
+        help="public key of the authority's signer, for the authority block and the authority state: "
+        "file path, hex, or -",
+    )
+    parser.add_argument(
+        "--signer-key-id",
+        metavar="SHA256",
+        help="the key id the receipt's signature must name, when the caller knows which key should "
+        "have signed",
+    )
+    parser.add_argument(
+        "--require-authorized-execution",
+        action="store_true",
+        help="make the verdict answer the authorization question: INCONCLUSIVE unless every "
+        "dimension is established, FAIL when one is contradicted",
+    )
+    parser.add_argument(
+        "--canonical",
+        metavar="PATH",
+        help="print both canonical forms of a JSON file (NTI and RFC 8785) and exit; no verification",
+    )
     parser.add_argument("--json", action="store_true", dest="as_json", help="machine-readable output")
     args = parser.parse_args(argv)
+
+    if args.canonical:
+        try:
+            document = loads_strict(Path(args.canonical).read_text(encoding="utf-8"))
+        except DuplicateKeyError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_MALFORMED
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"error: {args.canonical}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        nti_bytes = canonical_bytes(document)
+        try:
+            jcs_bytes = jcs.canonicalize(document)
+        except jcs.NotJCS as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_MALFORMED
+        if args.as_json:
+            print(json.dumps({
+                "nti_canonical_hex": nti_bytes.hex(),
+                "jcs_canonical_hex": jcs_bytes.hex(),
+                "identical": nti_bytes == jcs_bytes,
+                "nti_sha256": sha256_hex(nti_bytes),
+                "jcs_sha256": sha256_hex(jcs_bytes),
+            }))
+        else:
+            print(f"nti  {nti_bytes.hex()}")
+            print(f"jcs  {jcs_bytes.hex()}")
+            print("identical" if nti_bytes == jcs_bytes else "different: a signature over one is not a signature over the other")
+        return EXIT_VERIFIED
 
     trust_store = None
     state = None
@@ -1035,6 +1253,36 @@ def main(argv: list[str] | None = None) -> int:
         )
         return EXIT_USAGE
 
+    authorizer_key = _read_key(args.authorizer_key) if args.authorizer_key else None
+    authority_state = None
+    if args.authority_state:
+        try:
+            authority_state = authz.load_authority_state(
+                args.authority_state,
+                lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body),
+                authorizer_key,
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"error: {args.authority_state}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        if not authority_state.verified:
+            # An unverified snapshot is not evidence, and treating it as if it
+            # were would be the exact failure this file exists to avoid.
+            print(
+                f"note: authority state {args.authority_state} is not verified: {authority_state.why}",
+                file=sys.stderr,
+            )
+            authority_state = None
+    if args.policy == authz.POLICY_INSTANT and not args.evaluate_at:
+        print(
+            "error: --policy authority-at-instant needs --evaluate-at: the instant is the whole "
+            "question and this tool will not guess it",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+
+    if args.public_key is None:
+        parser.error("--public-key is required unless --canonical is given")
     if args.receipt and args.pair:
         parser.error("give --receipt or --pair, not both")
     if args.receipt or args.pair:
@@ -1080,6 +1328,12 @@ def main(argv: list[str] | None = None) -> int:
                     trust_store=trust_store,
                     state=state,
                     expected_payload_hash=args.expected_payload_hash,
+                    policy=args.policy,
+                    evaluate_at=args.evaluate_at,
+                    authority_state=authority_state,
+                    authorizer_key=authorizer_key,
+                    signer_key_id=args.signer_key_id,
+                    require_authorized_execution=args.require_authorized_execution,
                 ),
             )
             for receipt in receipts

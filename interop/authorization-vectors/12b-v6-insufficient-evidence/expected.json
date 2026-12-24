@@ -1,0 +1,7 @@
+{
+ "args": [],
+ "authorized_execution": "not_established",
+ "exit": 2,
+ "verdict": "INCONCLUSIVE",
+ "why": "a /6 receipt with nothing contradicted but no authorizer key, no instant evidence and no expected signer: the schema requires the claim, and the claim cannot be established"
+}

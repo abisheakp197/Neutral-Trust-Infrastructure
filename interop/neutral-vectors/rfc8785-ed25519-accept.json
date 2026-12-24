@@ -1,0 +1,22 @@
+{
+  "context": {
+    "keys": {
+      "issuer-1": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+      "issuer-2": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0"
+    }
+  },
+  "document": {
+    "key_id": "issuer-1",
+    "payload": {
+      "amount": 2.0,
+      "decision": "Allow",
+      "tool": "read_file"
+    },
+    "sig_alg": "Ed25519",
+    "signature": "70c819cc5a83d204b6415f24a83f48532a478c79c29ac935d9eb1bb989e7ebcb2e5981e2d8b05698e9d5f37f1d1bc56f69096d9245d41636fbcdef317ca06009"
+  },
+  "expect": "accept",
+  "format": "demo-rfc8785-ed25519",
+  "name": "rfc8785-ed25519-accept",
+  "why": "signed over RFC 8785 bytes, including a float the other form writes differently"
+}

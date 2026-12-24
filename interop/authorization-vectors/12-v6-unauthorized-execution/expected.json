@@ -1,0 +1,7 @@
+{
+ "args": [],
+ "authorized_execution": "contradicted",
+ "exit": 1,
+ "verdict": "FAIL",
+ "why": "the /6 schema requires authorized execution to be established, and this receipt contradicts its own authority"
+}

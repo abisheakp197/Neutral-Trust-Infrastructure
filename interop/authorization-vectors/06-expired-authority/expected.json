@@ -1,0 +1,12 @@
+{
+ "args": [
+  "--policy",
+  "authority-at-instant",
+  "--evaluate-at",
+  "2027-05-01T18:30:00Z"
+ ],
+ "authorized_execution": "contradicted",
+ "exit": 1,
+ "verdict": "FAIL",
+ "why": "evaluated at 18:30, after the authority's 17:00 expiry"
+}

@@ -1,0 +1,597 @@
+"""What a receipt establishes, dimension by dimension.
+
+A receipt that verifies is a receipt whose bytes are intact and whose signature
+is valid. That is all a bare PASS has ever meant here, and it is not the same
+claim as "the effect was authorised". This module keeps the two apart, so a
+caller can see which claim stands, which is contradicted, and which cannot be
+decided from the evidence at hand.
+
+The rule that matters: `authorized_execution` is `established` only when every
+dimension it depends on is established. A missing authorizer key, an unknown
+revocation time, or an evaluation instant that has to come from an unsigned
+field leaves it `not_established`, which is a refusal to claim rather than a
+pass.
+
+Two kinds of finding are not policy-dependent and are always failures, because
+they are the receipt contradicting itself:
+
+* the authority names an approved effect digest that is not the effect the
+  receipt says it acted on;
+* the decision is Allow while the receipt's own status evidence, read at a
+  known time, says the authority was already gone.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from .canonical import canonical_bytes, sha256_hex
+
+ESTABLISHED = "established"
+CONTRADICTED = "contradicted"
+NOT_ESTABLISHED = "not_established"
+NOT_APPLICABLE = "not_applicable"
+
+DIMENSIONS = (
+    "receipt_integrity",
+    "signature_validity",
+    "signer_identity",
+    "authority_validity",
+    "authorization_decision",
+    "observed_execution_effect",
+    "expected_effect_match",
+    "evaluation_time_validity",
+)
+
+POLICY_SIGNING = "authority-at-signing"
+POLICY_EXECUTION = "authority-at-execution"
+POLICY_ACCEPTANCE = "authority-at-acceptance"
+POLICY_INSTANT = "authority-at-instant"
+POLICIES = (POLICY_SIGNING, POLICY_EXECUTION, POLICY_ACCEPTANCE, POLICY_INSTANT)
+
+AUTHORITY_STATE_SCHEMA = "nti.authority-state/1"
+
+EXECUTED_CODES = ("executed", "active", "ok", "success", "allowed")
+REFUSED_CODES = ("denied", "refused", "failed", "error")
+
+
+@dataclass
+class Claim:
+    """One dimension: what was asked, what answered, and on what basis."""
+
+    dimension: str
+    state: str
+    basis: str
+    evidence: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return {"state": self.state, "basis": self.basis, "evidence": self.evidence}
+
+
+@dataclass
+class Report:
+    claims: dict[str, Claim] = field(default_factory=dict)
+    failures: list[str] = field(default_factory=list)
+    undecidable: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    instant: str | None = None
+    policy: str | None = None
+
+    def set(self, dimension: str, state: str, basis: str, evidence: list[str] | None = None) -> None:
+        self.claims[dimension] = Claim(dimension, state, basis, evidence or [])
+
+    @property
+    def authorized_execution(self) -> str:
+        states = [self.claims[name].state for name in DIMENSIONS]
+        if CONTRADICTED in states:
+            return CONTRADICTED
+        if all(state == ESTABLISHED for state in states):
+            return ESTABLISHED
+        return NOT_ESTABLISHED
+
+    def as_dict(self) -> dict:
+        return {
+            "authorized_execution": self.authorized_execution,
+            "policy": self.policy,
+            "instant": self.instant,
+            "dimensions": {name: claim.as_dict() for name, claim in self.claims.items()},
+        }
+
+
+def _instant(value) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
+
+
+def _fmt(moment: datetime | None) -> str:
+    return moment.isoformat().replace("+00:00", "Z") if moment else "unknown"
+
+
+def resolve_instant(receipt: dict, policy: str | None, explicit: str | None) -> tuple[datetime | None, str]:
+    """The instant authority is evaluated at, and where that instant came from.
+
+    Only a signed field may serve as the instant. An acceptance time that the
+    receipt does not carry is not "now" and not the issuance time: it is
+    missing, and the caller gets a reason rather than a guess.
+    """
+    if explicit is not None:
+        parsed = _instant(explicit)
+        if parsed is None:
+            return None, f"--evaluate-at {explicit!r} is not an RFC 3339 instant with an offset"
+        return parsed, "--evaluate-at"
+    if policy in (None, POLICY_SIGNING):
+        return _instant(receipt.get("issued_at")), "receipt.issued_at"
+    if policy == POLICY_EXECUTION:
+        status = receipt.get("observed_status") or receipt.get("receiver_observation") or {}
+        moment = _instant(status.get("recorded_at")) if isinstance(status, dict) else None
+        if moment is None:
+            return None, "observed_status.recorded_at is absent, so the execution instant is unknown"
+        return moment, "observed_status.recorded_at"
+    if policy == POLICY_ACCEPTANCE:
+        acceptance = receipt.get("acceptance")
+        moment = _instant(acceptance.get("accepted_at")) if isinstance(acceptance, dict) else None
+        if moment is None:
+            return None, (
+                "the policy evaluates at acceptance but the receipt carries no signed acceptance "
+                "record, so the instant the order bound cannot be read from the evidence"
+            )
+        return moment, "acceptance.accepted_at"
+    return None, f"policy {policy!r} needs an explicit instant: pass --evaluate-at"
+
+
+def _status_consistency(report: Report, receipt: dict, instant: datetime | None) -> None:
+    """Decision against the status evidence in the same signed receipt."""
+    decision = receipt.get("decision")
+    status = receipt.get("observed_status") or receipt.get("receiver_observation") or {}
+    if not isinstance(status, dict):
+        report.set("authorization_decision", NOT_ESTABLISHED, "no status block to compare with the decision")
+        return
+    reason = status.get("reason_code")
+    revoked_at = _instant(status.get("revoked_at"))
+    issued = _instant(receipt.get("issued_at"))
+
+    if decision == "Allow":
+        if reason in REFUSED_CODES and reason != "revoked":
+            report.set(
+                "authorization_decision",
+                NOT_ESTABLISHED,
+                f"decision is Allow while the status records {reason!r}: the two records do not "
+                "describe the same outcome, and neither is contradicted by the other",
+                [f"reason_code={reason}"],
+            )
+            return
+        if reason == "revoked":
+            if revoked_at is None:
+                report.set(
+                    "authorization_decision",
+                    NOT_ESTABLISHED,
+                    "decision is Allow while the status says the authority was gone, and no "
+                    "revocation time is recorded: whether the withdrawal preceded the decision "
+                    "cannot be told from this receipt",
+                    [f"reason_code={reason}", "revoked_at=null"],
+                )
+                report.undecidable.append(
+                    "decision Allow with reason_code revoked and no revoked_at: the ordering of the "
+                    "withdrawal against the decision is unknown"
+                )
+                return
+            if issued is not None and revoked_at <= issued:
+                report.set(
+                    "authorization_decision",
+                    CONTRADICTED,
+                    "decision is Allow, but the receipt's own status evidence says the authority was "
+                    "revoked before the receipt was issued",
+                    [f"revoked_at={_fmt(revoked_at)}", f"issued_at={_fmt(issued)}"],
+                )
+                report.failures.append(
+                    f"decision Allow contradicts the receipt's own status: revoked at {_fmt(revoked_at)}, "
+                    f"issued {_fmt(issued)}. The gate allowed an action its own evidence shows was no "
+                    "longer authorised"
+                )
+                return
+            report.set(
+                "authorization_decision",
+                ESTABLISHED,
+                "decision is Allow and the revocation recorded in the status took effect after the "
+                "decision, so the authority was live when the decision was made",
+                [f"revoked_at={_fmt(revoked_at)}", f"issued_at={_fmt(issued)}"],
+            )
+            report.notes.append(
+                f"authority was revoked at {_fmt(revoked_at)}, after this receipt was issued at "
+                f"{_fmt(issued)}: the decision stands for the instant it was taken"
+            )
+            return
+        if reason in EXECUTED_CODES or reason is None:
+            report.set(
+                "authorization_decision",
+                ESTABLISHED,
+                "decision is Allow and the status evidence does not contradict it",
+                [f"reason_code={reason}"],
+            )
+            return
+        report.set(
+            "authorization_decision",
+            NOT_ESTABLISHED,
+            f"decision is Allow with an unrecognised reason_code {reason!r}",
+            [f"reason_code={reason}"],
+        )
+        return
+
+    report.set(
+        "authorization_decision",
+        NOT_ESTABLISHED,
+        f"decision is {decision!r}: this receipt records a refusal, not an authorisation",
+        [f"reason_code={reason}"],
+    )
+
+
+def _expected_effect(report: Report, receipt: dict, expected_payload_hash: str | None) -> None:
+    action = receipt.get("action") if isinstance(receipt.get("action"), dict) else {}
+    authority = receipt.get("authority") if isinstance(receipt.get("authority"), dict) else None
+    payload = action.get("payload_hash")
+    approved = authority.get("approved_effect_digest") if authority else None
+
+    if not payload:
+        report.set(
+            "expected_effect_match",
+            NOT_ESTABLISHED,
+            "the receipt carries no action.payload_hash, so no expected effect can be compared",
+        )
+        return
+    if not authority:
+        report.set(
+            "expected_effect_match",
+            NOT_ESTABLISHED,
+            "the receipt carries no authority object, so nothing authoriser-bound names the effect "
+            "that was approved",
+            [f"action.payload_hash={payload}"],
+        )
+        return
+    if not approved:
+        report.set(
+            "expected_effect_match",
+            NOT_ESTABLISHED,
+            "the authority names no approved effect digest",
+        )
+        return
+    if approved != payload:
+        report.set(
+            "expected_effect_match",
+            CONTRADICTED,
+            "the authority approved one effect and the receipt says it acted on another",
+            [f"approved_effect_digest={approved}", f"action.payload_hash={payload}"],
+        )
+        report.failures.append(
+            f"authority.approved_effect_digest is {approved}, but action.payload_hash is {payload}: "
+            "the receipt commits to an effect the authority did not approve"
+        )
+        return
+    if expected_payload_hash is not None:
+        supplied = expected_payload_hash[7:] if expected_payload_hash.startswith("sha256:") else expected_payload_hash
+        if supplied != payload:
+            report.set(
+                "expected_effect_match",
+                CONTRADICTED,
+                "the authority-bound effect matches the receipt, but not the effect the caller authorised",
+                [f"caller={supplied}", f"payload_hash={payload}"],
+            )
+            report.failures.append(
+                f"the caller authorised effect {supplied}, the receipt acted on {payload}: the "
+                "authority was bound to a different effect"
+            )
+            return
+    report.set(
+        "expected_effect_match",
+        ESTABLISHED,
+        "the effect the receipt says it acted on is the effect the authority approved",
+        [f"approved_effect_digest={approved}"],
+    )
+
+
+def _authority_validity(
+    report: Report,
+    receipt: dict,
+    instant: datetime | None,
+    authorizer_key: bytes | None,
+    verifier,
+) -> None:
+    authority = receipt.get("authority")
+    if not isinstance(authority, dict):
+        report.set(
+            "authority_validity",
+            NOT_ESTABLISHED,
+            "the receipt carries no authority object: nothing states who authorised the effect",
+        )
+        return
+
+    named = sha256_hex(
+        canonical_bytes(
+            {key: value for key, value in authority.items() if key not in ("signature", "authorization_id")}
+        )
+    )
+    if authority.get("authorization_id") != "sha256:" + named:
+        report.set(
+            "authority_validity",
+            CONTRADICTED,
+            "the authority identifier does not match the authority content",
+            [f"authorization_id={authority.get('authorization_id')}", f"recomputed=sha256:{named}"],
+        )
+        return
+
+    signature = authority.get("signature") if isinstance(authority.get("signature"), dict) else {}
+    if authorizer_key is None:
+        report.set(
+            "authority_validity",
+            NOT_ESTABLISHED,
+            "no public key was supplied for the authority's signer, so the authority's own signature "
+            "was not checked",
+            [f"authorizer_key_id={authority.get('authorizer_key_id')}"],
+        )
+    else:
+        body = canonical_bytes(
+            {key: value for key, value in authority.items() if key != "signature"}
+        )
+        if not verifier(signature.get("alg"), authorizer_key, signature.get("value") or "", body):
+            report.set(
+                "authority_validity",
+                CONTRADICTED,
+                "the authority's signature does not verify under the supplied key",
+                [f"alg={signature.get('alg')}"],
+            )
+            return
+        report.set(
+            "authority_validity",
+            ESTABLISHED if instant is not None else NOT_ESTABLISHED,
+            "the authority's signature verifies under the supplied key"
+            + ("" if instant is not None else ", but no evaluation instant was available to check its window"),
+            [f"authorizer_key_id={authority.get('authorizer_key_id')}"],
+        )
+
+    if instant is None:
+        return
+    authorized_at = _instant(authority.get("authorized_at"))
+    expires_at = _instant(authority.get("expires_at"))
+    if authorized_at is None or expires_at is None:
+        report.claims["authority_validity"] = Claim(
+            "authority_validity",
+            NOT_ESTABLISHED,
+            "the authority carries no readable validity window",
+        )
+        report.undecidable.append("authority authorized_at/expires_at is not a readable RFC 3339 instant")
+        return
+    if instant < authorized_at:
+        report.claims["authority_validity"] = Claim(
+            "authority_validity",
+            CONTRADICTED,
+            "the authority did not exist yet at the instant it is evaluated at",
+            [f"authorized_at={_fmt(authorized_at)}", f"instant={_fmt(instant)}"],
+        )
+        report.failures.append(
+            f"authority was granted at {_fmt(authorized_at)}, after the evaluation instant {_fmt(instant)}"
+        )
+        return
+    if instant > expires_at:
+        report.claims["authority_validity"] = Claim(
+            "authority_validity",
+            CONTRADICTED,
+            "the authority had expired before the instant it is evaluated at",
+            [f"expires_at={_fmt(expires_at)}", f"instant={_fmt(instant)}"],
+        )
+        report.failures.append(
+            f"authority expired at {_fmt(expires_at)}, before the evaluation instant {_fmt(instant)}"
+        )
+        return
+    if report.claims["authority_validity"].state == ESTABLISHED:
+        report.claims["authority_validity"].evidence.append(
+            f"window {_fmt(authorized_at)}..{_fmt(expires_at)} contains {_fmt(instant)}"
+        )
+
+
+def _evaluation_time(report: Report, receipt: dict, instant: datetime | None, source: str, state) -> None:
+    if instant is None:
+        report.set("evaluation_time_validity", NOT_ESTABLISHED, source)
+        report.undecidable.append(source)
+        return
+    status = receipt.get("observed_status") or {}
+    revoked_at = state.revoked_at if state is not None else (
+        _instant(status.get("revoked_at")) if isinstance(status, dict) else None
+    )
+    basis_source = "signed authority-state snapshot" if state is not None else "the receipt's own status field"
+    if state is None and isinstance(status, dict) and status.get("reason_code") == "revoked":
+        report.set(
+            "evaluation_time_validity",
+            NOT_ESTABLISHED,
+            "the revocation time is only in the receipt's own status field, which the issuer writes; "
+            "no independently signed authority-state evidence was supplied",
+            [f"instant={_fmt(instant)}"],
+        )
+        return
+    if revoked_at is None:
+        report.set(
+            "evaluation_time_validity",
+            ESTABLISHED,
+            f"no revocation is recorded in {basis_source}",
+            [f"instant={_fmt(instant)}"],
+        )
+        return
+    if revoked_at <= instant:
+        report.set(
+            "evaluation_time_validity",
+            CONTRADICTED,
+            f"authority was revoked before the evaluation instant according to {basis_source}",
+            [f"revoked_at={_fmt(revoked_at)}", f"instant={_fmt(instant)}"],
+        )
+        report.failures.append(
+            f"authority revoked at {_fmt(revoked_at)}, before the evaluation instant {_fmt(instant)}"
+        )
+        return
+    report.set(
+        "evaluation_time_validity",
+        ESTABLISHED,
+        f"authority was still live at the evaluation instant: revocation at {_fmt(revoked_at)} follows it",
+        [f"instant={_fmt(instant)}"],
+    )
+
+
+def _observed_effect(report: Report, receipt: dict) -> None:
+    status = receipt.get("observed_status") or receipt.get("receiver_observation") or {}
+    if not isinstance(status, dict) or not status:
+        report.set("observed_execution_effect", NOT_ESTABLISHED, "no status block records an observed effect")
+        return
+    reason = status.get("reason_code")
+    digest = status.get("response_digest")
+    if reason in REFUSED_CODES:
+        report.set(
+            "observed_execution_effect",
+            NOT_ESTABLISHED,
+            f"the status records {reason!r}: the effect was not reported as executed",
+            [f"reason_code={reason}"],
+        )
+        return
+    if not digest:
+        report.set(
+            "observed_execution_effect",
+            NOT_ESTABLISHED,
+            "the status block carries no response_digest, so the observed effect is not bound",
+        )
+        return
+    report.set(
+        "observed_execution_effect",
+        ESTABLISHED,
+        "the status block records an executed effect and binds it by digest",
+        [f"reason_code={reason}", f"response_digest={digest}"],
+    )
+
+
+def evaluate(
+    receipt: dict,
+    *,
+    integrity: str,
+    authority_verdict: str,
+    policy: str | None = None,
+    evaluate_at: str | None = None,
+    authority_state=None,
+    authorizer_key: bytes | None = None,
+    verifier=None,
+    signer_key_id: str | None = None,
+    expected_payload_hash: str | None = None,
+) -> Report:
+    """Fill in every dimension, then let the caller decide what to do with it."""
+    report = Report(policy=policy)
+    if not any(key in receipt for key in ("observed_status", "receiver_observation")):
+        # Revisions 2 and 3 predate the decision/status shape. Asking them the
+        # authorization question would answer "unknown" about fields they never
+        # had, which reads as a gap in the evidence rather than what it is: a
+        # question this schema does not ask.
+        for name in DIMENSIONS:
+            report.set(
+                name,
+                NOT_APPLICABLE,
+                f"schema {receipt.get('schema')!r} carries no observed status, so it does not "
+                "record an effect and this dimension is not part of its rule set",
+            )
+        return report
+    report.set(
+        "receipt_integrity",
+        ESTABLISHED if integrity == "PASS" else (CONTRADICTED if integrity == "FAIL" else NOT_ESTABLISHED),
+        f"integrity layer answered {integrity}",
+    )
+    signature = receipt.get("signature") if isinstance(receipt.get("signature"), dict) else {}
+    report.set(
+        "signature_validity",
+        ESTABLISHED if integrity == "PASS" else (CONTRADICTED if integrity == "FAIL" else NOT_ESTABLISHED),
+        f"signature layer answered {authority_verdict} under alg {signature.get('alg')!r}",
+        [f"alg={signature.get('alg')}"],
+    )
+    if signer_key_id is not None:
+        actual = signature.get("key_id") or receipt.get("signing_key_id")
+        if actual == signer_key_id:
+            report.set("signer_identity", ESTABLISHED, "the signing key is the one the caller expected",
+                       [f"key_id={actual}"])
+        else:
+            report.set("signer_identity", CONTRADICTED, "the signing key is not the one the caller expected",
+                       [f"expected={signer_key_id}", f"actual={actual}"])
+            report.failures.append(f"signing key id is {actual}, caller expected {signer_key_id}")
+    else:
+        report.set(
+            "signer_identity",
+            NOT_ESTABLISHED,
+            "no expected signer key id was supplied, and the receipt's own key id is a claim by the "
+            "signer rather than an identity binding",
+        )
+
+    instant, source = resolve_instant(receipt, policy, evaluate_at)
+    report.instant = _fmt(instant) if instant else None
+    _status_consistency(report, receipt, instant)
+    _expected_effect(report, receipt, expected_payload_hash)
+    if verifier is None:
+        _authority_validity(report, receipt, instant, None, lambda *_: False)
+    else:
+        _authority_validity(report, receipt, instant, authorizer_key, verifier)
+    _evaluation_time(report, receipt, instant, source, authority_state)
+    _observed_effect(report, receipt)
+    return report
+
+
+@dataclass
+class AuthorityState:
+    """A signed statement about an authority's window and revocation.
+
+    This is the evidence the evaluation-instant question needs. A receipt's own
+    `observed_status.revoked_at` is written by the party whose decision is under
+    examination, so it can answer "what did the gate say" but not "what was
+    true". A snapshot signed by the authority's key answers the second, and it
+    is only accepted when its signature verifies under a key the caller
+    supplies.
+    """
+
+    document: dict
+    authorized_at: datetime | None
+    expires_at: datetime | None
+    revoked_at: datetime | None
+    issued_at: datetime | None
+    authorizer_id: str | None
+    verified: bool
+    why: str
+
+
+def load_authority_state(path, verifier, public_key: bytes | None) -> AuthorityState:
+    """Read and check a snapshot. Never raises on a bad one: it says why instead."""
+    import json
+    from pathlib import Path
+
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(document, dict):
+        return AuthorityState({}, None, None, None, None, None, False, "authority state is not an object")
+    if document.get("schema") != AUTHORITY_STATE_SCHEMA:
+        return AuthorityState(
+            document, None, None, None, None, document.get("authorizer_id"), False,
+            f"authority state declares schema {document.get('schema')!r}, expected {AUTHORITY_STATE_SCHEMA}",
+        )
+    state = AuthorityState(
+        document=document,
+        authorized_at=_instant(document.get("authorized_at")),
+        expires_at=_instant(document.get("expires_at")),
+        revoked_at=_instant(document.get("revoked_at")),
+        issued_at=_instant(document.get("issued_at")),
+        authorizer_id=document.get("authorizer_id"),
+        verified=False,
+        why="",
+    )
+    signature = document.get("signature") if isinstance(document.get("signature"), dict) else {}
+    if public_key is None:
+        state.why = "no key was supplied for the authority state's signer, so it is unverified"
+        return state
+    body = canonical_bytes({key: value for key, value in document.items() if key != "signature"})
+    if verifier(signature.get("alg"), public_key, signature.get("value") or "", body):
+        state.verified = True
+        state.why = "signature verifies under the supplied key"
+    else:
+        state.why = "signature does not verify under the supplied key"
+    return state

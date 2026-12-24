@@ -12,7 +12,7 @@ REPO = os.path.dirname(os.path.dirname(PACKAGE))
 sys.path.insert(0, PACKAGE)
 
 from nti_neutral import ed25519  # noqa: E402
-from nti_neutral.adapters import hmac_chain, jcs_ed25519  # noqa: E402
+from nti_neutral.adapters import hmac_chain, jcs_ed25519, sorted_json  # noqa: E402
 
 OUT = os.path.join(REPO, "interop", "neutral-vectors")
 SEED = bytes.fromhex("11" * 32)
@@ -27,12 +27,13 @@ def write(name, document):
         handle.write("\n")
 
 
-def envelope(payload, seed=SEED, key_id="issuer-1"):
+def envelope(payload, seed=SEED, key_id="issuer-1", canonicaliser=None):
+    canonicaliser = canonicaliser or sorted_json.canonical_bytes
     return {
         "sig_alg": "Ed25519",
         "key_id": key_id,
         "payload": payload,
-        "signature": ed25519.sign(seed, jcs_ed25519.canonical_bytes(payload)).hex(),
+        "signature": ed25519.sign(seed, canonicaliser(payload)).hex(),
     }
 
 
@@ -42,7 +43,7 @@ def main():
     payload = {"tool": "read_file", "decision": "Allow", "path": "/srv/data/a.txt", "at": 1767225600}
 
     write("jcs-ed25519-accept.json", {
-        "format": jcs_ed25519.FORMAT,
+        "format": sorted_json.LEGACY_FORMAT,
         "name": "jcs-ed25519-accept",
         "expect": "accept",
         "why": "the signature covers the canonical payload and the key is known",
@@ -52,7 +53,7 @@ def main():
     tampered = envelope(payload)
     tampered["payload"]["decision"] = "Deny"
     write("jcs-ed25519-tampered.json", {
-        "format": jcs_ed25519.FORMAT,
+        "format": sorted_json.LEGACY_FORMAT,
         "name": "jcs-ed25519-tampered",
         "expect": "reject",
         "why": "the decision was edited after signing",
@@ -62,7 +63,7 @@ def main():
     unknown_key = envelope(payload)
     unknown_key["key_id"] = "issuer-9"
     write("jcs-ed25519-unknown-key.json", {
-        "format": jcs_ed25519.FORMAT,
+        "format": sorted_json.LEGACY_FORMAT,
         "name": "jcs-ed25519-unknown-key",
         "expect": "undecidable",
         "why": "no key for the named issuer, so no answer can be given",
@@ -71,13 +72,70 @@ def main():
     })
     wrong_key = envelope(payload, seed=OTHER_SEED, key_id="issuer-1")
     write("jcs-ed25519-wrong-key.json", {
-        "format": jcs_ed25519.FORMAT,
+        "format": sorted_json.LEGACY_FORMAT,
         "name": "jcs-ed25519-wrong-key",
         "expect": "reject",
         "why": "signed by a different key than the one named",
         "document": wrong_key,
         "context": {"keys": keys},
     })
+
+    # The format under the name that describes it, with the same bytes.
+    write("sorted-json-ed25519-accept.json", {
+        "format": sorted_json.FORMAT,
+        "name": "sorted-json-ed25519-accept",
+        "expect": "accept",
+        "why": "the same envelope as the legacy vectors, under the name that says which "
+               "canonical form it uses",
+        "document": envelope(payload),
+        "context": {"keys": keys},
+    })
+
+    # RFC 8785, which is a different format and not a rename.
+    try:
+        from nti_conformance import jcs
+    except ImportError:
+        print("nti-conformance is not installed: RFC 8785 vectors were not written")
+    else:
+        # `2.0` is where the two forms part company: JCS writes 2, sorted-json
+        # writes 2.0, and a signature over one is not a signature over the other.
+        float_payload = {"amount": 2.0, "tool": "read_file", "decision": "Allow"}
+        write("rfc8785-ed25519-accept.json", {
+            "format": jcs_ed25519.FORMAT,
+            "name": "rfc8785-ed25519-accept",
+            "expect": "accept",
+            "why": "signed over RFC 8785 bytes, including a float the other form writes differently",
+            "document": envelope(float_payload, canonicaliser=jcs.canonicalize),
+            "context": {"keys": keys},
+        })
+        edited = envelope(float_payload, canonicaliser=jcs.canonicalize)
+        edited["payload"]["amount"] = 3.0
+        write("rfc8785-ed25519-tampered.json", {
+            "format": jcs_ed25519.FORMAT,
+            "name": "rfc8785-ed25519-tampered",
+            "expect": "reject",
+            "why": "the amount was edited after signing",
+            "document": edited,
+            "context": {"keys": keys},
+        })
+        write("sorted-json-ed25519-signed-with-jcs-bytes.json", {
+            "format": sorted_json.FORMAT,
+            "name": "sorted-json-ed25519-signed-with-jcs-bytes",
+            "expect": "reject",
+            "why": "the signature covers RFC 8785 bytes and this format verifies sorted-key bytes: "
+                   "the same document, two canonical forms, two different messages",
+            "document": envelope(float_payload, canonicaliser=jcs.canonicalize),
+            "context": {"keys": keys},
+        })
+        write("rfc8785-ed25519-signed-with-sorted-json-bytes.json", {
+            "format": jcs_ed25519.FORMAT,
+            "name": "rfc8785-ed25519-signed-with-sorted-json-bytes",
+            "expect": "reject",
+            "why": "the mirror of the previous case: an RFC 8785 verifier does not accept bytes "
+                   "that were canonicalised some other way",
+            "document": envelope(float_payload),
+            "context": {"keys": keys},
+        })
 
     records = [
         {"tool": "read_file", "path": "/srv/data/a.txt", "decision": "Allow"},
