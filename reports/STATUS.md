@@ -14,7 +14,7 @@ take this summary's word for it.
 | 3 | VAID (Solara) | The library could mint an Ed25519 receipt and the verifier could not check one, so "NTI supports Ed25519" was true of one component and false of the other | **Fixed.** Ed25519 is registered in the verifier, and `nti.receipt.ed25519/1` is the profile a classical producer names |
 | 4 | REHT | A `PASS` did not say that it is not an authorization answer | **Fixed.** Every verdict prints `NOT-AN-AUTHORIZATION-CLAIM` and the eight authorization dimensions |
 | 5 | SynomosAI | The lenient inclusion-path reading accepts a path for a different leaf index | **Fixed in both implementations.** Index and tree size are checked; the rule is normative in the draft |
-| 6 | Firecrawl, and the nti-spec review | The PyPI wheel for 0.5.1 does not match tag `v0.5.1`, so a pin named a version without naming a build | **Process fixed from 0.6.0.** The build commit (`256f754`) and the artefact digests are recorded in `releases/0.6.0.json`. The 0.5.1 artefacts are not rewritten |
+| 6 | Firecrawl, and the nti-spec review | The PyPI wheel for 0.5.1 does not match tag `v0.5.1`, so a pin named a version without naming a build | **Process fixed from 0.6.0.** The build commit (`be891a5`) and the artefact digests are recorded in `releases/0.6.0.json`. The 0.5.1 artefacts are not rewritten |
 
 ## What the corrections cost
 
@@ -47,10 +47,10 @@ which test changed and why, and the VAID report says the same for its three rows
 
 | Suite | Result |
 |---|---|
-| `packages/nti-conformance` | 146 passed |
+| `packages/nti-conformance` | 188 passed |
 | `packages/nti-neutral` | 34 passed |
-| `packages/nti-verify-ts` | 84 passed, 1 skipped (live Python comparison, no verifier on `PATH`) |
-| `reports/participant-evaluations` | 10 passed |
+| `packages/nti-verify-ts` | 89 passed, 1 skipped (live Python comparison, no verifier on `PATH`); 6 of 6 with `NTI_PYTHON_VERIFIER` set |
+| `reports/participant-evaluations` | 25 passed |
 | `tests/three-domain-interop` | 52 passed |
 | `examples/firecrawl-evaluation` | 49 passed |
 | REHT matrix | 11 agree, 0 disagree |
