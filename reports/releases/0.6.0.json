@@ -1,31 +1,41 @@
 {
   "version": "0.6.0",
   "distribution": "nti-conformance",
-  "commit": "256f7548fca3783d1e394bc2bd96dbe670ac5213",
+  "commit": "30c1cf03fcc0fea5496be15597e079981d7fb4b8",
   "built_from": "packages/nti-conformance",
   "built_on": "2026-12-15",
   "python": "3.13",
   "artifacts": {
     "nti_conformance-0.6.0-py3-none-any.whl": {
-      "sha256": "95860a347727fc8c0b26f0670e649b73fbe2ec500cd428f185a3520ec8527495",
-      "bytes": 35249
+      "sha256": "a687628cc60128046d6b00d872705a92d66e0b00773aa4b7bc658a49b562b8da",
+      "bytes": 36105,
+      "content_sha256": "8858083feae1627f3411b68eaee7f5c1f25469ecc5256274dda667f339c4887e"
     },
     "nti_conformance-0.6.0.tar.gz": {
-      "sha256": "41a985b169a4b650a1f12f7354c11dec510af0127d569a34a9220569a5854b9f",
-      "bytes": 49428
+      "sha256": "042368df477e46e4559a9bad8a07015881666597dfeb4304619416dfc0dbbe9d",
+      "bytes": 50952
     }
   },
   "how_to_reproduce": [
-    "cd packages/nti-conformance",
-    "python -m build --outdir dist",
+    "git worktree add /tmp/build 30c1cf03fcc0fea5496be15597e079981d7fb4b8",
+    "cd /tmp/build && python -m build --outdir dist packages/nti-conformance",
     "sha256sum dist/*"
   ],
-  "note": "The digests are of a local build from the commit above. A wheel rebuilt on another machine will differ: wheel metadata carries timestamps and the sdist carries file modes. The commit is the part that identifies the code; the digests identify this build of it. Recording both is what makes a pin mean something, which is the point the Firecrawl evaluation made about 0.5.1.",
+  "what_reproduces": {
+    "content_sha256": "the digest of the wheel's members, name and bytes, sorted. Rebuild from the commit and it is the same digest: this is the part that says 'this wheel is that code'.",
+    "sha256": "the digest of the wheel file. It carries zip timestamps, so a rebuild produces a different one. It identifies this build, not the code.",
+    "check": "python3 -c \"import hashlib,zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);print(hashlib.sha256(chr(10).join(sorted(f'{n}:{hashlib.sha256(z.read(n)).hexdigest()}' for n in z.namelist())).encode()).hexdigest())\" dist/nti_conformance-0.6.0-py3-none-any.whl"
+  },
+  "verified": [
+    "the wheel installed into a clean venv reports version 0.6.0",
+    "interop/authorization-vectors/01-authorized-execution-established, run from the installed wheel, returns PASS and exit 0 with authorized execution: established"
+  ],
+  "note": "The 0.5.1 wheel on PyPI does not correspond to tag v0.5.1: its modules are byte-identical to commit 7ae91d8, four commits after the tag (reports/participant-evaluations/reht/REPRODUCTION.md section 3). A pin named a version without naming a build. 0.6.0 records the commit, the file digests and a digest that a rebuild reproduces, so the pin has something to point at. The 0.5.1 artefacts are not rewritten: a published wheel that does not match its tag is a fact about the past.",
   "test_state": {
-    "packages/nti-conformance": "146 passed",
+    "packages/nti-conformance": "165 passed",
     "packages/nti-neutral": "34 passed",
-    "packages/nti-verify-ts": "84 passed, 1 skipped",
-    "reports/participant-evaluations": "10 passed",
+    "packages/nti-verify-ts": "89 passed, 1 skipped",
+    "reports/participant-evaluations": "25 passed",
     "tests/three-domain-interop": "52 passed",
     "examples/firecrawl-evaluation": "49 passed"
   }
