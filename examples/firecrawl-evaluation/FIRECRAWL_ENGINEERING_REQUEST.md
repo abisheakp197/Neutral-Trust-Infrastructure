@@ -1,76 +1,94 @@
 # Request to the Firecrawl engineering team
 
-This is a request for information and, if it is useful, for a test — not a
-request for access, credentials or customer data. Nothing below needs anything
-confidential, and a synthetic example is fine wherever a real trace cannot be
-shared.
+This is a request for review, not a request for adoption. Nothing here needs a
+decision about standards, procurement or positioning. Five questions, each
+answerable in a few minutes by someone who knows the code, and one experiment that
+needs a key.
 
-Context: NTI is a receipt format for recording what an automated call returned
-and letting a third party check that record later. We have a synthetic bundle in
-this directory that verifies with one command (`VERIFICATION.md`). What it cannot
-tell us is whether the shape matches a workflow you actually run.
+Run `VERIFICATION.md` first if you want to see the artefact before reading the
+questions. It takes about four minutes and needs no account.
 
 ## The five things
 
-**1. One representative, sanitized execution example.**
-A single scrape or crawl call — request and response — with anything sensitive
-removed or replaced. URL, status, the returned content, and any identifier your
-API returns for that call are enough. If a real trace cannot leave your systems,
-an invented one that has the same *shape* is equally useful to us; please mark it
-as invented so we do not mistake it for production data.
+### 1. Is a caller-side receipt worth anything to your users?
 
-**2. What evidence you would want a third party to be able to verify.**
-For the workflow in (1): what would an outside party need to be able to check?
-For example — that a given response was the one returned, that it was returned at
-a particular time, that a crawl covered the URLs it claimed, that a failure was
-reported rather than silently dropped. We would rather hear which of these is
-real and which is not than guess.
+The bundle shows a client recording what it received and a third party checking it
+later. If your users' actual dispute is *"the page your crawler gave me is not what
+the page said"*, this helps: the client can prove what it got, without you changing
+anything. If the dispute is *"prove what you served"*, it does not help, and only a
+provider-side signature would.
 
-**3. Any audit or logging mechanism that already covers this.**
-If your existing logs, request ids, or crawl manifests already let a customer
-prove "this is what your API returned to me at 14:02", then the gap may be small
-or nonexistent, and we would like to know that before anyone spends time on an
-integration. What do those records contain, who can read them, and what can a
-customer check without your help?
+Which one do you see more of? That answer decides whether the rest of this is
+worth your time.
 
-**4. What additional independent verification would be useful.**
-Specifically: is there a check a *customer* or a *third party* could run, on
-evidence they hold, that your current records do not already support? If the
-answer is "none, our logs are sufficient", that is a useful answer and we will
-record it.
+### 2. Does the response body carry everything a receipt should commit to?
 
-**5. Whether you can run the verifier against the resulting evidence.**
-`pip install nti-conformance==0.5.1`, then one command per receipt. It is offline
-and takes about a minute (`VERIFICATION.md` has the exact commands and the
-expected output, including the failure cases). If someone can run it against an
-example from (1), we would like to know what verdict it returns and whether the
-verdict was the one you expected. A `FAIL` or an `INCONCLUSIVE` on a real example
-is more informative to us than a `PASS` on our own fixture.
+The receipt commits a digest of the response object. The recorder commits the body
+whole, so the evidence covers whatever your endpoint returned — including fields
+this evaluation does not read. If a response can be meaningfully different for the
+same URL and the same options (localisation, caching, per-key variation), that is
+worth knowing: it changes what "the same response" means to a verifier.
+
+### 3. Is the scrape identifier stable, and is it the right identifier?
+
+The receipt's `receipt_id` is your `metadata.scrapeId` when present, and a digest
+of the URL when it is not. If `scrapeId` is per-request rather than per-page, or if
+it can be reused, the receipt should name something else. The recorder falls back
+to a URL digest silently; a note about the identifier's semantics would let it
+stop guessing.
+
+### 4. How do failures surface, and are they distinguishable?
+
+A URL that 404s produces no response to commit to, so it is recorded in the crawl
+commitment as failed with the error string. The recorder treats `success: false`
+and any `4xx`/`5xx` as failure. If your API distinguishes "page does not exist"
+from "crawler was blocked" from "we timed out" in a way a client can see, those
+distinctions should reach the commitment, because they mean different things to
+someone auditing a crawl.
+
+### 5. Would you run the recorder once against the live API and send the bundle?
+
+This is the one thing in this package that is not established, and it cannot be
+established from here: the repository has no key, and the recorder refuses to call
+a remote endpoint without one.
+
+```console
+$ export FIRECRAWL_API_KEY=fc-...
+$ python record_firecrawl.py --url <any public page> --out /tmp/run
+$ python verify_bundle.py --bundle /tmp/run
+```
+
+Two or three URLs are enough, one of them deliberately broken. What comes back is
+a signed bundle plus the verifier's output. It would replace the synthetic pages
+with real ones and turn "the recorder works over HTTP" into "the recorder works
+against Firecrawl". If the response shape differs from what the parser assumes,
+the bundle will still verify — the receipt commits whatever bytes arrived — and
+the mismatch itself would be the useful finding.
 
 ## What we are not asking for
 
-* No API keys, tokens, credentials, or access to any environment.
-* No customer data, PII, or customer-identifying URLs. Redact or substitute.
-* No production secrets, internal hostnames, or non-public architecture detail.
-* No commitment to adopt, integrate, pilot, or publish anything.
-* No meeting. Written answers to the five points are enough to decide whether
-  this is worth more of your time.
+* Not a partnership, endorsement, or a line in your documentation.
+* Not a change to your serving path, and not a signer on your side. That would be
+  a different project, and it is not what this package tests.
+* Not your customers' data, or any data at all beyond one public page you are
+  happy to have in a signed test fixture.
+* Not a decision on whether NTI is a standard. It is not one, and this package does
+  not suggest otherwise.
 
 ## What we will do with the answers
 
-* If (3) shows your existing records already cover the workflow, we will say so
-  in the write-up rather than propose an integration.
-* If (2) names a property the current receipt format does not express — for
-  example completeness over a crawl, which this package does not prove — we will
-  record it as a gap rather than pretend the sample covers it.
-* Anything you send is used only to check whether the receipt shape fits a real
-  workflow. If an example is marked invented, we will describe it as invented.
+* Publish the recorder's limitations as they actually are, including anything you
+  tell us that contradicts an assumption in `LIMITATIONS.md`.
+* If question 1 comes back "provider-side", say so in the package and stop
+  proposing the caller-side shape as if it answered that.
+* If a live run happens, the bundle goes in the repository with its real output,
+  labelled as recorded, and the synthetic fixture stays as the offline one.
 
 ## Where to look first
 
-* `VERIFICATION.md` — the three-minute path, with the real output of every
-  command, including the tampered cases.
-* `LIMITATIONS.md` — what a receipt does not establish, including the parts where
-  the answer is "not implemented".
-* `WORKFLOW.md` — the caller-signed shape in this package versus the
-  provider-signed shape it does not contain.
+| If you have | Read |
+| --- | --- |
+| four minutes | `VERIFICATION.md`, steps 2–4 |
+| ten minutes | `WORKFLOW.md`, then `LIMITATIONS.md` |
+| a code reviewer's interest | `make_bundle.py` (`build_receipt`), `verify_bundle.py` (`check_completeness`) |
+| a security reviewer's interest | `LIMITATIONS.md`, the trust-on-first-use and freshness notes in `VERIFICATION.md` |

@@ -221,6 +221,7 @@ python3 python_tests/test_python_sdk.py
 * [Threat model](docs/three-domain-threat-model.md) — what the evidence layer does and does not defend against, per case.
 * [Conformance mapping](docs/three-domain-conformance-mapping.md) — how the three domains relate to the published WIMSE profiles, ADR 0049 and the in-toto predicate, including the gaps.
 * [Three-domain quickstart](docs/three-domain-quickstart.md) — run all three demonstrations in ten minutes.
+* [Firecrawl evaluation package](examples/firecrawl-evaluation/README.md) — a caller-signed receipt bundle over synthetic crawl responses, with a signed crawl commitment, a TypeScript cross-check and a recorder. States what it establishes and the one thing it does not: a live provider run.
 * [Technical Whitepaper & Architecture Specification](WHITEPAPER.md)
 * [Developer Quickstart Guide](QUICKSTART.md)
 * [Implementation Status & Audit Log](IMPLEMENTATION_STATUS.md)

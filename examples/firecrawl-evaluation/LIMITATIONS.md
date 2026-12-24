@@ -1,84 +1,128 @@
 # Limitations and assumptions
 
-Everything here is a limit of what exists in the repository today, checked
-against the code rather than assumed. Where something is not implemented, it says
-so.
+What this package does not establish, written so that a reader can check each
+line rather than take it on trust.
+
+## State of each property
+
+| Property | State | Where |
+| --- | --- | --- |
+| Receipts verify without the signer's code | established | `VERIFICATION.md` step 2 |
+| Tampering is caught by cryptography | established | step 4 |
+| A second implementation agrees | established | step 5 |
+| Every requested URL is accounted for under a signature | established for this bundle | step 4d |
+| The recorder works over real HTTP | established against a local server | step 7 |
+| A run against the live Firecrawl API | not established: no key here | below |
+| Provider-signed receipts | not implemented | below |
+| The request set was the user's | not checkable | below |
+| Revocation, anchoring, external time | not implemented | below |
 
 ## Not supported by this package
 
-| Capability | Status | Consequence |
-| --- | --- | --- |
-| Provider-signed receipts | not present | The bundle is signed by the caller (`org:nti-evaluation`). Nothing here attests what Firecrawl served |
-| Completeness of a crawl | not implemented | The manifest is an unsigned index. A bundle can be missing a page and still verify `PASS` |
-| Crawl-level commitment over the set of page digests | not implemented | Each receipt covers one response; nothing covers "these were all the pages" |
-| Revocation checks | not in this profile path | The receipts carry `revoked_at: null`. No revocation service was consulted, and none is configured |
-| Log inclusion / transparency anchoring | not in this profile | The `nti.wimse.interop/2` profile has no anchor or clearing layer; those exist only for the revision 3 profiles, which this bundle does not use |
-| External timestamp authority | not used | `recorded_at` and `issued_at` are the signer's clock, checked only for ordering and the freshness window |
-| Content truth | out of scope | A receipt binds bytes. It cannot tell you whether the crawled page was accurate, current, or the page you expected |
-| Independent JavaScript verification of this profile | partial | `interop/second-implementation/` returns `INCONCLUSIVE` on `nti.wimse.interop/2` (see below) |
+**Provider-signed receipts.** Every receipt here is signed by the caller. A
+provider-signed receipt would say "this is what I served", and would need
+Firecrawl to run a signer. Nothing in this package does that, and no wording in it
+suggests otherwise.
 
-## The JavaScript second implementation does not cover this profile
+**The request set's honesty.** The commitment is complete *with respect to the
+URLs the signer chose to commit to*. A recorder that drops a URL before signing
+produces a bundle that verifies perfectly. Only comparing the commitment against
+an independently known request list (a user's job spec, an upstream queue entry)
+closes that gap, and that list is not in the bundle.
 
-The repository has a second verifier written in JavaScript, sharing no code with
-the Python packages. Run against a receipt from this bundle it returns:
+**Crawl-level coverage across runs.** One commitment covers one request set. Two
+bundles say nothing jointly about a site, and nothing here deduplicates pages
+across crawls.
 
-```console
-$ cd interop/second-implementation
-$ node src/verify.mjs ../../examples/firecrawl-evaluation/sample-bundle/receipts/scr_eval_0001_install.json \
-    --key ../../examples/firecrawl-evaluation/sample-bundle/issuer-public-key.hex
-INCONCLUSIVE
-  receipt is missing observed_status
-EXIT=2
-```
+**Revocation.** A receipt can carry `revoked_at`, and the bundle sets it to
+`null`. Nothing here operates a revocation feed, and no verifier state is
+consulted, so a receipt remains `PASS` after the key it names is retired. Revoking
+a key means distributing a new trust store, out of band.
 
-It covers the base `nti.receipt.pq/4` and `/5` profiles, which carry
-`observed_status`; this bundle uses the WIMSE projection profile, which does not.
-The refusal is correct behaviour — it does not pass what it cannot check — but it
-means the "two independent implementations agree" property does **not** extend to
-this bundle. If a JavaScript-side check matters, that is a real gap, not a
-formality.
+**Anchoring and clearing.** The `nti.wimse.interop/2` profile has no anchor slot;
+the bundle uses it. `nti-verify-ts` reports `anchor: null` and `clearing: null`
+for these receipts. Transparency-log inclusion and single-use clearing are
+revision-3 features and are not exercised here.
+
+**External time.** `recorded_at` and `issued_at` are the signer's clock. The
+verifier bounds their ordering and the freshness window; it cannot bound them
+against a timestamp authority, because no timestamp is obtained.
+
+**Content truth.** A receipt binds bytes. A crawler that returns a wrong, stale or
+injected page produces a receipt that verifies.
+
+**Live Firecrawl evidence.** `record_firecrawl.py` has been run against a local
+server that answers `POST /v2/scrape`, not against `api.firecrawl.dev`: there is
+no key in this repository, and the recorder refuses a remote endpoint without one.
+So the HTTP path, the signing, the failure handling and the completeness check are
+exercised; the claim "this is what Firecrawl returned" is not made anywhere,
+because it has not been observed.
+
+**A published npm package.** `nti-verify-ts` is installed from this repository
+(`npm install github:abisheakp197/Neutral-Trust-Infrastructure#main`), not from
+the npm registry. An `npm i nti-verify` today would fetch a different package with
+that name.
+
+## The older JavaScript verifier does not cover this profile
+
+`interop/second-implementation/` verifies the base `nti.receipt.pq/4` and `/5`
+profiles. Given a receipt under `nti.wimse.interop/2` it returns `INCONCLUSIVE`
+with `receipt is missing observed_status`, because the WIMSE profile renames that
+block to `receiver_observation`. That is that verifier's coverage, not a defect in
+this bundle. The verifier that does cover the profile is `packages/nti-verify-ts`,
+and step 5 of `VERIFICATION.md` runs it.
+
+Two verifiers is also why "independent" is a claim worth being precise about: the
+signature is checked by `dilithium-py` while it was produced by `ube-foundation`,
+and canonicalisation is reimplemented in TypeScript. What is *not* independent is
+`verify_bundle.py`'s own file-hash and completeness logic, which is this
+repository's code — a reader who distrusts it should check the commitment by hand,
+which is possible because it is a plain JSON document.
 
 ## Assumptions this package makes
 
-* **The response object is the unit of evidence.** The harness defines the page
-  JSON (`url`, `status`, `markdown`, `scrape_id`) and commits its canonical
-  digest. That shape is the harness's, not Firecrawl's. A real integration would
-  have to decide which fields are committed, and every change to that decision
-  changes every digest.
-* **Canonicalisation is the specification's**, not the harness's: JSON with
-  sorted keys, `,`/`:` separators, non-ASCII preserved. The bundle commits only
-  strings and integers, so it never reaches the case where `1.0` in Python and
-  `1` in JavaScript canonicalise differently; the JavaScript verifier refuses
-  non-integer numbers outright for that reason.
-* **The public key reaches the verifier out of band.** This bundle ships the key
-  next to the evidence, which is fine for a fixture and wrong for production: an
-  attacker who supplies both a bundle and its key gets a `PASS`. Pinning the key
-  is the receiver's decision and is not solved here.
-* **`issued_at` follows `recorded_at` by one second** in the generator, so the
-  freshness check (`<= 300s` by default) passes. A real recorder would use its
-  own clock for both and would need to keep them consistent.
-* **One key, one operator.** `signer_id` and the actor's operator are both
-  `org:nti-evaluation`, so the verifier reports `same operator as actor`. That
-  comparison is reported, not judged; it says nothing about whether the operator
-  is trustworthy.
+* **Python 3.9+** for the harness, **Node 23+** for step 5. Without Node, step 5
+  is skipped and the parity tests skip with it.
+* **`nti-conformance==0.5.1` is on PyPI.** Once installed, verification makes no
+  network call.
+* **The upstream route shape** for the recorder is `POST /v2/scrape` returning a
+  JSON object with `success`, and page fields under `data` — `markdown`,
+  `metadata.scrapeId`, `metadata.statusCode`. The parser is deliberately tolerant:
+  it accepts `data` as an object or absent, `markdown` or `content`, and
+  `metadata.scrapeId`, `scrapeId` or `id` for the identifier, falling back to a
+  digest of the URL when none is present. Those field names are this repository's
+  reading of the documented API and have not been checked against a live response.
+  A different shape would not break the evidence — the receipt commits whatever
+  bytes arrived — but it would change which identifier ends up in the receipt.
+* **The response body is committed whole.** A recorded page file is the endpoint's
+  JSON, so it can contain fields the evaluation does not otherwise use. That is
+  intentional: the digest then covers the response, not a subset chosen by this
+  script.
+* **A failed URL is evidence too.** A URL that errors produces no receipt; it is
+  recorded in the commitment with its error, and its absence from `receipts/` is
+  then explainable rather than suspicious.
 
 ## What would have to change for a real workflow
 
-1. A recorder inside the client, or inside the serving path if provider-signed
-   receipts are wanted, writing receipts for real responses rather than fixtures.
-2. A decision about which fields of a real API response are committed, and a
-   version for that decision.
-3. Key distribution and pinning on the verifier side.
-4. If completeness matters, a signed commitment over the set of page digests —
-   designed and implemented, not present today.
-5. If revocation matters, a status source and the fields that name it.
-
-None of these is in this package, and none is claimed to be.
+1. **A signer on the serving side**, if the claim needs to be about what Firecrawl
+   served rather than what a client received. That is the largest change, and it
+   is not in the client's gift.
+2. **Key distribution and pinning.** The verifier trusts the key it is handed. A
+   real deployment needs a published key, a rotation story, and a decision about
+   trust-on-first-use.
+3. **A revocation feed**, if a receipt must stop verifying when a key is retired.
+4. **An anchor**, if two parties must agree that a receipt existed at a time
+   without trusting either clock.
+5. **An independently known request list**, if completeness must be checked
+   against the user's intent rather than the signer's commitment.
+6. **A retention decision.** Every response is stored to be verifiable later. The
+   bundle in this directory is 8 small files; a real crawl is not.
 
 ## Claims this package does not make
 
-* Firecrawl has not adopted, integrated, endorsed or approved NTI.
-* No part of `sample-bundle/` is Firecrawl output; it is invented.
-* NTI is not certified, not a standard, and not production-ready.
-* A `PASS` here does not mean the crawled content was correct, complete, or
-  current. It means these bytes were signed by this key and have not changed.
+It does not claim that Firecrawl has adopted, integrated, evaluated or endorsed
+NTI. It does not claim that NTI is a standard, that it is certified, or that it is
+production-ready. It
+does not claim that a live Firecrawl run has happened. It does not claim that a
+receipt proves a page was retrieved, or that its content is true, or that a crawl
+was complete beyond the URLs one signer committed to.
