@@ -101,7 +101,7 @@ def test_conformance_now_catches_a_receipt_whose_status_says_revoked():
     assert completed.returncode == 1
     assert completed.stdout.startswith("FAIL")
     assert "revoked at 2027-02-10T10:15:00Z" in completed.stdout
-    assert "issued 2027-02-10T10:30:00Z" in completed.stdout
+    assert "issued_at 2027-02-10T10:30:00Z" in completed.stdout
     assert "authorized execution: contradicted" in completed.stdout
     receipt = json.loads((HERE / "bundles" / "receipt-acceptance.json").read_text())
     assert receipt["observed_status"]["reason_code"] == "revoked"
@@ -132,3 +132,25 @@ def test_asking_the_authorization_question_makes_a_gap_inconclusive():
     )
     assert completed.returncode == 2
     assert completed.stdout.startswith("INCONCLUSIVE")
+
+
+TRANSCRIPTS = pathlib.Path(__file__).parent / "transcripts"
+
+
+@pytest.mark.parametrize("path", sorted(TRANSCRIPTS.glob("*.txt")), ids=lambda p: p.stem)
+def test_each_transcript_is_what_the_command_prints_today(path):
+    """A transcript that no longer matches the code is a claim, not evidence.
+
+    Replaying it here means a change to the verifier's output fails this test
+    instead of leaving a document behind that says something the tool no longer
+    says. The recorded exit status is replayed the same way: the `$ echo` line is
+    part of the transcript, so it is reproduced rather than asserted.
+    """
+    lines = path.read_text().splitlines()
+    assert lines[0].startswith("$ "), f"{path.name} must open with the command it records"
+    command = lines[0][2:].split("   # run from")[0]
+    recorded = "\n".join(lines[1:]).strip()
+    completed = subprocess.run(command, shell=True, cwd=path.parents[4], capture_output=True, text=True)
+    actual = (completed.stdout + completed.stderr).rstrip("\n")
+    actual += f'\n$ echo "EXIT=$?"\nEXIT={completed.returncode}'
+    assert actual == recorded, f"{path.name} no longer matches the code"

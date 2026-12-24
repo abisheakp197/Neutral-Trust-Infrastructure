@@ -32,7 +32,9 @@ document is the same with `"protocol_version": 2.0`. Everything else is identica
 difference is that JCS writes `2` where Python writes `2.0`.
 
 And NTI's own neutral matrix caught it, which is the useful part — the divergence was not a
-hypothesis, it was a failing vector in a suite this project already shipped:
+hypothesis, it was a failing vector in a suite this project already shipped. This block is the
+recorded output from before the fix, kept as it was recorded; the same command against today's
+code prints what is shown further down.
 
 ```text
 demo-jcs-ed25519  [ed25519]                  # the name at the time
@@ -56,9 +58,14 @@ for:
    `demo-rfc8785-ed25519` verifies bytes canonicalised by RFC 8785. The suite now ships vectors in
    both directions, including one signed over RFC 8785 bytes and presented to the sorted-json
    verifier, which rejects it for exactly the right reason.
-3. Your vectors now declare `demo-rfc8785-ed25519` and pass:
+3. Your vectors now declare `demo-rfc8785-ed25519` and pass. Reproduce it by pointing the matrix
+   at the two vectors in `vectors/`:
 
-```text
+```console
+$ PYTHONPATH=packages/nti-neutral .venv/bin/python -m nti_neutral \
+      --vectors reports/participant-evaluations/creduent/vectors
+verdict: gaps  vectors: 2  formats: 1
+
 demo-rfc8785-ed25519  [ed25519]
   vector                              expect      python-stdlib
   creduent-integral                   accept      accept

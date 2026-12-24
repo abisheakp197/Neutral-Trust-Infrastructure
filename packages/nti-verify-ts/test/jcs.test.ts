@@ -19,7 +19,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
 const VECTORS = JSON.parse(readFileSync(join(ROOT, "interop/jcs-vectors/vectors.json"), "utf8")) as {
   oracle: { package: string; note: string };
-  cases: Array<{ name: string; document: unknown; expected: string }>;
+  cases: Array<{ name: string; json: string; expected: string }>;
+  refused: Array<{ name: string; json: string; reason: string }>;
 };
 
 test("the vector file names its oracle", () => {
@@ -29,10 +30,32 @@ test("the vector file names its oracle", () => {
 
 for (const entry of VECTORS.cases) {
   test(`matches the recorded oracle output: ${entry.name}`, () => {
-    const document = parseStrict(JSON.stringify(entry.document));
+    // Parse the recorded text, not a re-serialised object: `JSON.stringify` of a
+    // parsed document writes `2` where the vector says `2.0`, and the case would
+    // then pass without the number rule being exercised at all.
+    const document = parseStrict(entry.json);
     assert.equal(new TextDecoder().decode(canonicalize(document as never)), entry.expected);
   });
 }
+
+for (const entry of VECTORS.refused) {
+  test(`refuses what the oracle refuses: ${entry.name}`, () => {
+    assert.throws(() => dumps(parseStrict(entry.json) as never), (error: unknown) => {
+      assert.ok(error instanceof NotJcs || error instanceof Error, entry.reason);
+      return true;
+    });
+  });
+}
+
+test("an integer a double cannot hold is refused, not silently rewritten", () => {
+  // Before this check the canonical output was `…992` for input `…993`: the
+  // document was changed rather than refused, and a signature made over the
+  // original digits would have been reported as invalid.
+  assert.throws(() => dumps(parseStrict('{"x":9007199254740993}') as never), NotJcs);
+  assert.throws(() => dumps(parseStrict('{"x":-9007199254740993}') as never), NotJcs);
+  assert.equal(dumps(parseStrict('{"x":9007199254740992}') as never), '{"x":9007199254740992}');
+  assert.equal(dumps(parseStrict('{"x":9007199254740994}') as never), '{"x":9007199254740994}');
+});
 
 test("agrees with the Python implementation on every vector", () => {
   let python: string;

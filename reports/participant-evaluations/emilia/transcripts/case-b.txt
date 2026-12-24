@@ -12,8 +12,9 @@ order    sha256:8503fc5caaf379713c6b21c7ea7f11d1445d2fc2e03cbb97a47e51eb76176502
   receipt-signing.json   conformance PASS (exit 0)
   receipt-acceptance.json conformance FAIL (exit 1)
 
-  - receipt-acceptance.json: conformance FAIL — ["decision Allow contradicts the receipt's own status: revoked at 2027-02-10T10:15:00Z, issued 2027-02-10T10:30:00Z. The gate allowed an action its own evidence shows was no longer authorised"]
+  - receipt-acceptance.json: conformance FAIL — ["decision Allow contradicts the receipt's own status: revoked at 2027-02-10T10:15:00Z, no later than the receipt's own issued_at 2027-02-10T10:30:00Z. The gate allowed an action its own evidence shows was no longer authorised"]
   - authority was withdrawn at 2027-02-10T10:15:00Z, before the instant this rule governs (2027-02-10T10:30:00Z)
 
 FINAL: FAIL
+$ echo "EXIT=$?"
 EXIT=1

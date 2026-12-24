@@ -30,6 +30,18 @@ than patch, and every affected report now carries the correction.
 - **Inclusion paths are checked against index and tree size**, in Python and TypeScript, with the
   negative matrix that found the gap.
 
+Two further corrections, found while reviewing the six above before the release was published:
+
+- **A failed signature is reported as one.** `signature_validity` followed the whole integrity
+  layer, so a receipt refused for a wrong profile label or a stale merkle root was reported as a
+  contradicted signature, and one refused before the signature was examined was reported as a
+  valid one. It now has three answers: `established` (examined, verified), `contradicted`
+  (examined, failed), `not_established` (never examined, with the earlier refusal named).
+- **The recorded outputs are replayed by the test suite.** The EMILIA transcripts and the REHT
+  matrix results are evidence, and one of them quoted a sentence the verifier no longer printed.
+  Both are now replayed against the current code on every run, so a document cannot drift from
+  what the tool says.
+
 ## 0.5.1 — 2026-12-23
 
 Security fix. A receipt that repeats a JSON key is now refused instead of read.

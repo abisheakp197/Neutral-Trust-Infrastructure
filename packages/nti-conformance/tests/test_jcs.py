@@ -26,7 +26,27 @@ def load() -> dict:
 
 @pytest.mark.parametrize("case", load()["cases"], ids=[case["name"] for case in load()["cases"]])
 def test_matches_the_recorded_oracle_output(case) -> None:
-    assert jcs.canonicalize(case["document"]).decode("utf-8") == case["expected"]
+    # The vector carries the document text, not just a parsed object: a value
+    # re-serialised before it reaches the implementation would turn `2.0` into
+    # `2` and the case would pass without testing anything.
+    document = json.loads(case["json"])
+    assert jcs.canonicalize(document).decode("utf-8") == case["expected"]
+
+
+@pytest.mark.parametrize("case", load()["refused"], ids=[case["name"] for case in load()["refused"]])
+def test_refuses_what_the_oracle_refuses(case) -> None:
+    document = json.loads(case["json"])
+    with pytest.raises(jcs.NotJCS):
+        jcs.canonicalize(document)
+
+
+@pytest.mark.parametrize("case", load()["refused"], ids=[case["name"] for case in load()["refused"]])
+def test_the_oracle_refuses_the_same_documents(case) -> None:
+    oracle = pytest.importorskip(
+        "jcs", reason="the `jcs` package is the oracle; install it to run the live comparison"
+    )
+    with pytest.raises(Exception):
+        oracle.canonicalize(json.loads(case["json"]))
 
 
 @pytest.mark.parametrize("case", load()["cases"], ids=[case["name"] for case in load()["cases"]])
@@ -34,7 +54,8 @@ def test_matches_the_oracle_live(case) -> None:
     oracle = pytest.importorskip(
         "jcs", reason="the `jcs` package is the oracle; install it to run the live comparison"
     )
-    assert jcs.canonicalize(case["document"]) == oracle.canonicalize(case["document"])
+    document = json.loads(case["json"])
+    assert jcs.canonicalize(document) == oracle.canonicalize(document)
 
 
 @pytest.mark.parametrize(
@@ -71,6 +92,26 @@ def test_nti_and_jcs_differ_on_a_float_and_agree_on_integers() -> None:
     assert canonical_bytes({"protocol_version": 2}) == jcs.canonicalize({"protocol_version": 2})
     assert canonical_bytes({"protocol_version": 2.0}) != jcs.canonicalize({"protocol_version": 2.0})
     assert jcs.canonicalize({"protocol_version": 2.0}) == b'{"protocol_version":2}'
+
+
+@pytest.mark.parametrize("value", [2**53 + 1, -(2**53 + 1), 10**23, 10**400])
+def test_integers_a_double_cannot_hold_are_refused(value) -> None:
+    """RFC 8785 canonicalises the double, so writing the exact digits would lie.
+
+    A reader parses back the nearest double, computes different bytes, and
+    reports a signature that is fine as invalid. Refusing says "cannot
+    canonicalise", which is a different and true statement.
+    """
+    with pytest.raises(jcs.NotJCS):
+        jcs.canonicalize({"x": value})
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [(2**53, "9007199254740992"), (2**53 + 2, "9007199254740994"), (2**53 - 1, "9007199254740991")],
+)
+def test_integers_a_double_holds_exactly_are_written(value, expected) -> None:
+    assert jcs.format_number(value) == expected
 
 
 @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])

@@ -224,8 +224,18 @@ that signs RFC 8785 bytes MUST NOT be described as JCS while its verifier
 canonicalises the other way; the defect is in the name, and it is cheap to fix
 and expensive to discover later.
 
+`jcs/1` carries one further refusal. It canonicalises the IEEE-754 double a
+parser produces, so an integer literal a double cannot hold exactly -- `2^53+1`,
+or anything above the range in which doubles are spaced by one -- cannot be
+written without changing it. Writing the digits anyway produces a document whose
+reader parses back a different number, computes different bytes, and reports a
+valid signature as invalid. A canonicaliser MUST refuse such a value, naming it,
+and MUST NOT round it silently or re-serialise the rounded value. A producer that
+needs the digits exactly MUST carry them as a string.
+
 Test vectors for both forms, with expected octets produced by the `jcs` package
-on PyPI rather than by this project, are in `interop/jcs-vectors/`.
+on PyPI rather than by this project, are in `interop/jcs-vectors/`, together with
+the documents both forms must refuse.
 
 # Decision and Evidence Verdict
 

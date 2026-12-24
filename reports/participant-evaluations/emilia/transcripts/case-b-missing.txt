@@ -16,4 +16,5 @@ order    sha256:8503fc5caaf379713c6b21c7ea7f11d1445d2fc2e03cbb97a47e51eb76176502
   - the authority was withdrawn but the statement does not say when, so before and after cannot be told apart
 
 FINAL: INCONCLUSIVE
+$ echo "EXIT=$?"
 EXIT=2

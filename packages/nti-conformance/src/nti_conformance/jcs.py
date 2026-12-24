@@ -64,8 +64,21 @@ def format_number(value: float | int) -> str:
     if isinstance(value, bool):
         raise NotJCS("bool is not a number")
     if isinstance(value, int):
+        if value == 0:
+            return "0"
+        try:
+            as_float = float(value)
+        except OverflowError:
+            raise NotJCS(f"integer {value} is outside the IEEE-754 double range") from None
+        if as_float != value:
+            raise NotJCS(
+                f"integer {value} is not exactly representable as an IEEE-754 double. RFC 8785 "
+                "canonicalises the double, so this value cannot be written without changing it: "
+                "a reader would parse back a different number. Use a string to keep the digits, "
+                "or a float to accept the rounding."
+            )
         if abs(value) >= 10 ** 21:
-            return format_number(float(value))
+            return format_number(as_float)
         return str(value)
     if not math.isfinite(value):
         raise NotJCS(f"{value!r} is not a finite number")

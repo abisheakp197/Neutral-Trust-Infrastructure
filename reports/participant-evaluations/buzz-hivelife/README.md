@@ -138,15 +138,14 @@ Ready to send, in `RESPONSE.md`.
 | `transcripts/00-pins.txt` … `07-digest.txt` | each command with its stdout and exit code, verbatim |
 | `RESPONSE.md` | the reply, ready to send |
 
-## Re-checked in 0.6.0 (2026-12-15)
+## Checked again on 2026-12-15
 
-Nothing in this exchange depended on the parts of the verifier that changed. The
-reciprocal test was re-run against 0.6.0 and returns the same arms and the same
-acceptance line: the fixtures are receipts about a harness's own boundary, not
-about Ed25519, JCS, or the authorization dimensions, so none of the six
-corrections move them.
+Nothing in this exchange can be moved by an NTI release. Their harness has no NTI
+dependency (see the table above), so the arms and the acceptance line are the same
+whatever version of `nti-conformance` is current. Re-running it today is a check
+that their repository still behaves as recorded, not a test of 0.6.0.
 
-One consequence worth stating, because it is the kind of thing that quietly
-changes meaning: `nti-conformance` now prints what a PASS does not claim. If a
-future fixture asserts "the subject adhered" from a PASS alone, the new output
-makes that inference visible rather than implicit.
+What did change is the sentence a PASS is printed with. `nti-conformance` now
+states, in its own output, what a PASS does not claim. If a future fixture infers
+"the subject adhered" from a PASS alone, that inference is now visibly an
+inference rather than something the tool appeared to endorse.

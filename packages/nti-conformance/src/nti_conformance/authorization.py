@@ -99,7 +99,7 @@ class Report:
         }
 
 
-def _instant(value) -> datetime | None:
+def parse_instant(value) -> datetime | None:
     if not isinstance(value, str):
         return None
     try:
@@ -121,21 +121,21 @@ def resolve_instant(receipt: dict, policy: str | None, explicit: str | None) -> 
     missing, and the caller gets a reason rather than a guess.
     """
     if explicit is not None:
-        parsed = _instant(explicit)
+        parsed = parse_instant(explicit)
         if parsed is None:
             return None, f"--evaluate-at {explicit!r} is not an RFC 3339 instant with an offset"
         return parsed, "--evaluate-at"
     if policy in (None, POLICY_SIGNING):
-        return _instant(receipt.get("issued_at")), "receipt.issued_at"
+        return parse_instant(receipt.get("issued_at")), "receipt.issued_at"
     if policy == POLICY_EXECUTION:
         status = receipt.get("observed_status") or receipt.get("receiver_observation") or {}
-        moment = _instant(status.get("recorded_at")) if isinstance(status, dict) else None
+        moment = parse_instant(status.get("recorded_at")) if isinstance(status, dict) else None
         if moment is None:
             return None, "observed_status.recorded_at is absent, so the execution instant is unknown"
         return moment, "observed_status.recorded_at"
     if policy == POLICY_ACCEPTANCE:
         acceptance = receipt.get("acceptance")
-        moment = _instant(acceptance.get("accepted_at")) if isinstance(acceptance, dict) else None
+        moment = parse_instant(acceptance.get("accepted_at")) if isinstance(acceptance, dict) else None
         if moment is None:
             return None, (
                 "the policy evaluates at acceptance but the receipt carries no signed acceptance "
@@ -153,8 +153,8 @@ def _status_consistency(report: Report, receipt: dict, instant: datetime | None)
         report.set("authorization_decision", NOT_ESTABLISHED, "no status block to compare with the decision")
         return
     reason = status.get("reason_code")
-    revoked_at = _instant(status.get("revoked_at"))
-    issued = _instant(receipt.get("issued_at"))
+    revoked_at = parse_instant(status.get("revoked_at"))
+    issued = parse_instant(receipt.get("issued_at"))
 
     if decision == "Allow":
         if reason in REFUSED_CODES and reason != "revoked":
@@ -186,13 +186,13 @@ def _status_consistency(report: Report, receipt: dict, instant: datetime | None)
                     "authorization_decision",
                     CONTRADICTED,
                     "decision is Allow, but the receipt's own status evidence says the authority was "
-                    "revoked before the receipt was issued",
+                    "revoked no later than the receipt was issued",
                     [f"revoked_at={_fmt(revoked_at)}", f"issued_at={_fmt(issued)}"],
                 )
                 report.failures.append(
                     f"decision Allow contradicts the receipt's own status: revoked at {_fmt(revoked_at)}, "
-                    f"issued {_fmt(issued)}. The gate allowed an action its own evidence shows was no "
-                    "longer authorised"
+                    f"no later than the receipt's own issued_at {_fmt(issued)}. The gate allowed an action "
+                    "its own evidence shows was no longer authorised"
                 )
                 return
             report.set(
@@ -355,8 +355,8 @@ def _authority_validity(
 
     if instant is None:
         return
-    authorized_at = _instant(authority.get("authorized_at"))
-    expires_at = _instant(authority.get("expires_at"))
+    authorized_at = parse_instant(authority.get("authorized_at"))
+    expires_at = parse_instant(authority.get("expires_at"))
     if authorized_at is None or expires_at is None:
         report.claims["authority_validity"] = Claim(
             "authority_validity",
@@ -400,7 +400,7 @@ def _evaluation_time(report: Report, receipt: dict, instant: datetime | None, so
         return
     status = receipt.get("observed_status") or {}
     revoked_at = state.revoked_at if state is not None else (
-        _instant(status.get("revoked_at")) if isinstance(status, dict) else None
+        parse_instant(status.get("revoked_at")) if isinstance(status, dict) else None
     )
     basis_source = "signed authority-state snapshot" if state is not None else "the receipt's own status field"
     if state is None and isinstance(status, dict) and status.get("reason_code") == "revoked":
@@ -474,6 +474,7 @@ def evaluate(
     *,
     integrity: str,
     authority_verdict: str,
+    signature_verdict: str | None = None,
     policy: str | None = None,
     evaluate_at: str | None = None,
     authority_state=None,
@@ -503,12 +504,30 @@ def evaluate(
         f"integrity layer answered {integrity}",
     )
     signature = receipt.get("signature") if isinstance(receipt.get("signature"), dict) else {}
-    report.set(
-        "signature_validity",
-        ESTABLISHED if integrity == "PASS" else (CONTRADICTED if integrity == "FAIL" else NOT_ESTABLISHED),
-        f"signature layer answered {authority_verdict} under alg {signature.get('alg')!r}",
-        [f"alg={signature.get('alg')}"],
-    )
+    # Three outcomes, not two. A receipt can fail integrity for reasons that
+    # leave its signature untouched (a wrong profile label, a stale merkle root,
+    # a missing member), and it can fail before the signature is ever examined.
+    # Calling either of those a valid signature, or a contradicted one, states
+    # something the evidence does not say, and each sends a reader looking for
+    # the wrong repair.
+    if signature_verdict is None:
+        report.set(
+            "signature_validity",
+            NOT_ESTABLISHED,
+            "the signature was not checked: an earlier rule refused the receipt first, so the "
+            "bytes were never put to the key",
+            [f"alg={signature.get('alg')}", f"integrity={integrity}"],
+        )
+    else:
+        report.set(
+            "signature_validity",
+            ESTABLISHED if signature_verdict == "PASS" else (
+                CONTRADICTED if signature_verdict == "FAIL" else NOT_ESTABLISHED
+            ),
+            f"signature layer answered {signature_verdict} under alg {signature.get('alg')!r}"
+            + ("" if signature_verdict == integrity else f"; the integrity layer answered {integrity}"),
+            [f"alg={signature.get('alg')}"],
+        )
     if signer_key_id is not None:
         actual = signature.get("key_id") or receipt.get("signing_key_id")
         if actual == signer_key_id:
@@ -576,10 +595,10 @@ def load_authority_state(path, verifier, public_key: bytes | None) -> AuthorityS
         )
     state = AuthorityState(
         document=document,
-        authorized_at=_instant(document.get("authorized_at")),
-        expires_at=_instant(document.get("expires_at")),
-        revoked_at=_instant(document.get("revoked_at")),
-        issued_at=_instant(document.get("issued_at")),
+        authorized_at=parse_instant(document.get("authorized_at")),
+        expires_at=parse_instant(document.get("expires_at")),
+        revoked_at=parse_instant(document.get("revoked_at")),
+        issued_at=parse_instant(document.get("issued_at")),
         authorizer_id=document.get("authorizer_id"),
         verified=False,
         why="",

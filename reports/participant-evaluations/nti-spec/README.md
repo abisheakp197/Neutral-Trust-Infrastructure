@@ -61,11 +61,13 @@ themselves, because the sections are the review as it was written.
    `nti.canonical.sorted-keys/1`, and the draft has a "Canonical Forms" section saying the two are
    not interchangeable. `demo-jcs-ed25519` in the neutral matrix was misnamed and is now
    `demo-sorted-json-ed25519`, with a real `demo-rfc8785-ed25519` beside it.
-2. **What a PASS claims (from the REHT exchange).** Every verdict now prints a
-   `NOT-AN-AUTHORIZATION-CLAIM` line and the eight authorization dimensions, including
-   `observed_execution_effect` and `expected_effect_match`. The draft has an "Authorized Execution"
-   section. The claim label is `authorized execution: established | contradicted | not_established`,
-   which is REHT's split rather than a single word.
+2. **What a PASS claims (from the REHT exchange).** The verdict now carries a claim label,
+   `authorized execution: established | contradicted | not_established`, which is REHT's split
+   rather than a single word. When the claim is not established, every dimension that stands
+   between the receipt and it is printed, including `observed_execution_effect` and
+   `expected_effect_match`, followed by a `NOT-AN-AUTHORIZATION-CLAIM` line. When it is
+   established, one line says so and nothing more: there is no gap to enumerate. The draft has an
+   "Authorized Execution" section.
 3. **Authority at an instant (from the EMILIA exercise).** Decided, and not unilaterally: the
    contradiction rule is local and needs no policy input (Allow with a revocation time not later
    than `issued_at` is FAIL), while the evaluation instant stays the receiver's input and is never

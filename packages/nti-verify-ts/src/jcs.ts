@@ -82,7 +82,21 @@ export function dumps(value: JsonValue): string {
   // The strict reader keeps the lexeme so NTI's form can reproduce `1.0`. JCS
   // writes the value instead, which is why `2.0` becomes `2` here and stays
   // `2.0` in `canonical.ts`.
-  if (value instanceof JsonNumber) return formatNumber(value.value);
+  if (value instanceof JsonNumber) {
+    // `value.value` is already rounded to the nearest double, so an integer
+    // lexeme that a double cannot hold would be rewritten silently: a signature
+    // made over `9007199254740993` would be checked against `…992`. Refusing is
+    // the only answer that does not change the document.
+    if (value.isInteger && BigInt(value.raw) !== BigInt(Math.trunc(value.value))) {
+      throw new NotJcs(
+        `integer ${value.raw} is not exactly representable as an IEEE-754 double. RFC 8785 ` +
+          "canonicalises the double, so this value cannot be written without changing it: " +
+          "a reader would parse back a different number. Use a string to keep the digits, " +
+          "or a float to accept the rounding.",
+      );
+    }
+    return formatNumber(value.value);
+  }
   if (Array.isArray(value)) return `[${value.map((item) => dumps(item)).join(",")}]`;
   if (typeof value === "object") {
     const keys = Object.keys(value as Record<string, JsonValue>).sort();

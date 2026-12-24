@@ -183,6 +183,12 @@ class Checks:
 
     integrity_failures: list[str] = field(default_factory=list)
     integrity_undecidable: list[str] = field(default_factory=list)
+    # None means the signature was never examined, because an earlier rule
+    # returned first. False means it was examined and failed. The difference
+    # matters: "not examined" and "valid" are different claims, and only one of
+    # them is safe to make. A failure is also recorded in `integrity_failures`,
+    # so every reader of the layer verdict keeps seeing it.
+    signature_ok: bool | None = None
     authority_failures: list[str] = field(default_factory=list)
     authority_undecidable: list[str] = field(default_factory=list)
     # None means the layer is not part of this receipt's rule set. An empty list
@@ -203,6 +209,17 @@ class Checks:
     @property
     def integrity(self) -> str:
         return verdict(self.integrity_failures, self.integrity_undecidable)
+
+    @property
+    def signature(self) -> str | None:
+        if self.signature_ok is None:
+            return None
+        return "PASS" if self.signature_ok else "FAIL"
+
+    def check_signature(self, ok: bool, alg: str) -> None:
+        self.signature_ok = ok
+        if not ok:
+            self.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
 
     @property
     def authority(self) -> str:
@@ -481,8 +498,7 @@ def _check_wimse_v1(receipt: dict, pk: bytes) -> Checks:
         checks.integrity_failures.append(
             f"merkle root is {receipt['merkle_root']}, recomputed {expected}"
         )
-    if not _signature_ok(alg, pk, sig_hex, body):
-        checks.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
+    checks.check_signature(_signature_ok(alg, pk, sig_hex, body), alg)
     if checks.integrity_failures:
         return checks
 
@@ -557,8 +573,7 @@ def _check_wimse_v2plus(receipt: dict, pk: bytes, max_age: int, profile: str) ->
         checks.integrity_failures.append(
             f"merkle root is {receipt['merkle_root']}, recomputed {expected}"
         )
-    if not _signature_ok(alg, pk, sig_hex, body):
-        checks.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
+    checks.check_signature(_signature_ok(alg, pk, sig_hex, body), alg)
     declared_key = receipt["signing_key_id"]
     actual_key = key_id(pk)
     if declared_key != actual_key:
@@ -751,6 +766,7 @@ def check_receipt(
         receipt,
         integrity=checks.integrity,
         authority_verdict=checks.authority,
+        signature_verdict=checks.signature,
         policy=policy,
         evaluate_at=evaluate_at,
         authority_state=authority_state,
@@ -896,8 +912,7 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
             checks.integrity_failures.append(
                 f"merkle root is {receipt['merkle_root']}, recomputed {expected}"
             )
-        if not _signature_ok(alg, pk, sig_hex, body):
-            checks.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
+        checks.check_signature(_signature_ok(alg, pk, sig_hex, body), alg)
         if checks.integrity_failures:
             return checks
 
@@ -935,8 +950,7 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
             checks.integrity_failures.append(
                 f"merkle root is {receipt.get('merkle_root')}, recomputed {expected}"
             )
-        if not _signature_ok(alg, pk, sig_hex, body):
-            checks.integrity_failures.append(f"{alg} signature does not verify over the receipt body")
+        checks.check_signature(_signature_ok(alg, pk, sig_hex, body), alg)
         return checks
 
     checks.integrity_undecidable.append(f"schema {schema!r} is not one this tool implements")
@@ -1277,6 +1291,15 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "error: --policy authority-at-instant needs --evaluate-at: the instant is the whole "
             "question and this tool will not guess it",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    if args.evaluate_at is not None and authz.parse_instant(args.evaluate_at) is None:
+        # A malformed instant is the caller's mistake, not a gap in the
+        # evidence. Reporting it as INCONCLUSIVE would tell a CI gate that the
+        # receipt is missing something, which is a different and false claim.
+        print(
+            f"error: --evaluate-at {args.evaluate_at!r} is not an RFC 3339 instant with an offset",
             file=sys.stderr,
         )
         return EXIT_USAGE

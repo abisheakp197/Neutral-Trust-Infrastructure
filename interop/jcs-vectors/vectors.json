@@ -1,126 +1,79 @@
 {
- "schema": "nti.jcs-vectors/1",
- "oracle": {
-  "package": "jcs",
-  "index": "https://pypi.org/project/jcs/",
-  "implements": "RFC 8785 JSON Canonicalization Scheme",
-  "note": "expected values below were produced by that package, not by NTI's implementation"
- },
- "cases": [
-  {
-   "name": "integers",
-   "document": {
-    "ints": [
-     0,
-     1,
-     -1,
-     42,
-     9007199254740992
-    ]
-   },
-   "expected": "{\"ints\":[0,1,-1,42,9007199254740992]}"
+  "schema": "nti.jcs-vectors/1",
+  "oracle": {
+    "package": "jcs",
+    "index": "https://pypi.org/project/jcs/",
+    "implements": "RFC 8785 JSON Canonicalization Scheme",
+    "note": "expected values below were produced by that package, not by NTI's implementation"
   },
-  {
-   "name": "fractional",
-   "document": {
-    "floats": [
-     1.0,
-     100.0,
-     0.1,
-     -0.0,
-     123.456,
-     1.5e-07
-    ]
-   },
-   "expected": "{\"floats\":[1,100,0.1,0,123.456,1.5e-7]}"
-  },
-  {
-   "name": "exponent",
-   "document": {
-    "exponents": [
-     1e+21,
-     1e+20,
-     1e-06,
-     1e-07,
-     5e-324,
-     1.7976931348623157e+308
-    ]
-   },
-   "expected": "{\"exponents\":[1e+21,100000000000000000000,0.000001,1e-7,5e-324,1.7976931348623157e+308]}"
-  },
-  {
-   "name": "unicode",
-   "document": {
-    "unicode": {
-     "é": "café",
-     "ü": "straße",
-     "€": "€"
+  "note": "`json` is the exact document text, so a reader can see `2.0` where `2` would otherwise be written by a re-serialiser. `expected` and every `refused` entry were produced by the oracle, not by NTI.",
+  "cases": [
+    {
+      "name": "integers",
+      "json": "{\"ints\": [0, 1, -1, 42, 9007199254740992]}",
+      "expected": "{\"ints\":[0,1,-1,42,9007199254740992]}"
+    },
+    {
+      "name": "fractional",
+      "json": "{\"floats\": [1.0, 100.0, 0.1, -0.0, 123.456, 1.5e-07]}",
+      "expected": "{\"floats\":[1,100,0.1,0,123.456,1.5e-7]}"
+    },
+    {
+      "name": "exponent",
+      "json": "{\"exponents\": [1e+21, 1e+20, 1e-06, 1e-07, 5e-324, 1.7976931348623157e+308]}",
+      "expected": "{\"exponents\":[1e+21,100000000000000000000,0.000001,1e-7,5e-324,1.7976931348623157e+308]}"
+    },
+    {
+      "name": "unicode",
+      "json": "{\"unicode\": {\"é\": \"café\", \"ü\": \"straße\", \"€\": \"€\"}}",
+      "expected": "{\"unicode\":{\"é\":\"café\",\"ü\":\"straße\",\"€\":\"€\"}}"
+    },
+    {
+      "name": "escapes",
+      "json": "{\"escapes\": {\"q\": \"a\\\"b\\\\c\", \"nl\": \"a\\nb\\tc\", \"ctl\": \"\\u0001\\u001f\", \"del\": \"\"}}",
+      "expected": "{\"escapes\":{\"ctl\":\"\\u0001\\u001f\",\"del\":\"\",\"nl\":\"a\\nb\\tc\",\"q\":\"a\\\"b\\\\c\"}}"
+    },
+    {
+      "name": "nested",
+      "json": "{\"nested\": {\"z\": {\"y\": {\"x\": [1, {\"w\": null}]}}, \"a\": true}}",
+      "expected": "{\"nested\":{\"a\":true,\"z\":{\"y\":{\"x\":[1,{\"w\":null}]}}}}"
+    },
+    {
+      "name": "key-order",
+      "json": "{\"ordering\": {\"b\": 1, \"A\": 2, \"a\": 3, \"\": 4, \"é\": 5}}",
+      "expected": "{\"ordering\":{\"\":4,\"A\":2,\"a\":3,\"b\":1,\"é\":5}}"
+    },
+    {
+      "name": "astral-order",
+      "json": "{\"astral\": {\"😀\": 1, \"\": 2, \"a\": 3}}",
+      "expected": "{\"astral\":{\"a\":3,\"😀\":1,\"\":2}}"
+    },
+    {
+      "name": "nti-divergence",
+      "json": "{\"protocol_version\": 2.0}",
+      "expected": "{\"protocol_version\":2}"
     }
-   },
-   "expected": "{\"unicode\":{\"é\":\"café\",\"ü\":\"straße\",\"€\":\"€\"}}"
-  },
-  {
-   "name": "escapes",
-   "document": {
-    "escapes": {
-     "q": "a\"b\\c",
-     "nl": "a\nb\tc",
-     "ctl": "\u0001\u001f",
-     "del": ""
+  ],
+  "refused": [
+    {
+      "name": "integer-not-representable",
+      "json": "{\"x\":9007199254740993}",
+      "reason": "the nearest IEEE-754 double is 9007199254740992, so a reader would parse back a different number"
+    },
+    {
+      "name": "negative-integer-not-representable",
+      "json": "{\"x\":-9007199254740993}",
+      "reason": "same as above, negative"
+    },
+    {
+      "name": "integer-outside-double-range",
+      "json": "{\"x\":1e400}",
+      "reason": "not a finite IEEE-754 double"
+    },
+    {
+      "name": "lone-surrogate",
+      "json": "{\"s\":\"\\ud800\"}",
+      "reason": "not valid Unicode: RFC 8785 requires the string to be encodable"
     }
-   },
-   "expected": "{\"escapes\":{\"ctl\":\"\\u0001\\u001f\",\"del\":\"\",\"nl\":\"a\\nb\\tc\",\"q\":\"a\\\"b\\\\c\"}}"
-  },
-  {
-   "name": "nested",
-   "document": {
-    "nested": {
-     "z": {
-      "y": {
-       "x": [
-        1,
-        {
-         "w": null
-        }
-       ]
-      }
-     },
-     "a": true
-    }
-   },
-   "expected": "{\"nested\":{\"a\":true,\"z\":{\"y\":{\"x\":[1,{\"w\":null}]}}}}"
-  },
-  {
-   "name": "key-order",
-   "document": {
-    "ordering": {
-     "b": 1,
-     "A": 2,
-     "a": 3,
-     "": 4,
-     "é": 5
-    }
-   },
-   "expected": "{\"ordering\":{\"\":4,\"A\":2,\"a\":3,\"b\":1,\"é\":5}}"
-  },
-  {
-   "name": "astral-order",
-   "document": {
-    "astral": {
-     "😀": 1,
-     "": 2,
-     "a": 3
-    }
-   },
-   "expected": "{\"astral\":{\"a\":3,\"😀\":1,\"\":2}}"
-  },
-  {
-   "name": "nti-divergence",
-   "document": {
-    "protocol_version": 2.0
-   },
-   "expected": "{\"protocol_version\":2}",
-   "why": "NTI's own canonical_bytes writes 2.0 here; that difference is the Creduent finding"
-  }
- ]
+  ]
 }

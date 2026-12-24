@@ -90,3 +90,72 @@ def test_ed25519_under_a_post_quantum_schema_is_refused(capsys) -> None:
     code, out = run(case, capsys)
     assert code == 1
     assert any("not admitted by nti.receipt.pq/4" in item for item in out["failures"])
+
+
+def test_a_malformed_evaluate_at_is_a_usage_error_not_a_verdict(capsys) -> None:
+    """A caller's typo is not a gap in the evidence.
+
+    `INCONCLUSIVE` tells a gate that the receipt is missing something. A
+    malformed `--evaluate-at` says the invocation is wrong, which is exit 64,
+    and the two must not be reported with the same code.
+    """
+    case = VECTORS / "01-authorized-execution-established"
+    code = cli.main(
+        [
+            "--receipt", str(case / "receipt.json"),
+            "--public-key", str(case / "receipt.pub"),
+            "--evaluate-at", "2027-05-01 10:00:00",
+        ]
+    )
+    assert code == 64
+    assert "not an RFC 3339 instant" in capsys.readouterr().err
+
+
+def test_authority_at_instant_without_an_instant_is_a_usage_error(capsys) -> None:
+    case = VECTORS / "01-authorized-execution-established"
+    code = cli.main(
+        [
+            "--receipt", str(case / "receipt.json"),
+            "--public-key", str(case / "receipt.pub"),
+            "--policy", "authority-at-instant",
+        ]
+    )
+    assert code == 64
+    assert "will not guess" in capsys.readouterr().err
+
+
+def _dimensions(out: dict) -> dict:
+    return out["claims"]["dimensions"]
+
+
+def test_a_profile_mismatch_does_not_blame_the_signature(capsys) -> None:
+    """This receipt is refused by its rule set before its signature is examined.
+
+    The signature over these bytes does verify -- the TypeScript suite checks
+    that separately -- so reporting `contradicted` here would send a reader
+    looking for a key problem that does not exist. `not_established`, with the
+    reason naming the earlier refusal, is what the evidence supports.
+    """
+    case = VECTORS / "13-classical-signature-under-pq-schema"
+    code, out = run(case, capsys)
+    dimensions = _dimensions(out)
+    assert code == 1
+    assert dimensions["receipt_integrity"]["state"] == "contradicted"
+    assert dimensions["signature_validity"]["state"] == "not_established"
+    assert "was not checked" in dimensions["signature_validity"]["basis"]
+
+
+def test_a_tampered_signature_is_contradicted(tmp_path, capsys) -> None:
+    """When the signature is examined and fails, the report must say so."""
+    case = VECTORS / "01-authorized-execution-established"
+    receipt = json.loads((case / "receipt.json").read_text(encoding="utf-8"))
+    value = receipt["signature"]["value"]
+    receipt["signature"]["value"] = ("0" if value[0] != "0" else "1") + value[1:]
+    path = tmp_path / "receipt.json"
+    path.write_text(json.dumps(receipt), encoding="utf-8")
+    code = cli.main(["--receipt", str(path), "--public-key", str(case / "receipt.pub"), "--json"])
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    dimensions = _dimensions(out)
+    assert code == 1
+    assert dimensions["signature_validity"]["state"] == "contradicted"
+    assert dimensions["signature_validity"]["basis"].startswith("signature layer answered FAIL")
