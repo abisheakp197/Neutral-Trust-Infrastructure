@@ -1,0 +1,5 @@
+$ .venv/bin/python -m nti_conformance.cli --receipt reports/participant-evaluations/emilia/bundles/receipt-acceptance.json --public-key reports/participant-evaluations/emilia/bundles/keys/gate.pub   # run from the repository root
+PASS: nti.receipt.pq/5 decision=Allow
+  integrity: PASS
+  authority: PASS
+EXIT=0

@@ -1,0 +1,23 @@
+{
+ "delegated_from": "agent:manager@org:solara-example",
+ "expires_at": "2027-03-02T17:00:00Z",
+ "issued_at": "2027-03-02T09:00:00Z",
+ "note": "written to the shape VAID documents for this exercise; not produced by VAID tooling",
+ "parent_scope": [
+  "reports:read",
+  "reports:write"
+ ],
+ "revocation": {
+  "checked_at": "2027-03-02T09:00:00Z",
+  "status": "active"
+ },
+ "schema": "nti.mapping.vaid-attestation/1",
+ "scope": [
+  "reports:read"
+ ],
+ "signature": {
+  "alg": "Ed25519",
+  "value": "85a13343412638f56a6eb0d9d60dbbae391a4a9821247a162251d72dc2b75a283b7453a275548d7131d6054199831c5e5dacdf7e813a87a7ccb5cf88e9a2700a"
+ },
+ "subject": "agent:reports-reader@org:solara-example"
+}

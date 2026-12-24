@@ -1,0 +1,6 @@
+$ python3 scripts/verify-pins.py
+  instrument  17 files  6f3664e223d58fc6…  MATCHES
+  release     48 files  a768b1d515ec9f27…  MATCHES
+
+PINS: PASS
+EXIT=0

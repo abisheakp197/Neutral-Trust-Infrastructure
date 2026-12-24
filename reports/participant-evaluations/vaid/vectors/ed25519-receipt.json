@@ -1,0 +1,27 @@
+{
+ "action": {
+  "actor": "agent:reports-reader@org:solara-example",
+  "capability_id": "cap:reports:read",
+  "capability_token_ref": "vaid:sha256:10ba682c8ad13513971e8b56881aab8bd702bb807796eca81932c735a94d6e6d",
+  "payload_hash": "1e67380f0e7c505cc5e267c9c8ba8c698ff2dc64bf354c98b43cc661fe271677",
+  "signer_id": "org:solara-example:gate"
+ },
+ "decision": "Allow",
+ "issued_at": "2027-03-02T09:00:01Z",
+ "merkle_root": "78176c068c7538bfb98f4e73ca14101ee369b34d30d28479e7ec55037b4f441c",
+ "observed_status": {
+  "reason_code": "executed",
+  "recorded_at": "2027-03-02T09:00:00Z",
+  "reported_mode": "status_read",
+  "response_digest": "ea89abd73bb0c6d6e96f941af5bd7ed7367fa13d307756e4462b57d7db8611d7",
+  "revoked_at": null,
+  "source_id": "status:solara:vaid-registry"
+ },
+ "receipt_id": "9c2a5b70-0001-4000-8000-000000000001",
+ "schema": "nti.receipt.pq/4",
+ "signature": {
+  "alg": "Ed25519",
+  "value": "3adab4e93bd96ae33f75e07c191e8bcdeff8e20f1317b20babb0186c83ef11466d706e19d44875f9555b9959b4f7c66b54bbce543c7d4afdb382d75e09bdd60a"
+ },
+ "signing_key_id": "sha256:10ba682c8ad13513971e8b56881aab8bd702bb807796eca81932c735a94d6e6d"
+}

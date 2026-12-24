@@ -1,0 +1,18 @@
+$ ../../../.venv/bin/python evaluate.py --policy policy/authority-at-signing.json
+policy   policy:emilia:authority-at-signing/1
+instant  2027-02-10T10:00:00Z  (from gates.signing.issued_at)
+order    sha256:8503fc5caaf379713c6b21c7ea7f11d1445d2fc2e03cbb97a47e51eb76176502
+
+  conformance            PASS
+  authority_signature    PASS
+  authorization_id       PASS
+  authorised_effect      PASS
+  revocation_signature   PASS
+  policy                 PASS
+  receipt-signing.json   conformance PASS (exit 0)
+  receipt-acceptance.json conformance PASS (exit 0)
+
+  - authority was withdrawn at 2027-02-10T10:15:00Z, after the instant this rule governs (2027-02-10T10:00:00Z): the order did not arrive without authority
+
+FINAL: PASS
+EXIT=0

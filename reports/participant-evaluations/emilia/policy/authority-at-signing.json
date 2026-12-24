@@ -1,0 +1,10 @@
+{
+ "schema": "nti.emilia.authority-rule/1",
+ "policy_id": "policy:emilia:authority-at-signing/1",
+ "statement": "Authority is committed at signing. The receipt the gate issued when the employee signed is the decision this rule governs; a later withdrawal does not retract a permission that was held and exercised while it stood.",
+ "evaluate_authority_at": "gates.signing.issued_at",
+ "on_authority_withdrawn_before_instant": "FAIL",
+ "on_withdrawal_time_unknown": "INCONCLUSIVE",
+ "on_authority_expired_before_instant": "FAIL",
+ "on_no_authority_reference": "INCONCLUSIVE"
+}

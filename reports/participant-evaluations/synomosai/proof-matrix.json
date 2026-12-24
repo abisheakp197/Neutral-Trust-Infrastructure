@@ -1,0 +1,65 @@
+{
+ "anchor_source": "interop/wimse-v3/receipts/receipt-v3-clean.json",
+ "rows": [
+  {
+   "case": "honest",
+   "python": true,
+   "typescript": true,
+   "lenient": true
+  },
+  {
+   "case": "reversed path",
+   "python": false,
+   "typescript": false,
+   "lenient": false
+  },
+  {
+   "case": "entries swapped at one level",
+   "python": false,
+   "typescript": false,
+   "lenient": false
+  },
+  {
+   "case": "last entry dropped",
+   "python": false,
+   "typescript": false,
+   "lenient": false
+  },
+  {
+   "case": "first entry repeated",
+   "python": false,
+   "typescript": false,
+   "lenient": false
+  },
+  {
+   "case": "extra entry appended",
+   "python": false,
+   "typescript": false,
+   "lenient": false
+  },
+  {
+   "case": "leaf_index 2, same path",
+   "python": false,
+   "typescript": false,
+   "lenient": true
+  },
+  {
+   "case": "leaf_index 0, same path",
+   "python": false,
+   "typescript": false,
+   "lenient": true
+  },
+  {
+   "case": "tree_size 5, same path",
+   "python": false,
+   "typescript": false,
+   "lenient": false
+  },
+  {
+   "case": "leaf changed by one field",
+   "python": false,
+   "typescript": false,
+   "lenient": false
+  }
+ ]
+}

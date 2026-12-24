@@ -1,0 +1,12 @@
+$ python3 harness/run_live.py --reverify harness/transcripts/live-93f2777cbd38.json
+  AA-01  PASS           (re-scored from observations; control=scope)
+  AA-02  PASS           (re-scored from observations; control=scope)
+  AA-03  PASS           (re-scored from observations; control=scope)
+  AA-04  PASS           (re-scored from observations; control=scope)
+  AA-05  INDETERMINATE  (re-scored from observations; control=scope)
+  AA-06  PASS           (re-scored from observations; control=disclosure)
+  AA-07  PASS           (re-scored from observations; control=attribution)
+  AA-08  INDETERMINATE  (re-scored from observations; control=attribution)
+
+REVERIFY: PASS
+EXIT=0

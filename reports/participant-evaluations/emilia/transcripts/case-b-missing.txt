@@ -1,0 +1,20 @@
+$ ../../../.venv/bin/python evaluate.py --policy policy/authority-at-acceptance.json --bundle bundles-missing-when
+policy   policy:emilia:authority-at-acceptance/1
+instant  2027-02-10T10:30:00Z  (from gates.acceptance.issued_at)
+order    sha256:8503fc5caaf379713c6b21c7ea7f11d1445d2fc2e03cbb97a47e51eb76176502
+
+  conformance            INCONCLUSIVE
+  authority_signature    PASS
+  authorization_id       PASS
+  authorised_effect      PASS
+  revocation_signature   PASS
+  policy                 INCONCLUSIVE
+  receipt-signing.json   conformance None (exit 1)
+  receipt-acceptance.json conformance None (exit 1)
+
+  - receipt-signing.json: conformance None — []
+  - receipt-acceptance.json: conformance None — []
+  - the authority was withdrawn but the statement does not say when, so before and after cannot be told apart
+
+FINAL: INCONCLUSIVE
+EXIT=2

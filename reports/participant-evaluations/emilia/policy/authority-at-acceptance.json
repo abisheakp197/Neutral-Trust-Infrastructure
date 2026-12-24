@@ -1,0 +1,10 @@
+{
+ "schema": "nti.emilia.authority-rule/1",
+ "policy_id": "policy:emilia:authority-at-acceptance/1",
+ "statement": "Authority must hold at supplier acceptance. The order binds when the supplier accepts it, so a withdrawal that precedes acceptance means the order arrived without authority, whatever was true when the employee signed.",
+ "evaluate_authority_at": "gates.acceptance.issued_at",
+ "on_authority_withdrawn_before_instant": "FAIL",
+ "on_withdrawal_time_unknown": "INCONCLUSIVE",
+ "on_authority_expired_before_instant": "FAIL",
+ "on_no_authority_reference": "INCONCLUSIVE"
+}

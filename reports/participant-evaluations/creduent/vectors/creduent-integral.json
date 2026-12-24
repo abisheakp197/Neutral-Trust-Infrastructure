@@ -1,0 +1,27 @@
+{
+ "context": {
+  "keys": {
+   "creduent-agent-1": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0"
+  }
+ },
+ "document": {
+  "key_id": "creduent-agent-1",
+  "payload": {
+   "agent_id": "creduent://example.com/reports-reader",
+   "name": "Reports Reader",
+   "domain": "example.com",
+   "endpoint": "https://example.com/mcp",
+   "public_key": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
+   "capabilities": [
+    "reports:read"
+   ],
+   "issued_at": "2027-04-01T00:00:00Z"
+  },
+  "sig_alg": "Ed25519",
+  "signature": "525489481405a9f6e0d421d4923ed45d3e73144481b97ee5818246a8b83e540c0cd24cf8ecbb95c605f0c6c91ed578dd446b3931c5274f610c0ff33ff11fbc03"
+ },
+ "expect": "accept",
+ "format": "demo-jcs-ed25519",
+ "name": "creduent-integral",
+ "why": "signed over RFC 8785 bytes, the canonical form Creduent requires"
+}

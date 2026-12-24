@@ -1,0 +1,18 @@
+{
+ "jcs_interpreter": "/tmp/jcsenv/bin/python",
+ "public_key_hex": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
+ "results": {
+  "integral": {
+   "signature_hex": "525489481405a9f6e0d421d4923ed45d3e73144481b97ee5818246a8b83e540c0cd24cf8ecbb95c605f0c6c91ed578dd446b3931c5274f610c0ff33ff11fbc03",
+   "nti_verifies": true,
+   "jcs_verifies": true,
+   "canonicals_equal": true
+  },
+  "one float": {
+   "signature_hex": "1c331278e8a1549a27b2671de2e53270993b1e224ea6c369c7c1edb90038bd7fad16e6400bb3c4bf450f7ea95d7d4a98c454bc9c2d3b6f79db43d1b997ae990c",
+   "nti_verifies": false,
+   "jcs_verifies": true,
+   "canonicals_equal": false
+  }
+ }
+}

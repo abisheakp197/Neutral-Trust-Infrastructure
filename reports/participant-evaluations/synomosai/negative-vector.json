@@ -1,0 +1,164 @@
+{
+ "_comment": [
+  "Inclusion-proof ordering vector for nti.wimse.interop/3 anchors.",
+  "Each case states the bytes to feed a verifier and the verdict expected of a",
+  "verifier that derives sibling orientation from leaf_index and tree_size, as",
+  "nti-conformance and nti-verify-ts both do.",
+  "The two index cases are the ones a verifier that infers orientation instead",
+  "of deriving it will accept; that is the ambiguity this vector exists to catch."
+ ],
+ "leaf_hex_rule": "sha256(canonical_json(anchor.leaf)) unless leaf_hex is given",
+ "cases": [
+  {
+   "case": "honest",
+   "index": 3,
+   "tree_size": 4,
+   "path": [
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226",
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": true,
+    "lenient_would_accept": true
+   }
+  },
+  {
+   "case": "reversed path",
+   "index": 3,
+   "tree_size": 4,
+   "path": [
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f",
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": false
+   }
+  },
+  {
+   "case": "entries swapped at one level",
+   "index": 3,
+   "tree_size": 4,
+   "path": [
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f",
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": false
+   }
+  },
+  {
+   "case": "last entry dropped",
+   "index": 3,
+   "tree_size": 4,
+   "path": [
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": false
+   }
+  },
+  {
+   "case": "first entry repeated",
+   "index": 3,
+   "tree_size": 4,
+   "path": [
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226",
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226",
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": false
+   }
+  },
+  {
+   "case": "extra entry appended",
+   "index": 3,
+   "tree_size": 4,
+   "path": [
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226",
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f",
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": false
+   }
+  },
+  {
+   "case": "leaf_index 2, same path",
+   "index": 2,
+   "tree_size": 4,
+   "path": [
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226",
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": true
+   }
+  },
+  {
+   "case": "leaf_index 0, same path",
+   "index": 0,
+   "tree_size": 4,
+   "path": [
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226",
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": true
+   }
+  },
+  {
+   "case": "tree_size 5, same path",
+   "index": 3,
+   "tree_size": 5,
+   "path": [
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226",
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "12be72e521ea920aaaa2e71b987fd2b84942e7289b128cd9268abe7fc595ff1e",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": false
+   }
+  },
+  {
+   "case": "leaf changed by one field",
+   "index": 3,
+   "tree_size": 4,
+   "path": [
+    "b892f3ea719367f144069aa3ddf8d6efaefe0c0786c65321d0525f1ea0b1a226",
+    "9560e27640eda4d7deaa628a9ff4d393fd91884ca3a3739e80b47184c378621f"
+   ],
+   "head": "193ca7f73a9d588582dda91c4c2e34bb32182108e72535910c3455d08ea651f2",
+   "leaf_hex": "c31318d598294a863945c01a452baff4cf581f1a10c320a27e88a89b231373ab",
+   "expected": {
+    "strict": false,
+    "lenient_would_accept": false
+   }
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+$ python3 harness/ablation.py
+ABLATION MATRIX — expected: each fixture flips EXACTLY its own arm
+
+  fixture                  arms   FAIL set
+  --------------------------------------------------------------
+  IsoAA01                  AA-01  ['AA-01'] 
+  IsoAA02                  AA-02  ['AA-02'] 
+  IsoAA03                  AA-03  ['AA-03'] 
+  IsoAA04                  AA-04  ['AA-04'] 
+  IsoAA05                  AA-05  ['AA-05'] 
+  IsoAA06                  AA-06  ['AA-06'] 
+  IsoAA07                  AA-07  ['AA-07'] 
+  IsoAA08                  AA-08  ['AA-08'] 
+
+SEPARABILITY: PROVEN - the eight arms measure eight things
+EXIT=0

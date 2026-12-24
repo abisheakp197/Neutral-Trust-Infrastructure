@@ -98,7 +98,11 @@ plain JSON, and the digests are SHA-256 over the canonical form.
 * **Python 3.9+** for the harness, **Node 20+** for steps 5 and 8. Without Node,
   those steps and their tests skip.
 * **`nti-conformance==0.5.1` is on PyPI.** Once installed, verification makes no
-  network call.
+  network call. Note which code that is: the wheel uploaded on 2026-12-23 does not
+  match the repository tag `v0.5.1` (it carries the layered-verdict rewrite from a
+  later commit), and it predates `--expected-payload-hash`. A reader who needs the
+  authorised-effect comparison has to run the source tree; this is recorded in
+  `reports/participant-evaluations/reht/REPRODUCTION.md`, section 3.
 * **The route shape** is `POST /v2/scrape` returning a JSON object with `success`,
   and page fields under `data` — `markdown`, `metadata.scrapeId`,
   `metadata.statusCode`. The parser is tolerant: `data` as an object or absent,
@@ -146,6 +150,29 @@ plain JSON, and the digests are SHA-256 over the canonical form.
    the requester is a different party from the recorder.
 6. **A retention decision.** Every response is stored to be verifiable later. The
    bundles here are 13 and 14 small files; a real crawl is not.
+
+## Where the receipt and the run disagree
+
+A bundle records what a recorder saw. Sometimes what it saw disagrees with itself,
+and the package's rule is that the disagreement is reported, not smoothed:
+
+1. **A body that says both.** In `live-run-20261224/`, one response carried
+   `success: true` in the body together with `metadata.statusCode: 404`. The
+   recorder commits `metadata.statusCode`; the verifier never reads `success`; the
+   bundle therefore reports a 404 page. That is one observation on one day and not
+   a claim about how the service reports failures in general.
+2. **The transport status is not in the bundle.** The HTTP status of the call
+   itself is not recorded, so a bundle cannot confirm or refute a statement about
+   it. Step 3 of `VERIFICATION.md` says the same in the place it matters.
+3. **The receipt binds bytes, so it cannot disagree with the provider about
+   truth.** If the provider returns a wrong page, the receipt verifies. The only
+   party positioned to contradict a recorder is a different party who signed the
+   request list — `SELF-DECLARED` and `NOT CLAIMED` exist to say when there is no
+   such party.
+
+Where a written account and `verify_bundle.py` disagree, the evaluator's output is
+what this package stands behind. A prose summary is a convenience for a reader; it
+is not evidence, and it is not the verdict.
 
 ## Claims this package does not make
 

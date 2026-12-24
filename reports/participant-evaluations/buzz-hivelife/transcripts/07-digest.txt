@@ -1,0 +1,2 @@
+$ sha256sum harness/transcripts/live-93f2777cbd38.json
+337bfcd5e7764e01790aceaf3955adaacae81eb858b9fb2e0c93e5ee20e57f90  harness/transcripts/live-93f2777cbd38.json
