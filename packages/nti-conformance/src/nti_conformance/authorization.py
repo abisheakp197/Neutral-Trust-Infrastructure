@@ -485,25 +485,12 @@ def evaluate(
 ) -> Report:
     """Fill in every dimension, then let the caller decide what to do with it."""
     report = Report(policy=policy)
-    if not any(key in receipt for key in ("observed_status", "receiver_observation")):
-        # Revisions 2 and 3 predate the decision/status shape. Asking them the
-        # authorization question would answer "unknown" about fields they never
-        # had, which reads as a gap in the evidence rather than what it is: a
-        # question this schema does not ask.
-        for name in DIMENSIONS:
-            report.set(
-                name,
-                NOT_APPLICABLE,
-                f"schema {receipt.get('schema')!r} carries no observed status, so it does not "
-                "record an effect and this dimension is not part of its rule set",
-            )
-        return report
+    signature = receipt.get("signature") if isinstance(receipt.get("signature"), dict) else {}
     report.set(
         "receipt_integrity",
         ESTABLISHED if integrity == "PASS" else (CONTRADICTED if integrity == "FAIL" else NOT_ESTABLISHED),
         f"integrity layer answered {integrity}",
     )
-    signature = receipt.get("signature") if isinstance(receipt.get("signature"), dict) else {}
     # Three outcomes, not two. A receipt can fail integrity for reasons that
     # leave its signature untouched (a wrong profile label, a stale merkle root,
     # a missing member), and it can fail before the signature is ever examined.
@@ -528,6 +515,22 @@ def evaluate(
             + ("" if signature_verdict == integrity else f"; the integrity layer answered {integrity}"),
             [f"alg={signature.get('alg')}"],
         )
+    if not any(key in receipt for key in ("observed_status", "receiver_observation")):
+        # Revisions 2 and 3 predate the decision/status shape. Integrity and the
+        # signature were still checked and still answered, so they keep their
+        # answers; the six dimensions that read a decision or a status are the
+        # ones this schema does not ask, and calling them "unknown" would read as
+        # a gap in the evidence rather than a question never put.
+        for name in DIMENSIONS:
+            if name in report.claims:
+                continue
+            report.set(
+                name,
+                NOT_APPLICABLE,
+                f"schema {receipt.get('schema')!r} carries no observed status, so it does not "
+                "record an effect and this dimension is not part of its rule set",
+            )
+        return report
     if signer_key_id is not None:
         actual = signature.get("key_id") or receipt.get("signing_key_id")
         if actual == signer_key_id:

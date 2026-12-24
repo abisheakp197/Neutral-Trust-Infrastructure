@@ -274,12 +274,20 @@ itself and pass.
 |---|---|---|
 | `receipt_integrity` | do the bytes and the root hold up? | established, contradicted, not_established |
 | `signature_validity` | does the signature verify over the canonical body? | established, contradicted, not_established |
-| `signer_identity` | is the signing key bound to the claimed signer? | established, contradicted, not_established |
-| `authority_validity` | does the authority object verify and cover the effect? | established, contradicted, not_established |
-| `authorization_decision` | does the decision agree with the status the receipt carries? | established, contradicted, not_established |
-| `observed_execution_effect` | what does the receipt say happened? | established, not_established |
-| `expected_effect_match` | does it match the effect the verifier expected? | established, contradicted, not_applicable |
+| `signer_identity` | is the signing key bound to the claimed signer? | established, contradicted, not_established, not_applicable |
+| `authority_validity` | does the authority object verify and cover the effect? | established, contradicted, not_established, not_applicable |
+| `authorization_decision` | does the decision agree with the status the receipt carries? | established, contradicted, not_established, not_applicable |
+| `observed_execution_effect` | what does the receipt say happened? | established, not_established, not_applicable |
+| `expected_effect_match` | does it match the effect the authority approved? | established, contradicted, not_established, not_applicable |
 | `evaluation_time_validity` | was the authority live at a named instant? | established, contradicted, not_established, not_applicable |
+
+`not_applicable` is reserved for a dimension the receipt's schema does not ask.
+Revisions 2 and 3 carry no decision and no observed status, so the six dimensions
+that read one are not part of their rule set; their bytes are still checked, so
+`receipt_integrity` and `signature_validity` still answer. It is not a softer
+`not_established`: a revision 4 or later receipt that omits the field a dimension
+needs is `not_established`, because the schema does ask and the evidence does not
+answer.
 
 `not_established` and `contradicted` are different answers and MUST NOT be
 collapsed. A missing revocation time is `not_established`: nobody said when the

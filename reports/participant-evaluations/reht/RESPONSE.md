@@ -84,12 +84,17 @@ Abisheak P
 ## Re-run against 0.6.0 (2026-12-15)
 
 `run_matrix.py` was run again on the source at 0.6.0: **11 agree, 0 disagree**, the same verdicts
-and exit codes as the published run. Two of the changes in this revision touch questions this matrix
-asks, and neither moved a row:
+and exit codes as the published run. Three of the changes in this revision touch questions this
+matrix asks, and none moved a row:
 
 - the `observed_execution_effect` / `expected_effect_match` dimensions are now printed, so the
   `c2 gate signed the mutated effect` row carries a claim label rather than a bare PASS;
 - a classical signature under a `.pq` schema is FAIL rather than INCONCLUSIVE. None of these
-  fixtures is classical, so no row changes.
+  fixtures is classical, so no row changes;
+- a receipt whose schema predates the decision/status shape keeps the answers it has. The two
+  `e no observation` fixtures are `nti.receipt.pq/4`, and their `receipt_integrity` and
+  `signature_validity` lines used to read `not_applicable` — "we did not look" — when the verifier
+  had looked and answered INCONCLUSIVE. Those two lines now say so. Verdict and exit code are the
+  same; the sentence is not.
 
 Results are in `results-source-0.6.0.json` beside the 0.5.1 run.

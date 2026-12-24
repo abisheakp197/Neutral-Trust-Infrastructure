@@ -41,6 +41,14 @@ Two further corrections, found while reviewing the six above before the release 
   matrix results are evidence, and one of them quoted a sentence the verifier no longer printed.
   Both are now replayed against the current code on every run, so a document cannot drift from
   what the tool says.
+- **A revision 2 or 3 receipt keeps the answers it has.** Those schemas carry no decision and no
+  observed status, and every dimension was reported `not_applicable`, including integrity and the
+  signature — which the verifier had just checked. "We did not look" is a different statement from
+  "we looked and this is inconclusive", and only the six dimensions that read a decision or a
+  status are genuinely not asked.
+- **The draft's dimension table is checked against the verifier.** A test reads the table out of
+  the draft and asserts that nothing the verifier prints is missing from it and that every value
+  the two effect dimensions can take is listed. The table had two rows wrong before it existed.
 
 ## 0.5.1 — 2026-12-23
 
