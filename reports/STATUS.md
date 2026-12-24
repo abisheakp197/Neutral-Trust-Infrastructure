@@ -14,7 +14,7 @@ take this summary's word for it.
 | 3 | VAID (Solara) | The library could mint an Ed25519 receipt and the verifier could not check one, so "NTI supports Ed25519" was true of one component and false of the other | **Fixed.** Ed25519 is registered in the verifier, and `nti.receipt.ed25519/1` is the profile a classical producer names |
 | 4 | REHT | A `PASS` did not say that it is not an authorization answer | **Fixed.** Every verdict prints `NOT-AN-AUTHORIZATION-CLAIM` and the eight authorization dimensions |
 | 5 | SynomosAI | The lenient inclusion-path reading accepts a path for a different leaf index | **Fixed in both implementations.** Index and tree size are checked; the rule is normative in the draft |
-| 6 | Firecrawl, and the nti-spec review | The PyPI wheel for 0.5.1 does not match tag `v0.5.1`, so a pin named a version without naming a build | **Process fixed from 0.6.0.** The build commit and the artefact digests are recorded in `releases/0.6.0.json`. The 0.5.1 artefacts are not rewritten |
+| 6 | Firecrawl, and the nti-spec review | The PyPI wheel for 0.5.1 does not match tag `v0.5.1`, so a pin named a version without naming a build | **Process fixed from 0.6.0.** The build commit (`256f754`) and the artefact digests are recorded in `releases/0.6.0.json`. The 0.5.1 artefacts are not rewritten |
 
 ## What the corrections cost
 

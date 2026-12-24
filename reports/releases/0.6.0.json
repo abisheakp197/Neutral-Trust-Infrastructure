@@ -1,0 +1,32 @@
+{
+  "version": "0.6.0",
+  "distribution": "nti-conformance",
+  "commit": "256f7548fca3783d1e394bc2bd96dbe670ac5213",
+  "built_from": "packages/nti-conformance",
+  "built_on": "2026-12-15",
+  "python": "3.13",
+  "artifacts": {
+    "nti_conformance-0.6.0-py3-none-any.whl": {
+      "sha256": "95860a347727fc8c0b26f0670e649b73fbe2ec500cd428f185a3520ec8527495",
+      "bytes": 35249
+    },
+    "nti_conformance-0.6.0.tar.gz": {
+      "sha256": "41a985b169a4b650a1f12f7354c11dec510af0127d569a34a9220569a5854b9f",
+      "bytes": 49428
+    }
+  },
+  "how_to_reproduce": [
+    "cd packages/nti-conformance",
+    "python -m build --outdir dist",
+    "sha256sum dist/*"
+  ],
+  "note": "The digests are of a local build from the commit above. A wheel rebuilt on another machine will differ: wheel metadata carries timestamps and the sdist carries file modes. The commit is the part that identifies the code; the digests identify this build of it. Recording both is what makes a pin mean something, which is the point the Firecrawl evaluation made about 0.5.1.",
+  "test_state": {
+    "packages/nti-conformance": "146 passed",
+    "packages/nti-neutral": "34 passed",
+    "packages/nti-verify-ts": "84 passed, 1 skipped",
+    "reports/participant-evaluations": "10 passed",
+    "tests/three-domain-interop": "52 passed",
+    "examples/firecrawl-evaluation": "49 passed"
+  }
+}

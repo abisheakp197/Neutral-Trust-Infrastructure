@@ -15,7 +15,11 @@ NTI uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 - **MINOR** — backward-compatible capability or algorithm addition.
 - **PATCH** — backward-compatible bug fix.
 
-Releases are tagged `vMAJOR.MINOR.PATCH` (for example `v0.1.7`). The Python
+Releases are tagged `vMAJOR.MINOR.PATCH` (for example `v0.1.7`). Every release
+also gets a record under `reports/releases/`, naming the commit it was built
+from and the digest of each artefact it produced. The tag says which code; the
+record says which build of it, and a pin that names only one of the two has
+already gone wrong once (0.5.1, see `reports/STATUS.md`). The Python
 distribution name is `ube-foundation`; the Rust crate name matches the package
 manifest under `ube-foundation/`.
 
