@@ -1,0 +1,75 @@
+{
+  "bundle_format": "nti.firecrawl-evaluation-bundle/1",
+  "crawl": {
+    "crawl_id": "crawl_eval_0001",
+    "requested": 3
+  },
+  "created_at": "2026-12-24T03:45:39Z",
+  "data_origin": "synthetic",
+  "failed_pages": [
+    {
+      "error": "404 Not Found",
+      "scrape_id": "scr_eval_0001_broken",
+      "url": "https://docs.example.test/guide/broken"
+    }
+  ],
+  "files": [
+    {
+      "path": "issuer-public-key.hex",
+      "role": "public-key",
+      "sha256": "ab701528604077dbdcf7b387cae8908b7e43daa946629e6c05aebbf9b2abd003"
+    },
+    {
+      "path": "pages/page-1.json",
+      "role": "response",
+      "sha256": "90a33135619c129844ab66c059d0da48b0132eb1f7dc160f5632534fc6b6c924"
+    },
+    {
+      "path": "pages/page-2.json",
+      "role": "response",
+      "sha256": "c8d54b441e5e6063537e07f874c701df8463b247c2f8462feba07f1828badcc9"
+    },
+    {
+      "path": "receipts/scr_eval_0001_configure.json",
+      "role": "receipt",
+      "sha256": "adb4ec8734f2d020b5f7088c896bdcc11f205611b6bb00faeda6700345ca2323"
+    },
+    {
+      "path": "receipts/scr_eval_0001_install.json",
+      "role": "receipt",
+      "sha256": "e275b3fe86003b683278ca6b64cae37cb714b7250b98fe8b750e8df1c311b9cd"
+    },
+    {
+      "path": "variants/no-provenance-receipt.json",
+      "role": "variant-receipt",
+      "sha256": "92819996d79f586b9af7e71d0a8cf4ebaa101232de7a78f718883acbae5d218b"
+    }
+  ],
+  "generated_by": "examples/firecrawl-evaluation/make_bundle.py",
+  "receipt_profile": "nti.wimse.interop/2",
+  "receipt_schema": "nti.receipt.pq/4",
+  "receipts": [
+    {
+      "page": "pages/page-1.json",
+      "path": "receipts/scr_eval_0001_install.json",
+      "receipt_id": "scr_eval_0001_install",
+      "response_digest": "c102b47095fa7e80d3a895295ace0488e50d6e2486e2a2a80b3c83bd9556c59d",
+      "scrape_id": "scr_eval_0001_install",
+      "url": "https://docs.example.test/guide/install"
+    },
+    {
+      "page": "pages/page-2.json",
+      "path": "receipts/scr_eval_0001_configure.json",
+      "receipt_id": "scr_eval_0001_configure",
+      "response_digest": "b4724294dc6d3b4d938cabde658ff0ed19c099925e4953e6fbb2901f1843bb46",
+      "scrape_id": "scr_eval_0001_configure",
+      "url": "https://docs.example.test/guide/configure"
+    }
+  ],
+  "signer": {
+    "signer_id": "org:nti-evaluation",
+    "signing_key_id": "sha256:7f8f475d9704147531f3ef21ce5a002a3f50e64452c049745652e66614276153"
+  },
+  "what_this_is": "Two caller-signed receipts over two synthetic scrape responses, plus the responses they commit to and the public key that verifies them.",
+  "what_this_is_not": "Not Firecrawl output. Not a statement that Firecrawl produces, supports or has evaluated these receipts. The signature proves the harness signed this content; it does not prove the content is true or complete, nor that any crawler retrieved it."
+}

@@ -1,0 +1,6 @@
+{
+  "markdown": "# Install\n\nRun `pip install example-sdk`, then set `EXAMPLE_TOKEN`.\n",
+  "scrape_id": "scr_eval_0001_install",
+  "status": 200,
+  "url": "https://docs.example.test/guide/install"
+}
