@@ -2647,7 +2647,7 @@ impl AgentMeshNode {
 
     /// Initiates Diffie-Hellman handshake by generating ephemeral X25519 keypair.
     pub fn initiate_handshake(&self) -> (HandshakeRequest, EphemeralSecret) {
-        let secret = EphemeralSecret::random_from_rng(rand::rngs::OsRng);
+        let secret = EphemeralSecret::random();
         let public = XPublicKey::from(&secret);
         let request = HandshakeRequest {
             sender_id: self.id.clone(),
@@ -2662,7 +2662,7 @@ impl AgentMeshNode {
         &self,
         request: &HandshakeRequest,
     ) -> Result<(HandshakeResponse, [u8; 32]), String> {
-        let secret = EphemeralSecret::random_from_rng(rand::rngs::OsRng);
+        let secret = EphemeralSecret::random();
         let public = XPublicKey::from(&secret);
         let peer_ephemeral_bytes: [u8; 32] = request
             .ephemeral_public_key

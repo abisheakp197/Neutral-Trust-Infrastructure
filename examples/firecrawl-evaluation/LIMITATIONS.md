@@ -107,10 +107,21 @@ plain JSON, and the digests are SHA-256 over the canonical form.
   field names on 2026-12-24; a shape change would not break the evidence — the
   receipt commits whatever bytes arrived — but it would change which identifier
   ends up in the receipt.
-* **`success: true` does not mean a 2xx page.** The live run returned
-  `success: true` with `metadata.statusCode: 404`. The recorder commits the status
-  code and counts non-2xx separately, so a caller that wants to treat those as
-  failures has the evidence to do so.
+* **`success: true` was not a 2xx signal in the one run recorded here.** In
+  `live-run-20261224`, the body for one URL carried `success: true` with
+  `metadata.statusCode: 404`. That is a single response, on one date, and says
+  nothing about how the service labels failures in general. The recorder commits
+  the status code and counts non-2xx separately, so a caller that wants to treat
+  those as failures has the evidence to do so.
+* **The transport-level HTTP status is not recorded.** The bundle stores the
+  response bytes and, inside them, `metadata.statusCode`. A reader who needs the
+  HTTP status of the call itself cannot get it from the receipt; the recorder's own
+  rule, that it refuses a transport status of 400 or above, is the only basis for
+  saying the live run's transport status was below 400.
+* **Provider output is not provider-signed evidence.** The page files are the API's
+  bytes, committed unmodified; the receipts, commitment, request list and key
+  manifest are signed by `org:local-recorder`. No provider key signs anything here,
+  so nothing in a bundle asserts that the provider's answer was correct.
 * **The response body is committed whole.** A recorded page file is the endpoint's
   JSON, so it contains fields the evaluation does not otherwise use, and those
   fields are covered by the digest.

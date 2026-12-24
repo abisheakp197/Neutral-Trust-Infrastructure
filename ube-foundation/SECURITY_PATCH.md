@@ -69,3 +69,43 @@ CI keeps the pinned failing baseline and separately applies and tests this patch
 including existing core tests, positive controls, issuer authentication, tampering,
 persistence, eligible-module counts, and error/disagreement paths. Build evidence
 is retained by GitHub Actions. The patch is a candidate until CI has completed.
+
+## Dependency advisories, 2026-12-24
+
+Six advisories with a patched release affected this crate or its CI tooling, and
+all six are gone; four further advisories name crates that have no patched release
+and are recorded here rather than papered over.
+
+Removed:
+
+* **`fips204` 0.5.0 → 0.5.2** (ML-DSA-87, the signing core). RUSTSEC-2026-0682
+  (GHSA-qm6h-6xvj-x26r) describes a possible 32-bit overflow in ML-DSA
+  verification, fixed in 0.5.1; RUSTSEC-2026-0707 (GHSA-p9j3-gfcv-m6fg) describes
+  compiler-introduced branches on secret coefficients, fixed in 0.5.2.
+* **`ed25519-dalek` 2.2.0 → 3.0.0 and `x25519-dalek` 2.0.1 → 3.0.0**, which move
+  `curve25519-dalek` 4.1.3 → 5.1.0 and clear RUSTSEC-2026-0620 (scalar
+  multiplication bug in the AVX-512 backend). `EphemeralSecret::random_from_rng`
+  became `EphemeralSecret::random`, with the `getrandom` feature enabled;
+  `Signature::to_vec` became `Signature::to_bytes().to_vec()` in one example.
+* **`warp` 0.3.7 → 0.4.4**, which moves `hyper` 0.14 → 1.12 and `h2` 0.3.27 →
+  0.4.21, clearing RUSTSEC-2026-0258 (unbounded empty DATA frames). The `server`
+  feature has to be named explicitly because default features are off.
+* **`docutils` 0.23 → 0.23.1** in `.github/jules-tools/requirements.txt`, clearing
+  GHSA-c3cf-rq9c-2hg9 (HIGH, TeX injection through image URIs) and
+  GHSA-v94f-35v7-v735 (MODERATE, XSS through image alt text). The pin keeps its
+  hashes, and `pip install --require-hashes` succeeds against the real artefacts.
+
+Not removed, no fixed release:
+
+* `chrono` 0.4.46 (RUSTSEC-2026-0543, unmaintained),
+  `pqcrypto-kyber` 0.8.1 (RUSTSEC-2024-0381, replaced by `pqcrypto-mlkem`),
+  `pqcrypto-internals` 0.2.11 (RUSTSEC-2026-0163, unmaintained) and
+  `pqcrypto-traits` 0.3.5 (RUSTSEC-2026-0162, unmaintained). These carry no
+  advisory with a patched version; moving off them is a migration, not a bump, and
+  is not done here.
+
+Verified after the change: `cargo test` in this directory (78 tests across the
+suite, 0 failures), `maturin develop --features python`, and the Python suites —
+42 binding tests and the repository-wide run, whose pass/fail set is identical to
+the run on the previous pins. `cargo` is not required for verification, but the
+lockfile is the record of the pins.

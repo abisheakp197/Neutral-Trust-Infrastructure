@@ -37,6 +37,22 @@ The rows that carry a qualifier say exactly where they stop:
   operational act, not code; the sample ships its root key so the walkthrough runs
   unattended, and prints that it did.
 
+### Whose statement is whose
+
+Two kinds of statement live in these bundles and they are not interchangeable.
+
+* **Provider output.** A recorded page file is the bytes the Firecrawl API
+  returned, kept unmodified and covered by a digest. Those bytes are Firecrawl's
+  statements about a page. Nothing here validates them, and no Firecrawl key signs
+  them.
+* **Recorder evidence.** The receipts, the commitment, the request list and the key
+  manifest are NTI documents signed by `org:local-recorder`, this repository's
+  harness. They attest that this client captured those bytes at that time, for that
+  request set. They do not attest that the provider's answer was accurate.
+
+A verifier here checks integrity of capture, and nothing more. It cannot upgrade a
+provider's HTTP response into provider-signed evidence, and it does not try.
+
 ## Files
 
 | File | What it is |
@@ -52,7 +68,7 @@ The rows that carry a qualifier say exactly where they stop:
 | `record_firecrawl.py` | records scrape calls into the same layout, as caller or as provider |
 | `verify_bundle.py` | file hashes, receipts, completeness, request set, key manifest |
 | `keyring.py` | builds and signs the `nti.key-manifest/1` document |
-| `test_firecrawl_evaluation.py` | keeps the claims on these pages true in CI (42 tests) |
+| `test_firecrawl_evaluation.py` | keeps the claims on these pages true in CI (49 tests) |
 
 Each bundle's `manifest.json` says what it is, in its own words: `data_origin` is
 `synthetic` or `recorded`, and `what_this_is_not` states that the receipts are not
@@ -89,11 +105,20 @@ key manifest: PASS (3 keys from org:nti-evaluation-root, manifest receipt PASS, 
 verdict     : PASS (exit 0)
 ```
 
-That `non-2xx` line is the most interesting thing in this package. Firecrawl
-answered `success: true` for a URL that returns 404. The recorder commits the
-status code rather than trusting `success`, so the bundle records the 404 instead
-of hiding it. If you take one finding from this evaluation, take that one: a
-caller cannot tell success from a 404 page using the `success` flag alone.
+That `non-2xx` line is the one observation in this package worth reading twice, and
+it is one observation only. In the single run recorded here, the body returned for
+`https://example.com/nti-live-check-missing-page` carried `success: true` while the
+same body reported `metadata.statusCode: 404`. The verifier never reads `success`:
+its verdict comes from the digests, the signatures, and the committed
+`metadata.statusCode`, so the 404 is recorded instead of hidden. The bundle does not
+store the transport-level HTTP status; what can be said is that the recorder refuses
+any transport status of 400 or above and still wrote a receipt for this URL, so the
+transport status was below 400 while the body announced 404.
+
+Do not generalise this into a claim about Firecrawl. One response on one date is
+not evidence about how the service labels failures in general. What it does show is
+that, in this response, a consumer reading only `success` had no way to tell this
+404 page from a served page.
 
 Then break it, on a copy:
 

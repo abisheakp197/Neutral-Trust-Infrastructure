@@ -64,7 +64,7 @@ async fn main() -> Result<(), String> {
 
     // Alice signs the token
     let token_sig = user_signing_key.sign(&token.message_to_sign());
-    token.signature = token_sig.to_vec();
+    token.signature = token_sig.to_bytes().to_vec();
 
     println!("Token created and signed by user-alice for file_management.");
 

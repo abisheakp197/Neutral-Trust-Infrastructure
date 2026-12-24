@@ -89,9 +89,12 @@ one without having to distrust the whole verdict:
 * **key manifest** — every signing key is published, still live at issue time,
   and bound to the identity the receipt names.
 
-The `non-2xx` line is the finding worth reading twice: Firecrawl answered
-`success: true` for a URL that returned 404. The recorder commits
-`metadata.statusCode` rather than trusting `success`, so the bundle says so.
+The `non-2xx` line is the one observation worth reading twice, and it is a single
+observation: in the run recorded here, one body carried `success: true` together
+with `metadata.statusCode: 404`. The recorder commits `metadata.statusCode` and the
+verifier never reads `success`, so the bundle reports the 404. It is not a claim
+about how the service reports failures in general, and the transport-level HTTP
+status of that call is not in the bundle either.
 
 ## 4. Break things
 
@@ -421,14 +424,15 @@ asserting that the compiled files it advertises are the files it ships.
 
 ```console
 $ cd /workspace/nti && .venv/bin/python -m pytest examples/firecrawl-evaluation -q
-42 passed
+49 passed
 
 $ cd packages/nti-verify-ts && npm test
 pass 63, fail 0, skipped 1
 ```
 
 The Python tests include the negative cases above, the TypeScript parity check,
-the provider-signed bundle, the key-manifest attacks, and an offline verification
+the provider-signed bundle, the key-manifest attacks, the sensitivity audit of the
+live bundle, the flag-versus-status checks, and an offline verification
 of the recorded live bundle so that the real evidence keeps being checked even
 when nobody has a key.
 

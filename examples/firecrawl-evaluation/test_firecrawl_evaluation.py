@@ -717,6 +717,43 @@ class LocalFirecrawl:
                 if url.endswith("/broken"):
                     self._answer(404, {"success": False, "error": "404 Not Found"})
                     return
+                if url.endswith("/misleading"):
+                    # Transport 200, a 404 announced in the body, and the success
+                    # flag set apart from both: the recorder must go by the status
+                    # code in the body and never by `success`.
+                    self._answer(
+                        200,
+                        {
+                            "success": True,
+                            "data": {
+                                "markdown": "# Not found\n",
+                                "metadata": {
+                                    "scrapeId": "scr_misleading",
+                                    "statusCode": 404,
+                                    "sourceURL": url,
+                                },
+                            },
+                        },
+                    )
+                    return
+                if url.endswith("/refused"):
+                    # The flag says failure while the body carries a served page.
+                    self._answer(
+                        200,
+                        {
+                            "success": False,
+                            "error": "declared unavailable",
+                            "data": {
+                                "markdown": "# Page\n",
+                                "metadata": {
+                                    "scrapeId": "scr_refused",
+                                    "statusCode": 200,
+                                    "sourceURL": url,
+                                },
+                            },
+                        },
+                    )
+                    return
                 self._answer(
                     200,
                     {
@@ -817,6 +854,65 @@ def test_recorder_commits_the_body_it_received(tmp_path, monkeypatch):
     assert sha256_hex(canonical_bytes(page)) == receipt["receiver_observation"]["response_digest"]
 
 
+def test_the_success_flag_decides_nothing_the_body_status_does(tmp_path, monkeypatch):
+    """A body that says `success: true` for a 404 is still a 404, and a body that
+    says `success: false` while carrying a served page is still a refusal. Both
+    readings come from the body's status code, never from the flag."""
+    pytest.importorskip("ube_foundation")
+    import record_firecrawl
+
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-key-not-a-secret")
+    with LocalFirecrawl() as service:
+        out = tmp_path / "recorded"
+        code = record_firecrawl.main(
+            [
+                "--url", "https://example.test/misleading",
+                "--url", "https://example.test/refused",
+                "--base-url", service.base_url,
+                "--out", str(out),
+            ]
+        )
+    assert code == 0
+
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["commitment"]["counts"] == {
+        "requested": 2,
+        "returned": 1,
+        "failed": 1,
+        "non_2xx": 1,
+    }
+
+    verdict, result = verify_bundle.run(out, include_variant=False)
+    assert verdict == "PASS", result
+    assert result["completeness"]["verdict"] == "PASS"
+    assert result["completeness"]["non_2xx"] == ["https://example.test/misleading"]
+
+
+def test_the_success_flag_is_part_of_what_the_receipt_covers(tmp_path):
+    """The flag cannot be reworded after the fact without failing verification."""
+    if not (LIVE / "manifest.json").is_file():
+        pytest.skip("the recorded live bundle is not present")
+    bundle = tmp_path / "live"
+    shutil.copytree(LIVE, bundle)
+    page = bundle / "pages" / "page-2.json"
+    body = json.loads(page.read_text())
+    assert body["success"] is True
+    body["success"] = False
+    page.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
+    rehash_manifest(bundle)
+
+    verdict, result = verify_bundle.run(bundle, include_variant=False)
+    assert verdict == "FAIL"
+    assert result["files"]["verdict"] == "PASS", "the index was rewritten, so only the receipt can object"
+    row = next(
+        row
+        for row in result["receipts"]
+        if row["url"] == "https://example.com/nti-live-check-missing-page"
+    )
+    assert row["file"] == "FAIL", "the receipt's response digest must reject the edited body"
+    assert "receipt commits" in row["digest"]
+
+
 # --- the recorded live run ------------------------------------------------
 
 
@@ -853,6 +949,42 @@ def test_the_live_bundle_shows_a_success_answer_carrying_a_404():
     assert result["completeness"]["non_2xx"] == ["https://example.com/nti-live-check-missing-page"]
 
 
+def test_the_live_bundle_carries_no_credentials_or_personal_data():
+    """The bundle is meant to be published, so it must stay free of secrets and of
+    anything that identifies a person. This is the audit, kept runnable."""
+    if not (LIVE / "manifest.json").is_file():
+        pytest.skip("the recorded live bundle is not present")
+    forbidden = {
+        "an API key": r"fc-[A-Za-z0-9]{8,}",
+        "an authorization header": r"(?i)bearer\s+[A-Za-z0-9._\-]{10,}",
+        "a key assignment": r"(?i)api[_-]?key\s*[:=]\s*\S{8,}",
+        "an email address": r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
+    }
+    hosts: set[str] = set()
+    for path in sorted(LIVE.rglob("*")):
+        if not path.is_file():
+            continue
+        text = path.read_text(errors="replace")
+        for label, pattern in forbidden.items():
+            match = re.search(pattern, text)
+            assert not match, f"{path.name} contains {label}: {match.group(0)[:40]}"
+        hosts.update(re.findall(r"https?://([^/\s\"'<>)]+)", text))
+    assert hosts <= {"api.firecrawl.dev", "example.com", "iana.org"}, (
+        f"unexpected hosts in the bundle: {sorted(hosts - {'api.firecrawl.dev', 'example.com', 'iana.org'})}"
+    )
+    manifest = json.loads((LIVE / "manifest.json").read_text())
+    assert manifest["upstream"]["authenticated"] is False
+
+
+def test_the_live_bundle_says_its_capability_reference_is_a_label():
+    """`capability_token_ref` must not read as a bearer token that was sent."""
+    if not (LIVE / "manifest.json").is_file():
+        pytest.skip("the recorded live bundle is not present")
+    text = (LIVE / "README.md").read_text().lower()
+    assert "capability_token_ref" in text
+    assert "no token was sent" in text or "not a bearer token" in text
+
+
 # --- documentation --------------------------------------------------------
 
 
@@ -875,3 +1007,49 @@ def test_readme_states_the_boundary():
     assert "has not adopted" in text
     assert "synthetic" in text
     assert "provider" in text, "the caller-signed versus provider-signed boundary must be stated"
+
+
+SCOPING = re.compile(
+    r"one observation|single observation|one response|single response|"
+    r"not a claim about|not a rule about|says nothing about|do not generalise|"
+    r"not evidence about",
+    re.IGNORECASE,
+)
+
+
+def test_every_document_scopes_the_success_observation():
+    """`success: true` beside a 404 may be described as one observed response and
+    nothing more. A paragraph that mentions it must carry a scoping phrase, in every
+    document that mentions it."""
+    checked = 0
+    for path in [HERE / "README.md", HERE / "LIMITATIONS.md", HERE / "VERIFICATION.md", LIVE / "README.md"]:
+        if not path.is_file():
+            continue
+        paragraphs = re.split(r"\n\s*\n", path.read_text())
+        for paragraph in paragraphs:
+            if "success: true" not in paragraph.lower():
+                continue
+            checked += 1
+            assert SCOPING.search(paragraph), (
+                f"{path.name}: a paragraph describing `success: true` must say it is one "
+                f"observation, not a property of the service:\n{paragraph[:400]}"
+            )
+    assert checked >= 4, "the observation is documented in README, LIMITATIONS, VERIFICATION and the live README"
+
+
+def test_documents_separate_provider_output_from_recorder_evidence():
+    """Provider bytes and recorder evidence must be named as different things, and
+    the recorder must be named as the signer."""
+    for name in ["README.md", "LIMITATIONS.md", "live-run-20261224/README.md"]:
+        text = (HERE / name).read_text().lower()
+        assert "provider output" in text, f"{name} must name the response bodies as provider output"
+        assert "org:local-recorder" in text, f"{name} must name the party that signed the receipts"
+    readme = (HERE / "README.md").read_text().lower()
+    assert "provider-signed evidence" in readme, "the README must say a response is not provider-signed evidence"
+
+
+def test_the_verifier_does_not_read_the_success_flag():
+    """The verifier must reach a verdict from digests and the committed status, so a
+    reader cannot be handed a flag-derived pass."""
+    source = (HERE / "verify_bundle.py").read_text()
+    assert "success" not in source, "verify_bundle.py must not consult the provider's success flag"
