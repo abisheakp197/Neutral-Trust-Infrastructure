@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,8 @@ version = "0.6.0"
 description = "Verify an ML-DSA signature or an NTI receipt, with an implementation the signer did not write."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 keywords = ["post-quantum", "ML-DSA", "FIPS 204", "conformance", "interoperability"]
 dependencies = ["dilithium-py>=1.5.0", "cryptography>=42"]
 

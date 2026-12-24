@@ -1,6 +1,6 @@
 # Changelog — nti-conformance
 
-## 0.6.0 — 2026-12-15
+## 0.6.0 — 2026-12-24
 
 Corrects six findings from the participant evaluations. Two of them changed a
 verdict on artefacts that were already published, so the version is minor rather
@@ -29,6 +29,10 @@ than patch, and every affected report now carries the correction.
   `demo-rfc8785-ed25519` format was added, with vectors in both directions.
 - **Inclusion paths are checked against index and tree size**, in Python and TypeScript, with the
   negative matrix that found the gap.
+- **The wheel and sdist carry the licence and the notice.** `license = { text = "Apache-2.0" }` put
+  the licence in the metadata and nowhere in the archive, and setuptools 77 or later warns on the
+  form. The field is now the PEP 639 `license` expression with `license-files`, so both artefacts
+  ship `LICENSE` and `NOTICE` and the metadata says `License-Expression: Apache-2.0`.
 
 Two further corrections, found while reviewing the six above before the release was published:
 
@@ -44,11 +48,21 @@ Two further corrections, found while reviewing the six above before the release 
 - **A revision 2 or 3 receipt keeps the answers it has.** Those schemas carry no decision and no
   observed status, and every dimension was reported `not_applicable`, including integrity and the
   signature — which the verifier had just checked. "We did not look" is a different statement from
-  "we looked and this is inconclusive", and only the six dimensions that read a decision or a
-  status are genuinely not asked.
-- **The draft's dimension table is checked against the verifier.** A test reads the table out of
-  the draft and asserts that nothing the verifier prints is missing from it and that every value
-  the two effect dimensions can take is listed. The table had two rows wrong before it existed.
+  "we looked and this is inconclusive", and only the five dimensions that read a decision, a status
+  or an authority object are genuinely not asked. `signer_identity` is not one of them: every
+  revision carries `signing_key_id`, so it answers whenever the caller names the key it expects.
+- **`not_applicable` is decided by the schema, not by a missing field.** The first version of the
+  fix above keyed on the absence of an observed status, so a revision 4 receipt that simply omitted
+  the block was reported `not_applicable` for six dimensions, and a caller who passed
+  `--signer-key-id` was ignored. It now keys on the schema revision, and a revision 4 receipt that
+  omits a field answers `not_established` with the field named. A dimension that cannot see a status
+  no longer claims the authority was live at the instant: `evaluation_time_validity` is
+  `not_established` when the receipt carries no status block and no signed snapshot.
+- **The draft's dimension table is checked against the verifier, in both directions.** A test reads
+  the table out of the draft and asserts that every state the verifier reports is listed, and that
+  every state the table lists is reachable from some receipt. The first version of that test ran the
+  vectors without `--public-key`, so every run exited 64 with no output and the comparison passed on
+  an empty string; it now runs them as their `expected.json` says and reads `--json`.
 
 ## 0.5.1 — 2026-12-23
 

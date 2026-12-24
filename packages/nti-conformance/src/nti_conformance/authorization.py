@@ -44,6 +44,22 @@ DIMENSIONS = (
     "evaluation_time_validity",
 )
 
+# The five dimensions that read a decision, an observed status or an authority
+# object. Revisions 2 and 3 predate all three, so on those revisions the
+# questions are never put; on revision 4 and later they are put and a receipt
+# that omits the block answers "not established". `signer_identity` is not in
+# this group: every revision carries `signing_key_id`, so the comparison is
+# available whenever the caller names the key it expects.
+DECISION_DIMENSIONS = (
+    "authority_validity",
+    "authorization_decision",
+    "observed_execution_effect",
+    "expected_effect_match",
+    "evaluation_time_validity",
+)
+
+PRE_DECISION_SCHEMAS = ("nti.receipt.pq/2", "nti.receipt.pq/3")
+
 POLICY_SIGNING = "authority-at-signing"
 POLICY_EXECUTION = "authority-at-execution"
 POLICY_ACCEPTANCE = "authority-at-acceptance"
@@ -149,8 +165,13 @@ def _status_consistency(report: Report, receipt: dict, instant: datetime | None)
     """Decision against the status evidence in the same signed receipt."""
     decision = receipt.get("decision")
     status = receipt.get("observed_status") or receipt.get("receiver_observation") or {}
-    if not isinstance(status, dict):
-        report.set("authorization_decision", NOT_ESTABLISHED, "no status block to compare with the decision")
+    if not isinstance(status, dict) or not status:
+        report.set(
+            "authorization_decision",
+            NOT_ESTABLISHED,
+            "the receipt carries no status block, so the decision cannot be compared with the "
+            "status it claims to answer",
+        )
         return
     reason = status.get("reason_code")
     revoked_at = parse_instant(status.get("revoked_at"))
@@ -399,6 +420,15 @@ def _evaluation_time(report: Report, receipt: dict, instant: datetime | None, so
         report.undecidable.append(source)
         return
     status = receipt.get("observed_status") or {}
+    if state is None and not status:
+        report.set(
+            "evaluation_time_validity",
+            NOT_ESTABLISHED,
+            "the receipt carries no status block and no signed authority-state snapshot was "
+            "supplied, so whether the authority was live at the instant is not answered",
+            [f"instant={_fmt(instant)}"],
+        )
+        return
     revoked_at = state.revoked_at if state is not None else (
         parse_instant(status.get("revoked_at")) if isinstance(status, dict) else None
     )
@@ -515,22 +545,6 @@ def evaluate(
             + ("" if signature_verdict == integrity else f"; the integrity layer answered {integrity}"),
             [f"alg={signature.get('alg')}"],
         )
-    if not any(key in receipt for key in ("observed_status", "receiver_observation")):
-        # Revisions 2 and 3 predate the decision/status shape. Integrity and the
-        # signature were still checked and still answered, so they keep their
-        # answers; the six dimensions that read a decision or a status are the
-        # ones this schema does not ask, and calling them "unknown" would read as
-        # a gap in the evidence rather than a question never put.
-        for name in DIMENSIONS:
-            if name in report.claims:
-                continue
-            report.set(
-                name,
-                NOT_APPLICABLE,
-                f"schema {receipt.get('schema')!r} carries no observed status, so it does not "
-                "record an effect and this dimension is not part of its rule set",
-            )
-        return report
     if signer_key_id is not None:
         actual = signature.get("key_id") or receipt.get("signing_key_id")
         if actual == signer_key_id:
@@ -547,6 +561,23 @@ def evaluate(
             "no expected signer key id was supplied, and the receipt's own key id is a claim by the "
             "signer rather than an identity binding",
         )
+
+    schema = receipt.get("schema")
+    if schema in PRE_DECISION_SCHEMAS:
+        # These revisions carry no decision, no observed status and no authority
+        # object, so the five dimensions that read one are questions their rule
+        # set never asks. That is not the same as a revision 4 receipt that omits
+        # the block: there the schema does ask, and the answer is not_established,
+        # which each dimension below states for itself.
+        for name in DECISION_DIMENSIONS:
+            if name not in report.claims:
+                report.set(
+                    name,
+                    NOT_APPLICABLE,
+                    f"schema {schema!r} predates the decision, status and authority shape this "
+                    "dimension reads, so the dimension is not part of its rule set",
+                )
+        return report
 
     instant, source = resolve_instant(receipt, policy, evaluate_at)
     report.instant = _fmt(instant) if instant else None

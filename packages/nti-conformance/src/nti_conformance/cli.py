@@ -72,7 +72,9 @@ PQ_ALGS = ("ML-DSA-87", "ML-DSA-65", "ML-DSA-44")
 V4 = "nti.receipt.pq/4"
 V5 = "nti.receipt.pq/5"
 V6 = "nti.receipt.pq/6"
-V3_SCHEMAS = ("nti.receipt.pq/2", "nti.receipt.pq/3")
+# One list, shared with the dimension layer: the revisions whose rule set has no
+# decision, status or authority object.
+V3_SCHEMAS = authz.PRE_DECISION_SCHEMAS
 # A classical profile, so that a format which signs with Ed25519 can be carried
 # without relabelling it as post-quantum. It is not a downgrade of /4 or /5: it
 # is a different schema, and a verifier always reports which one it checked.

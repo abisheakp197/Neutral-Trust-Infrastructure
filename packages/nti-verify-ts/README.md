@@ -4,7 +4,13 @@ Verify NTI execution receipts from a JavaScript stack, with no Python sidecar.
 
 Same rules as the Python verifier, same exit codes, same verdicts. That claim is
 tested rather than asserted: `test/parity.test.ts` runs both implementations over
-every receipt vector in this repository, and fails if they disagree.
+every receipt vector this verifier implements -- revisions 1 to 3, the WIMSE v2 and
+v3 vectors, the AMEP receipts and the `/4` fixtures -- and fails if they disagree.
+The `/5` and `/6` authorization vectors are not in that set, because this verifier
+does not implement those schemas; it returns `INCONCLUSIVE` for them and says so.
+The parity test skips itself when no Python verifier is on `PATH`; set
+`NTI_PYTHON_VERIFIER` to the interpreter and module, for example
+`"python3 -m nti_conformance.cli"`, to run it.
 
 ```
 receipt.json + public key  ->  canonical bytes -> Merkle root -> ML-DSA signature

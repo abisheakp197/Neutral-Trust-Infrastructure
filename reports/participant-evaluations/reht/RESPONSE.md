@@ -81,10 +81,10 @@ this reply should be read as a claim about NTI beyond it.
 
 Abisheak P
 
-## Re-run against 0.6.0 (2026-12-15)
+## Re-run against 0.6.0 (2026-12-24)
 
 `run_matrix.py` was run again on the source at 0.6.0: **11 agree, 0 disagree**, the same verdicts
-and exit codes as the published run. Three of the changes in this revision touch questions this
+and exit codes as the published run. Four of the changes in this revision touch questions this
 matrix asks, and none moved a row:
 
 - the `observed_execution_effect` / `expected_effect_match` dimensions are now printed, so the
@@ -94,7 +94,25 @@ matrix asks, and none moved a row:
 - a receipt whose schema predates the decision/status shape keeps the answers it has. The two
   `e no observation` fixtures are `nti.receipt.pq/4`, and their `receipt_integrity` and
   `signature_validity` lines used to read `not_applicable` — "we did not look" — when the verifier
-  had looked and answered INCONCLUSIVE. Those two lines now say so. Verdict and exit code are the
-  same; the sentence is not.
+  had looked and answered INCONCLUSIVE;
+- **correction to the paragraph above, found while reviewing this re-run.** Those two rows were
+  the only rows I re-read, and the fix that made them print `not_established` for integrity had
+  made all six *other* dimensions print `not_applicable` — the reverse mistake. The six read
+  `not_applicable` because the receipt carries no `observed_status`, but `nti.receipt.pq/4` asks
+  for that block: the schema asks and the receipt does not answer, which is `not_established`.
+  `not_applicable` is now decided by the schema revision alone, so it appears only on revisions 2
+  and 3. In these two rows all six lines changed again, from `not_applicable` to `not_established`,
+  each with the field it could not find named;
+- **and one line that was wrong in every row.** Nine of the eleven rows are receipts with no
+  `observed_status`, and for those the verifier answered `evaluation_time_validity: established`,
+  basis "no revocation is recorded in the receipt's own status field" — a claim about a field the
+  receipt does not have. It now answers `not_established`, because whether the authority was live
+  at the instant is not something these receipts record. This adds one line to nine rows and
+  changes no verdict.
+
+Both of the last two were found by reading the printed report rather than by a failing test, which
+is why the test that compares this matrix against the verifier now also asserts that the report
+still explains itself: a replayed transcript proves the words did not change, not that they were
+right.
 
 Results are in `results-source-0.6.0.json` beside the 0.5.1 run.
