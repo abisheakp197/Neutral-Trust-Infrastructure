@@ -1,40 +1,46 @@
 {
   "version": "0.6.0",
   "distribution": "nti-conformance",
-  "commit": "56a4e7b355b335d34b7057c5d3156bcc236a3dc5",
+  "commit": "be891a58d49606597ff8218919e9958c9f0ed0b6",
   "built_from": "packages/nti-conformance",
-  "built_on": "2026-12-15",
-  "python": "3.13",
+  "built_on": "2026-12-24",
+  "built_at": "2026-12-24T10:52:10Z",
+  "python": "3.13.15",
   "artifacts": {
     "nti_conformance-0.6.0-py3-none-any.whl": {
-      "sha256": "fccb8bef2b0eee342aa44f029a3a9b7e3b63d7bb7469f339e06f30179aa7758c",
-      "bytes": 36159,
-      "content_sha256": "3275dc3881540a0848d4505a74e71efbb469a3f3b5c45ac45298aa4dc87721e4"
+      "sha256": "1f6d46261171051b14bedfe3b4e4ce2b47cbbd327d8dd258d1b2e55c67d28545",
+      "bytes": 41408,
+      "content_sha256": "061e1736c2d50ee6e684396f348e9a0d214abe3d5ae92ca31485f90d3c3e8457"
     },
     "nti_conformance-0.6.0.tar.gz": {
-      "sha256": "14a579d04a4a8d8504a184cfbc5edb3e4be3850aae70c31e0c94fe2e4e23eb3a",
-      "bytes": 52373
+      "sha256": "22628c20c15334de9f79b789c128c9f0b734685cd35337b77ba14c709fd643d9",
+      "bytes": 59060,
+      "content_sha256": "c408e9dda5a62f9416274bd1c0146b21c43f6bb11aa4ae0784122593058fa175"
     }
   },
   "how_to_reproduce": [
-    "git worktree add /tmp/build 56a4e7b355b335d34b7057c5d3156bcc236a3dc5",
+    "git worktree add /tmp/build be891a58d49606597ff8218919e9958c9f0ed0b6",
     "cd /tmp/build && python -m build --outdir dist packages/nti-conformance",
-    "sha256sum dist/*"
+    "sha256sum dist/*",
+    "python3 -c \"import hashlib,zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);print(hashlib.sha256(chr(10).join(sorted(f'{n}:{hashlib.sha256(z.read(n)).hexdigest()}' for n in z.namelist())).encode()).hexdigest())\" dist/nti_conformance-0.6.0-py3-none-any.whl",
+    "python3 -c \"import hashlib,tarfile,sys;t=tarfile.open(sys.argv[1]);print(hashlib.sha256(chr(10).join(sorted(f'{m.name}:{hashlib.sha256(t.extractfile(m).read()).hexdigest()}' for m in t.getmembers() if m.isfile())).encode()).hexdigest())\" dist/nti_conformance-0.6.0.tar.gz"
   ],
   "what_reproduces": {
-    "content_sha256": "the digest of the wheel's members, name and bytes, sorted. Rebuild from the commit and it is the same digest: this is the part that says 'this wheel is that code'.",
-    "sha256": "the digest of the wheel file. It carries zip timestamps, so a rebuild produces a different one. It identifies this build, not the code.",
-    "check": "python3 -c \"import hashlib,zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);print(hashlib.sha256(chr(10).join(sorted(f'{n}:{hashlib.sha256(z.read(n)).hexdigest()}' for n in z.namelist())).encode()).hexdigest())\" dist/nti_conformance-0.6.0-py3-none-any.whl"
+    "content_sha256": "the digest of the archive's members, name and bytes, sorted. Rebuild from the commit and it is the same digest, for the wheel and for the sdist: this is the part that says 'this artifact is that code'.",
+    "sha256": "the digest of the file. A wheel carries zip timestamps and an sdist carries tar member times and a gzip header, so a rebuild produces a different one, and the sdist can differ in byte count as well. It identifies this build, not the code.",
+    "check": "both commands are in how_to_reproduce. The wheel one is the command the earlier version of this record carried, unchanged."
   },
   "verified": [
-    "the wheel installed into a clean venv reports version 0.6.0",
-    "interop/authorization-vectors/01-authorized-execution-established, run from the installed wheel, returns PASS and exit 0 with authorized execution: established"
+    "the wheel installed into a clean venv reports version 0.6.0 on Python 3.13.15",
+    "interop/authorization-vectors/01-authorized-execution-established, run from the installed wheel with its own expected.json arguments, returns PASS and exit 0 with authorized execution: established",
+    "the installed wheel carries nti_conformance-0.6.0.dist-info/licenses/LICENSE and .../NOTICE, and its metadata says License-Expression: Apache-2.0",
+    "two builds from this commit produced the same content_sha256 for the wheel and for the sdist, and different file sha256 for both"
   ],
-  "note": "The 0.5.1 wheel on PyPI does not correspond to tag v0.5.1: its modules are byte-identical to commit 7ae91d8, four commits after the tag (reports/participant-evaluations/reht/REPRODUCTION.md section 3). A pin named a version without naming a build. 0.6.0 records the commit, the file digests and a digest that a rebuild reproduces, so the pin has something to point at. The 0.5.1 artefacts are not rewritten: a published wheel that does not match its tag is a fact about the past.",
+  "note": "The 0.5.1 wheel on PyPI does not correspond to tag v0.5.1: its modules are byte-identical to commit 7ae91d8, four commits after the tag (reports/participant-evaluations/reht/REPRODUCTION.md section 3). A pin named a version without naming a build. 0.6.0 records the commit, the file digests and a digest that a rebuild reproduces, so the pin has something to point at. The 0.5.1 artefacts are not rewritten: a published wheel that does not match its tag is a fact about the past. This record was rewritten once before it was published, for two reasons: the commit it named (56a4e7b) predated the correction that made the revision 2/3 dimension answers right, and it said built_on 2026-12-15, earlier than the 0.5.1 release it follows (2026-12-23). built_on and built_at above are the UTC clock of the machine that ran the build, which is also what timestamps the commits.",
   "test_state": {
-    "packages/nti-conformance": "184 passed",
+    "packages/nti-conformance": "188 passed",
     "packages/nti-neutral": "34 passed",
-    "packages/nti-verify-ts": "89 passed, 1 skipped",
+    "packages/nti-verify-ts": "89 passed, 1 skipped (the parity test skips itself when no Python verifier is on PATH; with NTI_PYTHON_VERIFIER set it compares 20+ vectors and passes)",
     "reports/participant-evaluations": "25 passed",
     "tests/three-domain-interop": "52 passed",
     "examples/firecrawl-evaluation": "49 passed"
