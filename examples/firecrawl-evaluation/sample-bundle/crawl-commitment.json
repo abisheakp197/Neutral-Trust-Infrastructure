@@ -1,12 +1,21 @@
 {
   "counts": {
     "failed": 1,
+    "non_2xx": 0,
     "requested": 3,
     "returned": 2
   },
   "crawl_id": "crawl_eval_0001",
-  "created_at": "2026-12-24T04:29:41Z",
+  "created_at": "2026-12-24T05:04:01Z",
   "document": "nti.crawl-commitment/1",
+  "request": {
+    "document": "request-list.json",
+    "receipt": "receipts/crawl-request.json",
+    "receipt_id": "crawl_eval_0001-request",
+    "requester": "org:requester-evaluation",
+    "sha256": "d83f3e3d9ae46a6eb365ec57ef665393e2ece46476c299168084796c16d16395",
+    "urls": 3
+  },
   "requested": [
     {
       "error": "404 Not Found",
@@ -19,7 +28,7 @@
       "page": "pages/page-2.json",
       "receipt": "receipts/scr_eval_0001_configure.json",
       "receipt_id": "scr_eval_0001_configure",
-      "receipt_sha256": "eeec76f671090fb00e90c8f193d290f19332d556f9b2629780c80f1864798adf",
+      "receipt_sha256": "1d6ceb77648c77bfce7f006affcb0c9c323d86d7ffcb1b93a7c19c21a6910c63",
       "response_digest": "b4724294dc6d3b4d938cabde658ff0ed19c099925e4953e6fbb2901f1843bb46",
       "scrape_id": "scr_eval_0001_configure",
       "url": "https://docs.example.test/guide/configure"
@@ -29,7 +38,7 @@
       "page": "pages/page-1.json",
       "receipt": "receipts/scr_eval_0001_install.json",
       "receipt_id": "scr_eval_0001_install",
-      "receipt_sha256": "ca9d1c8c7f960a887556ebdc8e5096378980bd0cfbc21c98166d41a2c4a22175",
+      "receipt_sha256": "744d7d6574729247a5b55c8ed1c49697a920b3e86981aea928db1eac095d62d7",
       "response_digest": "c102b47095fa7e80d3a895295ace0488e50d6e2486e2a2a80b3c83bd9556c59d",
       "scrape_id": "scr_eval_0001_install",
       "url": "https://docs.example.test/guide/install"

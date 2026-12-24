@@ -1,130 +1,103 @@
-# Proposed workflow, and where the evidence stops
+# The workflow being proposed
 
-## The workflow
-
-One scrape call, recorded by the caller, verified later by someone who does not
-trust the caller's logs.
+Three actors, one bundle. The point of separating them is that each check needs
+someone who could be wrong, and a check where one party grades its own work is not
+a check.
 
 ```
-1. the caller sends a scrape request                     -> url, options
-2. the response comes back                               -> status, body, scrape id
-3. the caller mints a receipt over what it received       -> signed, ML-DSA-87
-4. the caller signs one commitment for the whole request set
-                                                          -> url, outcome, digests
-5. caller and verifier exchange the bundle                -> receipts, responses, commitment, public key
-6. a third party runs one command                         -> PASS, FAIL or INCONCLUSIVE
+  requester                recorder                   provider
+  ─────────                ────────                   ────────
+  signs the URL list  ──►  calls the API  ──────────►  serves the response
+                           stores the bytes            (would sign, if it ran
+                           signs a receipt per page     the recorder itself)
+                           signs a crawl commitment
+                                    │
+                                    ▼
+                             ┌──────────────┐
+                             │    bundle    │  pages, receipts, request list,
+                             │              │  commitment, key manifest
+                             └──────────────┘
+                                    │
+                                    ▼
+                               verifier
+                    (checks five things, none of them
+                     by asking the recorder's opinion)
 ```
 
-Steps 3 and 4 are the whole of the integration, and both happen in the client.
-Nothing in Firecrawl's serving path changes, because the recorder observes a
-request it sent and bytes it received. That is why the evaluation needs no
-cooperation from the serving side to be reproducible, and why `record_firecrawl.py`
-can be pointed at any endpoint that answers `POST /v2/scrape`.
+## Step by step
 
-The bundle in `sample-bundle/` is step 5 for a three-page crawl in which two pages
-returned and one failed. The failed page has no receipt: it produced no response
-to commit to. It is named in the signed commitment, with its error, which is what
-makes its absence visible rather than silent.
+1. **The requester writes down what it wants.** `request-list.json` names the
+   URLs, and a receipt signed with the *requester's* key commits it. This is the
+   only document that can disagree with the recorder's account of the same set.
 
-## Two shapes, and only one of them is in this package
+2. **The recorder fetches and records.** For each URL: the response body verbatim,
+   a receipt committing the canonical form of that body, and the scrape identifier
+   the endpoint returned. For each failure: an entry with its error and no receipt.
 
-| Shape | Who signs | What it establishes | In this package |
-| --- | --- | --- | --- |
-| Caller-signed | the party that made the call | "this is what I received at this time, and it has not changed since" | yes |
-| Provider-signed | the party that served the call | "this is what I served" | no |
+3. **The recorder commits the request set.** `crawl-commitment.json` lists every
+   URL with its outcome, the digest of each response and the hash of each receipt
+   file. One ordinary receipt commits the whole document, which is why no new
+   protocol surface was needed.
 
-The sample is caller-signed. Its `signer_id` is `org:nti-evaluation`, and a
-recorded bundle signs as whatever `--signer-id` the operator passes. The
-observation names the caller's own source. A caller-signed receipt is useful when
-the dispute is *"you say your crawler returned X, I say it returned Y, and my log
-is a text file I could have edited"*. It is not useful for establishing what
-Firecrawl itself did, because the signer is the caller.
+4. **A key distributor publishes the keys.** `keys.json` binds each key identifier
+   to an identity, a status and a validity window, signed by a root key. This is
+   what stops `signer_id` from being a string anyone can type.
 
-Provider-signed receipts would need Firecrawl to sign, and nothing in this
-package does that or claims it does.
+5. **The verifier checks five things.** File hashes (convenience), receipt
+   signatures and digests (cryptography), completeness (the signed commitment),
+   the request set (the requester's signature), and the keys (the manifest).
 
-## What the receipts prove
+The verifier trusts exactly one thing it did not check: the root key. If it comes
+from the bundle, the verdict says `trust anchor bundle-local` and prints a warning;
+if it comes from `--root-key`, the verdict says `pinned`.
 
-For the receipts in `sample-bundle/`, with `issuer-public-key.hex`:
+## Why the caller records, rather than the provider
 
-* The response object whose digest is in `receiver_observation.response_digest`
-  is the object the signer committed to, byte for byte, under the
-  canonicalisation in the specification.
-* The receipt body — action, decision, observation, receipt id, issue time, key
-  identifier — is the body that was signed. Editing any of them changes the
-  Merkle root and breaks the signature.
-* The signature was made by the key whose identifier is committed inside the
-  root, and that key is the one supplied to the verifier.
-* The status read carries provenance (`source_id`, `source_version`,
-  `recorded_at`), and the read happened before the receipt was issued and inside
-  the freshness window the verifier was given.
-* The signer and the actor name the same operator, which the verifier reports as
-  `same operator as actor`. It reports the comparison; it does not decide whether
-  you trust that operator.
+Because it needs nothing from the provider. A caller-side receipt answers "this is
+what I received, and here is a signature proving I received it", which is the
+question in most disputes: *the page your crawler gave me does not say what the
+page said*. It does not answer *prove what you served*, and the package does not
+pretend it does.
 
-## What the commitment adds
+The provider-signed variant is implemented — `record_firecrawl.py --signer-key
+provider.json --signer-id org:provider` — and verified: the manifest binds the
+identity to the key, so a caller cannot sign with its own key and claim the
+provider's name. What is missing is a provider willing to hold a key. That is an
+organisational step, not a code one.
 
-A per-response receipt cannot say that a page is missing, because a page that was
-never returned leaves nothing behind. `crawl-commitment.json` is the request set:
+## What adoption would look like, in stages
 
-```json
-{
-  "document": "nti.crawl-commitment/1",
-  "crawl_id": "crawl_eval_0001",
-  "requested": [
-    {"url": ".../guide/broken", "scrape_id": "scr_eval_0001_broken",
-     "outcome": "failed", "error": "404 Not Found"},
-    {"url": ".../guide/configure", "scrape_id": "scr_eval_0001_configure",
-     "outcome": "returned", "response_digest": "b47242…",
-     "receipt_id": "scr_eval_0001_configure", "receipt_sha256": "eeec76…",
-     "page": "pages/page-2.json", "receipt": "receipts/scr_eval_0001_configure.json"}
-  ],
-  "counts": {"requested": 3, "returned": 2, "failed": 1}
-}
-```
+**Stage 0 — today.** A client records its own retrievals and can prove them later
+to a third party, offline. No provider involvement, no key from anyone else.
 
-One ordinary receipt commits to that document through its `response_digest`, so
-the document is as signed as any response. `verify_bundle.py` then checks that
-every entry marked `returned` has its page and its receipt present, that the
-digests agree, that every file in the bundle is named by the commitment, and that
-no URL appears twice. A page that disappears after signing fails, even if the
-manifest was rewritten to match — the manifest is an unsigned index, the
-commitment is not.
+**Stage 1 — a provider publishes a key manifest.** Nothing is signed by the
+provider yet; the manifest exists so that when it does sign, a reader can tell
+which key speaks for it. This is the cheapest useful step, and it is the one that
+makes the next one possible.
 
-## What it still does not prove
+**Stage 2 — the provider runs the recorder.** Same code, `--signer-key` instead of
+a fresh key. Every receipt now says "the service observed this", and the
+`signer_id` in it is checkable against the manifest rather than self-declared.
 
-* **That the request set was the user's.** The signer chose which URLs to commit
-  to. Completeness is relative to that choice, and nothing inside the bundle can
-  check it. A recorder that quietly drops a URL before signing produces a
-  perfectly complete-looking bundle.
-* **Truth.** A receipt says the bytes are what the signer signed. A crawler that
-  returned a wrong or stale page produces a valid receipt over it.
-* **That Firecrawl served it.** The signer is the caller. Only provider-signed
-  receipts would speak for Firecrawl.
-* **That the content is unaltered at the origin.** The receipt covers the bytes as
-  received, not the page as it existed upstream.
-* **Retrieval time in any strong sense.** `recorded_at` and `issued_at` are the
-  signer's clock. The verifier checks their ordering and the freshness window; it
-  cannot check them against an external time source.
-* **Anything about a second crawl.** Each commitment covers one request set. Two
-  bundles do not add up to a statement about a site.
+**Stage 3 — the provider commits its own request set.** The commitment becomes the
+provider's account of what it was asked for, countersigned by the requester.
+Completeness then survives the provider being the party under suspicion.
 
-## Why one response, and not a whole site
+None of these stages needs a standards body, and none of them changes what the
+provider serves. That is deliberate: the barrier to entry is a key and a script.
 
-A receipt per response keeps the unit small enough to reason about and cheap
-enough to keep for every call. The commitment then covers the set, one level up,
-without changing the per-response evidence. Neither layer claims anything about a
-site beyond the URLs the caller asked for.
+## Where the evidence stops
 
-## What an engineer has to decide
+* A receipt binds bytes. It cannot make them true.
+* Completeness is relative to a request set somebody signed. Without a requester
+  signature it is the recorder's word — reported as `NOT CLAIMED` or
+  `SELF-DECLARED`, never as established.
+* Revocation lives in the manifest, and a verifier with no network reads the
+  manifest it was given. A revoked key fails when the manifest says so, not when
+  the world says so.
+* Neither bundle here is provider-signed. `live-run-20261224` is a real recording
+  of real responses, signed by this repository, and its `manifest.json` says
+  exactly that.
 
-1. Is the failure mode you care about *"the response I received is disputed
-   later"*? Then caller-signed receipts are enough, and the sample is the shape.
-2. Or is it *"an auditor must be able to establish what the provider served"*?
-   Then the signer has to be the provider, and the work is on the serving side,
-   not the client.
-3. Is a per-response record enough, or do you need a completeness claim over a
-   crawl? The commitment in this package answers that for one request set; it does
-   not answer it for a site.
-
-The sample answers the first and third questions. `LIMITATIONS.md` lists the rest.
+`LIMITATIONS.md` is the full list. `VERIFICATION.md` is how to check every claim
+above in about twelve minutes.

@@ -79,7 +79,7 @@ def test_bundle_declares_itself_synthetic():
     assert manifest["signer"]["signer_id"] == "org:nti-evaluation"
     assert len(manifest["receipts"]) == 2
     assert len(manifest["failed_pages"]) == 1
-    assert manifest["commitment"]["counts"] == {"requested": 3, "returned": 2, "failed": 1}
+    assert manifest["commitment"]["counts"] == {"requested": 3, "returned": 2, "failed": 1, "non_2xx": 0}
 
 
 def test_commitment_receipt_commits_the_document():
@@ -173,7 +173,7 @@ def test_edited_commitment_fails(tmp_path):
     document["requested"] = [
         entry for entry in document["requested"] if entry["scrape_id"] != "scr_eval_0001_broken"
     ]
-    document["counts"] = {"requested": 2, "returned": 2, "failed": 0}
+    document["counts"] = {"requested": 2, "returned": 2, "failed": 0, "non_2xx": 0}
     (bundle / "crawl-commitment.json").write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
     rehash_manifest(bundle)
 
@@ -191,6 +191,418 @@ def test_bundle_without_a_commitment_is_inconclusive(tmp_path):
     verdict, result = verify_bundle.run(bundle, include_variant=False)
     assert result["completeness"]["verdict"] == "INCONCLUSIVE"
     assert verdict == "INCONCLUSIVE", "no commitment means completeness is unknown, not fine"
+
+
+def test_a_deleted_receipt_is_reported_not_a_traceback(tmp_path):
+    """A verifier that crashes on a missing file tells the reader nothing."""
+    bundle = copy_bundle(tmp_path)
+    (bundle / "receipts" / "scr_eval_0001_configure.json").unlink()
+    rehash_manifest(bundle)
+
+    verdict, result = verify_bundle.run(bundle, include_variant=False)
+    assert verdict == "FAIL"
+    row = next(row for row in result["receipts"] if row["scrape_id"] == "scr_eval_0001_configure")
+    assert row["receipt"] == "FAIL"
+    assert "missing" in " ".join(row["detail"])
+
+
+# --- request-set honesty ---------------------------------------------------
+
+
+def test_request_set_is_checked_against_a_separate_signer():
+    verdict, result = verify_bundle.run(BUNDLE, include_variant=False)
+    assert result["request"]["verdict"] == "PASS"
+    assert result["request"]["independent_of_recorder"] is True
+    assert result["request"]["requester"] == "org:requester-evaluation"
+    assert result["request"]["urls"] == 3
+
+
+def test_a_url_the_requester_asked_for_cannot_vanish_from_the_commitment(tmp_path):
+    """The recorder drops a URL from its own account. The signed request list keeps it."""
+    bundle = copy_bundle(tmp_path)
+    document = json.loads((bundle / "crawl-commitment.json").read_text())
+    document["requested"] = [
+        entry for entry in document["requested"] if entry["scrape_id"] != "scr_eval_0001_broken"
+    ]
+    document["counts"] = {"requested": 2, "returned": 2, "failed": 0, "non_2xx": 0}
+    (bundle / "crawl-commitment.json").write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+    rehash_manifest(bundle)
+
+    verdict, result = verify_bundle.run(bundle, include_variant=False)
+    assert result["request"]["verdict"] == "FAIL"
+    assert any("does not account for it" in problem for problem in result["request"]["problems"])
+    assert verdict == "FAIL"
+
+
+def test_a_recorder_that_resigns_its_own_account_is_caught_by_the_request_list(tmp_path):
+    """The realistic case: the recorder edits its commitment and re-signs it.
+
+    Every check that reads only the recorder's documents now agrees. The signed
+    request list is the only thing left that disagrees, which is why it exists.
+    """
+    pytest.importorskip("ube_foundation")
+    import make_bundle
+
+    recorder, requester, root = make_bundle.PqcKeyPair(), make_bundle.PqcKeyPair(), make_bundle.PqcKeyPair()
+    now = make_bundle.datetime.now(make_bundle.timezone.utc).replace(microsecond=0)
+    out = tmp_path / "resigned"
+    make_bundle.write_bundle(
+        out,
+        crawl_id="crawl_resigned",
+        pages=make_bundle.PAGES,
+        failed=make_bundle.FAILED,
+        key=recorder,
+        now=now,
+        requester_key=requester,
+        root_key=root,
+        variant=False,
+    )
+
+    manifest = json.loads((out / "manifest.json").read_text())
+    document = json.loads((out / "crawl-commitment.json").read_text())
+    document["requested"] = [
+        entry for entry in document["requested"] if entry["scrape_id"] != "scr_eval_0001_broken"
+    ]
+    document["counts"] = {"requested": 2, "returned": 2, "failed": 0, "non_2xx": 0}
+    (out / "crawl-commitment.json").write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+
+    resigned = make_bundle.build_receipt(
+        response=document,
+        receipt_id="crawl_resigned",
+        attempt_id="crawl_resigned",
+        url="crawl:crawl_resigned",
+        key=recorder,
+        now=now,
+    )
+    (out / "receipts" / "crawl-commitment.json").write_text(
+        json.dumps(resigned, indent=2, sort_keys=True) + "\n"
+    )
+    manifest["commitment"]["counts"] = document["counts"]
+    manifest["commitment"]["document_sha256"] = verify_bundle.sha256_hex(
+        verify_bundle.canonical_bytes(document)
+    )
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    rehash_manifest(out)
+
+    verdict, result = verify_bundle.run(out, include_variant=False)
+    assert result["completeness"]["verdict"] == "PASS", result["completeness"]
+    assert result["keys"]["verdict"] == "PASS", result["keys"]
+    assert result["request"]["verdict"] == "FAIL"
+    assert any("does not account for it" in problem for problem in result["request"]["problems"])
+    assert verdict == "FAIL"
+
+
+def test_a_url_nobody_requested_fails(tmp_path):
+    bundle = copy_bundle(tmp_path)
+    document = json.loads((bundle / "crawl-commitment.json").read_text())
+    document["requested"].append(
+        {"url": "https://docs.example.test/guide/extra", "scrape_id": "scr_extra",
+         "outcome": "failed", "error": "not asked for"}
+    )
+    document["counts"] = {"requested": 4, "returned": 2, "failed": 2, "non_2xx": 0}
+    (bundle / "crawl-commitment.json").write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+    rehash_manifest(bundle)
+
+    verdict, result = verify_bundle.run(bundle, include_variant=False)
+    assert verdict == "FAIL"
+    assert any("not in the signed request list" in problem for problem in result["request"]["problems"])
+
+
+def test_one_party_signing_both_is_labelled_not_established(tmp_path):
+    """Same signer for request list and commitment: the check cannot conclude."""
+    pytest.importorskip("ube_foundation")
+    import make_bundle
+
+    out = tmp_path / "self-declared"
+    key = make_bundle.PqcKeyPair()
+    make_bundle.write_bundle(
+        out,
+        crawl_id="crawl_self",
+        pages=make_bundle.PAGES,
+        failed=make_bundle.FAILED,
+        key=key,
+        requester_key=key,
+        requester_id=make_bundle.SIGNER_ID,
+        root_key=make_bundle.PqcKeyPair(),
+        variant=False,
+    )
+    verdict, result = verify_bundle.run(out, include_variant=False)
+    assert result["request"]["verdict"] == "SELF-DECLARED"
+    assert result["request"]["independent_of_recorder"] is False
+    assert verdict == "PASS", "a self-declared request set is a label, not a failure"
+
+
+def test_a_bundle_without_a_request_list_says_so(tmp_path):
+    pytest.importorskip("ube_foundation")
+    import make_bundle
+
+    out = tmp_path / "no-request"
+    make_bundle.write_bundle(
+        out,
+        crawl_id="crawl_bare",
+        pages=make_bundle.PAGES,
+        failed=make_bundle.FAILED,
+        key=make_bundle.PqcKeyPair(),
+        variant=False,
+    )
+    verdict, result = verify_bundle.run(out, include_variant=False)
+    assert result["request"]["verdict"] == "NOT CLAIMED"
+    assert verdict == "PASS"
+
+
+# --- key distribution ------------------------------------------------------
+
+
+def test_key_manifest_binds_identity_to_key():
+    verdict, result = verify_bundle.run(BUNDLE, include_variant=False)
+    assert result["keys"]["verdict"] == "PASS"
+    assert result["keys"]["keys"] == 3
+    assert result["keys"]["trust_anchor"] == "bundle-local"
+
+
+def test_a_caller_cannot_use_another_party_s_identity(tmp_path):
+    """The attack the manifest exists to stop: sign with your key, claim their name."""
+    pytest.importorskip("ube_foundation")
+    import make_bundle
+
+    out = tmp_path / "relabelled"
+    manifest = make_bundle.generate(out)
+
+    own_key = make_bundle.PqcKeyPair()
+    forged = make_bundle.build_receipt(
+        response={"url": "https://docs.example.test/guide/install", "status": 200},
+        receipt_id="scr_forged",
+        attempt_id="scr_forged",
+        url="https://docs.example.test/guide/install",
+        key=own_key,
+        now=make_bundle.datetime.now(make_bundle.timezone.utc).replace(microsecond=0),
+        signer_id="org:nti-evaluation",  # someone else's name
+    )
+    (out / "receipts" / "scr_forged.json").write_text(json.dumps(forged, indent=2, sort_keys=True) + "\n")
+
+    verdict, result = verify_bundle.run(out, include_variant=False)
+    assert result["keys"]["verdict"] == "FAIL"
+    assert any("not in the published manifest" in problem for problem in result["keys"]["problems"])
+
+
+def test_signing_with_a_published_key_but_another_name_fails(tmp_path):
+    """Same key, wrong identity: the binding is what fails, not the signature."""
+    pytest.importorskip("ube_foundation")
+    import make_bundle
+
+    out = tmp_path / "renamed"
+    recorder = make_bundle.PqcKeyPair()
+    root = make_bundle.PqcKeyPair()
+    now = make_bundle.datetime.now(make_bundle.timezone.utc).replace(microsecond=0)
+    make_bundle.write_bundle(
+        out,
+        crawl_id="crawl_rename",
+        pages=make_bundle.PAGES,
+        failed=make_bundle.FAILED,
+        key=recorder,
+        now=now,
+        requester_key=make_bundle.PqcKeyPair(),
+        root_key=root,
+        variant=False,
+    )
+    forged = make_bundle.build_receipt(
+        response={"url": "https://docs.example.test/guide/install", "status": 200},
+        receipt_id="scr_renamed",
+        attempt_id="scr_renamed",
+        url="https://docs.example.test/guide/install",
+        key=recorder,
+        now=now,
+        signer_id="org:firecrawl",
+    )
+    (out / "receipts" / "scr_renamed.json").write_text(json.dumps(forged, indent=2, sort_keys=True) + "\n")
+
+    verdict, result = verify_bundle.run(out, include_variant=False)
+    assert result["keys"]["verdict"] == "FAIL"
+    assert any("is not the identity bound to" in problem for problem in result["keys"]["problems"])
+
+
+def test_a_receipt_from_an_unpublished_key_fails(tmp_path):
+    pytest.importorskip("ube_foundation")
+    import make_bundle
+
+    out = tmp_path / "stranger"
+    make_bundle.generate(out)
+    stranger = make_bundle.PqcKeyPair()
+    forged = make_bundle.build_receipt(
+        response={"url": "https://docs.example.test/guide/install", "status": 200},
+        receipt_id="scr_stranger",
+        attempt_id="scr_stranger",
+        url="https://docs.example.test/guide/install",
+        key=stranger,
+        now=make_bundle.datetime.now(make_bundle.timezone.utc).replace(microsecond=0),
+    )
+    (out / "receipts" / "scr_stranger.json").write_text(json.dumps(forged, indent=2, sort_keys=True) + "\n")
+
+    verdict, result = verify_bundle.run(out, include_variant=False)
+    assert verdict == "FAIL"
+    assert any("not in the published manifest" in problem for problem in result["keys"]["problems"])
+
+
+def bundle_with_manifest(tmp_path, *, mutate=None):
+    """A bundle whose key manifest was signed by a root key the test holds.
+
+    Mutating `keys.json` after signing would fail the manifest digest, which is a
+    different test. These cases need a manifest that genuinely says what it says.
+    """
+    pytest.importorskip("ube_foundation")
+    import keyring
+    import make_bundle
+
+    recorder, requester, root = make_bundle.PqcKeyPair(), make_bundle.PqcKeyPair(), make_bundle.PqcKeyPair()
+    now = make_bundle.datetime.now(make_bundle.timezone.utc).replace(microsecond=0)
+    out = tmp_path / "bundle-known-root"
+    make_bundle.write_bundle(
+        out,
+        crawl_id="crawl_known_root",
+        pages=make_bundle.PAGES,
+        failed=make_bundle.FAILED,
+        key=recorder,
+        now=now,
+        requester_key=requester,
+        root_key=root,
+        variant=False,
+    )
+    entries = [
+        keyring.entry(recorder, make_bundle.SIGNER_ID),
+        keyring.entry(root, make_bundle.ROOT_IDENTITY),
+        keyring.entry(requester, make_bundle.REQUESTER_ID),
+    ]
+    if mutate is not None:
+        entries = mutate(entries)
+    keyring.write_manifest(
+        out,
+        issuer=make_bundle.ROOT_IDENTITY,
+        entries=entries,
+        root_key=root,
+        root_identity=make_bundle.ROOT_IDENTITY,
+        now=now,
+    )
+    rehash_manifest(out)
+    return out
+
+
+def test_a_receipt_issued_after_retirement_fails(tmp_path):
+    def retire(entries):
+        for entry in entries:
+            if entry["identity"] == "org:nti-evaluation":
+                entry["status"] = "retired"
+                entry["valid_until"] = "2026-01-01T00:00:00Z"
+        return entries
+
+    bundle = bundle_with_manifest(tmp_path, mutate=retire)
+    verdict, result = verify_bundle.run(bundle, include_variant=False)
+    assert result["keys"]["verdict"] == "FAIL"
+    assert any("retired at" in problem for problem in result["keys"]["problems"])
+
+
+def test_a_retired_key_still_validates_what_it_signed_while_live(tmp_path):
+    """Retirement stops new use; it does not rewrite history."""
+    def retire_later(entries):
+        for entry in entries:
+            if entry["identity"] == "org:nti-evaluation":
+                entry["status"] = "retired"
+                entry["valid_until"] = "2099-01-01T00:00:00Z"
+        return entries
+
+    bundle = bundle_with_manifest(tmp_path, mutate=retire_later)
+    verdict, result = verify_bundle.run(bundle, include_variant=False)
+    assert result["keys"]["verdict"] == "PASS", result["keys"]
+    assert verdict == "PASS"
+
+
+def test_a_revoked_key_fails(tmp_path):
+    def revoke(entries):
+        for entry in entries:
+            if entry["identity"] == "org:nti-evaluation":
+                entry["status"] = "revoked"
+        return entries
+
+    bundle = bundle_with_manifest(tmp_path, mutate=revoke)
+    verdict, result = verify_bundle.run(bundle, include_variant=False)
+    assert result["keys"]["verdict"] == "FAIL"
+    assert any("revoked" in problem for problem in result["keys"]["problems"])
+
+
+def test_a_manifest_signed_by_the_wrong_root_fails(tmp_path):
+    pytest.importorskip("ube_foundation")
+    import make_bundle
+
+    bundle = copy_bundle(tmp_path)
+    wrong = tmp_path / "wrong-root.hex"
+    wrong.write_text(make_bundle.PqcKeyPair().public_key_hex() + "\n")
+
+    verdict, result = verify_bundle.run(bundle, include_variant=False, root_key=wrong)
+    assert result["keys"]["verdict"] == "FAIL"
+    assert result["keys"]["trust_anchor"] == "pinned"
+
+
+def test_a_pinned_root_key_is_reported_as_pinned(tmp_path):
+    bundle = copy_bundle(tmp_path)
+    pinned = tmp_path / "root.hex"
+    pinned.write_text((bundle / "root-public-key.hex").read_text())
+
+    verdict, result = verify_bundle.run(bundle, include_variant=False, root_key=pinned)
+    assert result["keys"]["verdict"] == "PASS"
+    assert result["keys"]["trust_anchor"] == "pinned"
+
+
+# --- provider-signed evidence ---------------------------------------------
+
+
+def test_provider_signed_bundle_verifies_as_the_provider(tmp_path, monkeypatch):
+    """The shape a provider would produce: it holds the key, and the manifest binds its name."""
+    pytest.importorskip("ube_foundation")
+    import record_firecrawl
+
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-key-not-a-secret")
+    root = tmp_path / "keys" / "root.json"
+    requester = tmp_path / "keys" / "requester.json"
+    record_firecrawl.save_key(record_firecrawl.PqcKeyPair(), str(root))
+    record_firecrawl.save_key(record_firecrawl.PqcKeyPair(), str(requester))
+
+    with LocalFirecrawl() as service:
+        out = tmp_path / "provider-bundle"
+        code = record_firecrawl.main(
+            [
+                "--url", "https://example.test/alpha",
+                "--base-url", service.base_url,
+                "--out", str(out),
+                "--write-key", str(tmp_path / "keys" / "provider.json"),
+                "--signer-id", "org:provider-standin",
+                "--root-key", str(root),
+                "--root-id", "org:provider-key-distributor",
+                "--requester-key", str(requester),
+                "--requester-id", "org:requester-standin",
+            ]
+        )
+    assert code == 0
+
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["signer"]["signer_id"] == "org:provider-standin"
+    assert manifest["keys"]["issuer"] == "org:provider-key-distributor"
+    assert json.loads((out / "keys.json").read_text())["issuer"] == "org:provider-key-distributor"
+
+    verdict, result = verify_bundle.run(out, include_variant=False)
+    assert verdict == "PASS", result
+    assert result["keys"]["verdict"] == "PASS"
+    assert result["request"]["independent_of_recorder"] is True
+
+
+def test_the_recorder_writes_keys_owner_only(tmp_path):
+    pytest.importorskip("ube_foundation")
+    import record_firecrawl
+
+    path = tmp_path / "k" / "key.json"
+    record_firecrawl.save_key(record_firecrawl.PqcKeyPair(), str(path))
+    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    assert record_firecrawl.load_key(str(path)).public_key_hex() == (
+        record_firecrawl.load_key(str(path)).public_key_hex()
+    )
 
 
 # --- the negative control -------------------------------------------------
@@ -364,7 +776,7 @@ def test_recorder_records_over_http_and_verifies(tmp_path, monkeypatch):
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["data_origin"] == "recorded"
     assert manifest["upstream"]["service"] == "firecrawl"
-    assert manifest["commitment"]["counts"] == {"requested": 2, "returned": 1, "failed": 1}
+    assert manifest["commitment"]["counts"] == {"requested": 2, "returned": 1, "failed": 1, "non_2xx": 0}
     assert "provider-signed" in manifest["what_this_is_not"].lower()
 
     verdict, result = verify_bundle.run(out, include_variant=False)
@@ -403,6 +815,42 @@ def test_recorder_commits_the_body_it_received(tmp_path, monkeypatch):
     receipt = json.loads((out / "receipts" / "scr_alpha.json").read_text())
     assert "success" in page and "data" in page, "the raw response body is what gets committed"
     assert sha256_hex(canonical_bytes(page)) == receipt["receiver_observation"]["response_digest"]
+
+
+# --- the recorded live run ------------------------------------------------
+
+
+LIVE = HERE / "live-run-20261224"
+
+
+def test_the_recorded_live_bundle_still_verifies():
+    """A real run against api.firecrawl.dev, checked offline like any other bundle."""
+    if not (LIVE / "manifest.json").is_file():
+        pytest.skip("the recorded live bundle is not present")
+    verdict, result = verify_bundle.run(LIVE, include_variant=False)
+    assert verdict == "PASS", result
+    assert result["data_origin"] == "recorded"
+    assert result["completeness"]["verdict"] == "PASS"
+    assert result["request"]["verdict"] == "PASS"
+    assert result["keys"]["verdict"] == "PASS"
+
+
+def test_the_live_bundle_records_that_no_key_was_sent():
+    if not (LIVE / "manifest.json").is_file():
+        pytest.skip("the recorded live bundle is not present")
+    manifest = json.loads((LIVE / "manifest.json").read_text())
+    assert manifest["upstream"]["service"] == "firecrawl"
+    assert manifest["upstream"]["base_url"] == "https://api.firecrawl.dev"
+    assert manifest["upstream"]["authenticated"] is False
+    assert abs(manifest["upstream"]["clock_skew_seconds"]) < 600
+
+
+def test_the_live_bundle_shows_a_success_answer_carrying_a_404():
+    """`success: true` with `metadata.statusCode: 404`, recorded instead of hidden."""
+    if not (LIVE / "manifest.json").is_file():
+        pytest.skip("the recorded live bundle is not present")
+    verdict, result = verify_bundle.run(LIVE, include_variant=False)
+    assert result["completeness"]["non_2xx"] == ["https://example.com/nti-live-check-missing-page"]
 
 
 # --- documentation --------------------------------------------------------

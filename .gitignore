@@ -21,3 +21,4 @@ demo-out/
 # build artefacts
 packages/nti-conformance/build/
 *.egg-info/
+*.tgz

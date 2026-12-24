@@ -4,46 +4,59 @@ A reproducible bundle that lets an engineer answer one question in a few minutes
 **does an NTI receipt add anything to the logs a crawl already produces?**
 
 Firecrawl has not adopted, integrated or endorsed NTI, and this package is not a
-claim that it should. It is a test fixture with the smallest honest shape: two
-receipts over two invented scrape responses, a signed commitment covering every
-URL the crawl asked for, the responses those receipts commit to, the public key
-that verifies them, and instructions that make a tampered copy fail on demand.
-
-The evaluation is caller-side. It needs no change to Firecrawl's serving path and
-no API key to verify. `record_firecrawl.py` is the same workflow pointed at a real
-endpoint, and it does need a key.
+claim that it should. It contains two bundles: a synthetic one, and one recorded
+from `https://api.firecrawl.dev/v2/scrape` on 2026-12-24 — two real responses,
+recorded by this repository's recorder, signed by this repository's key, not by
+Firecrawl.
 
 ## What is established, and what is not
 
 | Property | State | Evidence |
 | --- | --- | --- |
-| A third party can verify what a caller received, offline | established | `VERIFICATION.md` steps 2–3 |
-| Tampering is caught by cryptography, not by an index | established | step 4, including 4c and 4d |
-| A second implementation in TypeScript reaches the same verdicts | established | step 5, and `test_typescript_verifier_agrees_*` |
-| Completeness: every requested URL is accounted for under a signature | established for this bundle | step 4d, `test_dropped_page_fails_even_when_the_manifest_is_rewritten` |
-| The recorder talks to a real HTTP endpoint and signs what came back | established against a local server | step 7 |
-| A run against the live Firecrawl API | **not established** — no key here | the recorder refuses a remote endpoint without one |
-| Provider-signed receipts, where Firecrawl attests what it served | **not implemented** | `LIMITATIONS.md` |
+| Independent TypeScript verification for WIMSE /1–3 | **established** | `VERIFICATION.md` step 5, `test_typescript_verifier_agrees_*`, and the npm tarball in step 8 |
+| Tamper detection across both verifiers | **established** | step 4; both verifiers report the same recomputed root on the same edit |
+| Bundle completeness against a signed request commitment | **established** | step 4d, `test_dropped_page_fails_even_when_the_manifest_is_rewritten` |
+| Request-set honesty | **established when a separate requester signs the list**; `SELF-DECLARED` when one party signs both; `NOT CLAIMED` when there is no list | step 6, `test_a_url_the_requester_asked_for_cannot_vanish_from_the_commitment` |
+| Firecrawl-compatible recorder | **established against a local server and against the live API** | step 7, and `live-run-20261224/` |
+| Actual run against the Firecrawl API | **recorded and verifiable**: 2 real responses, 2026-12-24, unauthenticated | step 7b, `live-run-20261224/README.md` |
+| Provider-signed execution evidence | **implemented and verified; no provider produces it** | step 6b, `test_provider_signed_bundle_verifies_as_the_provider` |
+| Published npm package | **packs, installs and verifies from a tarball**; not on the registry | step 8, `test/package.test.ts` |
+| Key distribution | **manifest with identity binding, validity windows and revocation** | step 6c, `test_a_caller_cannot_use_another_party_s_identity` |
+
+The rows that carry a qualifier say exactly where they stop:
+
+* **Provider-signed** — the shape works end to end, and a verifier rejects a
+  receipt that names a party whose key did not sign it. What is missing is the
+  party: Firecrawl would have to hold a key and run the recorder. Nothing here can
+  manufacture that.
+* **Published npm package** — `npm pack`, `npm install <tarball>` and
+  `npx nti-verify` all work against a live receipt. Uploading to the registry
+  needs an npm account and token, which this repository does not have.
+* **Key distribution** — the manifest, rotation and revocation are real and
+  tested. Publishing the root key somewhere a reader already trusts is an
+  operational act, not code; the sample ships its root key so the walkthrough runs
+  unattended, and prints that it did.
 
 ## Files
 
 | File | What it is |
 | --- | --- |
 | `README.md` | this page: the five-minute path |
-| `WORKFLOW.md` | the workflow being proposed, and where the evidence stops |
+| `WORKFLOW.md` | the two-party workflow being proposed, and where the evidence stops |
 | `VERIFICATION.md` | receiver-side setup, exact commands, expected output, verdict meanings |
-| `FIRECRAWL_ENGINEERING_REQUEST.md` | what we are asking the engineering team for |
+| `FIRECRAWL_ENGINEERING_REQUEST.md` | what we are asking the engineering team for, now with findings from the live run |
 | `LIMITATIONS.md` | what this does not support, and the assumptions it makes |
-| `sample-bundle/` | the generated bundle: 2 page receipts, 1 commitment receipt, 2 responses, 1 commitment document, 1 public key, 1 negative control |
-| `make_bundle.py` | generates a bundle with a fresh key (needs `ube-foundation`) |
-| `record_firecrawl.py` | records real scrape calls into the same layout |
-| `verify_bundle.py` | file hashes, completeness, and every receipt delegated to `nti-conformance` |
-| `test_firecrawl_evaluation.py` | keeps the claims on these pages true in CI |
+| `sample-bundle/` | synthetic: 2 page receipts, 1 commitment receipt, a signed request list, a key manifest, 2 responses, 1 negative control |
+| `live-run-20261224/` | recorded: 2 real responses from `api.firecrawl.dev`, same layout |
+| `make_bundle.py` | generates the synthetic bundle with fresh keys (needs `ube-foundation`) |
+| `record_firecrawl.py` | records scrape calls into the same layout, as caller or as provider |
+| `verify_bundle.py` | file hashes, receipts, completeness, request set, key manifest |
+| `keyring.py` | builds and signs the `nti.key-manifest/1` document |
+| `test_firecrawl_evaluation.py` | keeps the claims on these pages true in CI (42 tests) |
 
-`sample-bundle/manifest.json` says, in its own words, that `data_origin` is
-`synthetic` and that the receipts are not Firecrawl output. Every identifier in a
-receipt names `org:nti-evaluation`, the harness in this directory. Nothing in the
-bundle is attributed to Firecrawl.
+Each bundle's `manifest.json` says what it is, in its own words: `data_origin` is
+`synthetic` or `recorded`, and `what_this_is_not` states that the receipts are not
+provider-signed and do not prove content is true.
 
 ## Five minutes
 
@@ -55,99 +68,96 @@ $ python3 -m venv .venv && . .venv/bin/activate
 $ pip install nti-conformance==0.5.1
 ```
 
-Verify one receipt:
+Verify the recorded bundle, which is the one that came from a real endpoint:
 
 ```console
-$ nti-conformance --receipt sample-bundle/receipts/scr_eval_0001_install.json \
-    --public-key sample-bundle/issuer-public-key.hex
-PASS: nti.wimse.interop/2 decision=Allow
-  integrity: PASS
-  authority: PASS
-  signer org:nti-evaluation (same operator as actor)
+$ python verify_bundle.py --bundle live-run-20261224
 ```
 
-Then the bundle as a whole — file hashes, the link from each response to the
-digest its receipt commits, the signed commitment, and every receipt verdict:
-
-```console
-$ python verify_bundle.py
-file hashes : PASS (8 files)
-completeness: PASS (3 requested, 2 returned, 1 failed; commitment receipt PASS)
+```
+bundle      : live-run-20261224
+data origin : recorded (recorded from an endpoint; signed by the identity in the manifest)
+file hashes : PASS (13 files)
+receipts    : 2
+  01a2a66f-4b84-75f3-8a95-bf42ac89a0fe digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
+  01a2a66f-4c29-719f-9059-c21f82477ab1 digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
+completeness: PASS (2 requested, 2 returned, 0 failed; commitment receipt PASS)
+request set : PASS (2 URLs signed by org:requester-evaluation, request receipt PASS)
+key manifest: PASS (3 keys from org:nti-evaluation-root, manifest receipt PASS, trust anchor bundle-local)
+              the root key travels with the bundle; pin it out of band for real use
+  non-2xx but returned: https://example.com/nti-live-check-missing-page
 verdict     : PASS (exit 0)
 ```
 
-`VERIFICATION.md` has every command with its real output, including four ways to
-make it fail.
+That `non-2xx` line is the most interesting thing in this package. Firecrawl
+answered `success: true` for a URL that returns 404. The recorder commits the
+status code rather than trusting `success`, so the bundle records the 404 instead
+of hiding it. If you take one finding from this evaluation, take that one: a
+caller cannot tell success from a 404 page using the `success` flag alone.
 
-## Completeness, in one paragraph
+Then break it, on a copy:
 
-A receipt says what came back, never what was asked for, so a page that goes
-missing leaves no trace. The bundle therefore carries `crawl-commitment.json`: the
-request set, listing every URL with its outcome, the digest of each response and
-the hash of each receipt file. One ordinary receipt commits to that document
-through its `response_digest`. No new protocol surface, one more response object.
-Delete a page and rewrite the manifest to match, and the signed commitment still
-names it, so the bundle fails. What that does **not** establish is that the
-request set was the one a user actually asked for: the signer chose it, and the
-signer is the trust anchor.
+```console
+$ cp -r sample-bundle /tmp/drop
+$ rm /tmp/drop/pages/page-2.json /tmp/drop/receipts/scr_eval_0001_configure.json
+$ python verify_bundle.py --bundle /tmp/drop
+```
 
-## Recording a real call
+```
+file hashes : PASS (12 files)
+receipts    : 2
+  scr_eval_0001_configure      digest FAIL   receipt FAIL         (integrity -, authority -, exit -)
+      the receipt the index lists is missing
+  scr_eval_0001_install        digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
+completeness: FAIL (3 requested, 2 returned, 1 failed; commitment receipt PASS)
+      scr_eval_0001_configure: committed as returned, but its page is not in the bundle
+      pages/page-2.json: listed by the commitment, absent from the bundle
+      receipts/scr_eval_0001_configure.json: listed by the commitment, absent from the bundle
+verdict     : FAIL (exit 1)
+```
+
+A file index would also have noticed a missing file, and an index is what an
+attacker edits. What fails here is not the index, which was rewritten to match:
+it is the signed commitment the removed page is named in.
+
+## Three parties, three keys
+
+The bundle is built so each interesting property has a party who can be wrong:
+
+| Party | Key | Signs | What it makes checkable |
+| --- | --- | --- | --- |
+| requester | `requester-public-key.hex` | `request-list.json` | the recorder fetched what someone else asked for |
+| recorder | `issuer-public-key.hex` | page receipts, `crawl-commitment.json` | what came back, and that nothing was dropped afterwards |
+| key distributor | `root-public-key.hex` | `keys.json` | which key belongs to which name, and whether it was live |
+
+`keys.json` binds a key identifier to an identity. Without that binding,
+`signer_id: org:firecrawl` is a string anyone can write; with it, the name has to
+belong to the key that signed, or `verify_bundle.py` says so.
+
+## Recording a run yourself
+
+Against a local server, with no key:
+
+```console
+$ python record_firecrawl.py --url https://example.test/a --base-url http://127.0.0.1:8099 --out /tmp/run
+```
+
+Against Firecrawl, with a key:
 
 ```console
 $ export FIRECRAWL_API_KEY=fc-...
-$ python record_firecrawl.py --url https://example.com/docs --out /tmp/run
-$ python verify_bundle.py --bundle /tmp/run
+$ python record_firecrawl.py --url https://example.com --out /tmp/run \
+    --root-key root.json --root-id org:my-keys \
+    --requester-key requester.json --requester-id org:my-requester
 ```
 
-One `POST /v2/scrape` per URL. The receipt commits the response body exactly as it
-arrived, not a subset the script picked. URLs that fail are committed as failures,
-which is what keeps a missing page visible. The signer is the recorder on the
-caller's side, so the receipts establish what this client received and nothing
-about what the service attests.
-
-This has been run against a local server that speaks the same route, not against
-the live API: there is no key in this repository, and the recorder refuses a
-remote endpoint without one. That is the honest state of the integration — the
-code path is real and tested, the evidence from Firecrawl's own endpoint is not
-collected yet.
-
-## What the sample demonstrates
-
-* A caller can record what a scrape call returned, and a third party can check
-  that record later with the signer's public key alone.
-* Editing the receipt after signing is caught by the Merkle root and the
-  signature, not by the manifest: re-hashing the manifest does not rescue it.
-* Editing a response is caught by comparing it with the digest the receipt
-  committed.
-* Dropping a response, or adding one, is caught by the signed commitment.
-* A second implementation, written in TypeScript from the specification, returns
-  the same verdict on every receipt in the bundle — including the one that is
-  validly signed and still not adjudicable.
-
-## What it does not demonstrate
-
-* That Firecrawl produced any of this. It did not; the pages are invented.
-* That a live Firecrawl call has been recorded. It has not; no key here.
-* That the committed request set was the one a user asked for. The signer chose it.
-* That the content is true. A receipt binds bytes, not truth.
-* That Firecrawl attests anything. Provider-signed receipts do not exist yet.
-* That NTI is production-ready, certified or a standard — it is none of those, and
-  this package does not suggest otherwise.
-
-## Regenerating the bundle
+Against Firecrawl on the day this was recorded, no key was needed:
 
 ```console
-$ pip install ube-foundation==0.5.0
-$ python make_bundle.py --out /tmp/eval-bundle
+$ python record_firecrawl.py --url https://example.com --out /tmp/run --allow-unauthenticated
 ```
 
-A fresh bundle has a fresh key, so its digests and key id differ from the
-committed one. Both verify; that is the point of shipping a generator.
-
-## Next
-
-1. Read `WORKFLOW.md` and decide whether the caller-side shape is the one worth
-   evaluating, or whether you would need provider-signed receipts.
-2. Run `VERIFICATION.md` end to end — it takes about four minutes.
-3. If it is worth continuing, `FIRECRAWL_ENGINEERING_REQUEST.md` lists the five
-   things that would let a real workflow replace the synthetic one.
+That is what `live-run-20261224/` is, and the bundle records
+`authenticated: false` so nobody has to guess how it was made. Whether an
+unauthenticated endpoint stays open is Firecrawl's decision, not a property of
+this package.

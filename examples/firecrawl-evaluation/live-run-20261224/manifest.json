@@ -1,0 +1,139 @@
+{
+  "bundle_format": "nti.firecrawl-evaluation-bundle/3",
+  "commitment": {
+    "counts": {
+      "failed": 0,
+      "non_2xx": 1,
+      "requested": 2,
+      "returned": 2
+    },
+    "document": "crawl-commitment.json",
+    "document_sha256": "d9a2a992fe0d365cc728d8868d1070f741d81f1c7d2813ba735664354cdb6945",
+    "receipt": "receipts/crawl-commitment.json",
+    "receipt_id": "crawl_490f4194852d"
+  },
+  "crawl": {
+    "crawl_id": "crawl_490f4194852d",
+    "requested": 2
+  },
+  "created_at": "2026-12-24T05:04:02Z",
+  "data_origin": "recorded",
+  "failed_pages": [],
+  "files": [
+    {
+      "path": "crawl-commitment.json",
+      "role": "commitment",
+      "sha256": "d9a2a992fe0d365cc728d8868d1070f741d81f1c7d2813ba735664354cdb6945"
+    },
+    {
+      "path": "issuer-public-key.hex",
+      "role": "public-key",
+      "sha256": "42c748db91d6d7e6ae88dfe85ff648d3d3ffbeb5ce6fc28b52e47cfaf5d23897"
+    },
+    {
+      "path": "keys.json",
+      "role": "key-manifest",
+      "sha256": "97dca2111a90b78236cb0f8938d459428c460ae605bf781d4aa82a2a4ef7139d"
+    },
+    {
+      "path": "pages/page-1.json",
+      "role": "response",
+      "sha256": "6b0b3a9c7d3a0e4a203ca7e766d2fdfe1389bad421221f47b63befd6983c8a66"
+    },
+    {
+      "path": "pages/page-2.json",
+      "role": "response",
+      "sha256": "30a0883bad243847f5e8d11ff9b532074990909d1e88fec70635700492332192"
+    },
+    {
+      "path": "receipts/01a2a66f-4b84-75f3-8a95-bf42ac89a0fe.json",
+      "role": "receipt",
+      "sha256": "cff6c6926b5eb13ee6fd0caaff05ee8c804ef8f894afab7265462510d104d3e9"
+    },
+    {
+      "path": "receipts/01a2a66f-4c29-719f-9059-c21f82477ab1.json",
+      "role": "receipt",
+      "sha256": "415c6a23bb1dab3606ee348f2c001a262616652cadfd80c7fd8f1024ec975fa0"
+    },
+    {
+      "path": "receipts/crawl-commitment.json",
+      "role": "commitment-receipt",
+      "sha256": "6f1b58882b767b5bce2fbb347ca2e0d6d3a2086554486521f4865a122f867545"
+    },
+    {
+      "path": "receipts/crawl-request.json",
+      "role": "request-receipt",
+      "sha256": "e4de274f58c10b72ec19153d7415d518e3e8ec5122d8ab273bee972da93791ae"
+    },
+    {
+      "path": "receipts/key-manifest.json",
+      "role": "key-manifest-receipt",
+      "sha256": "68d8d0027104bf2ad6586f29e7fc617f264a545d66491414337b432575cb19ae"
+    },
+    {
+      "path": "request-list.json",
+      "role": "request",
+      "sha256": "f1165a7898e8612a11cc46c7102f586f1bcea82f096df59a6af52de833e130bd"
+    },
+    {
+      "path": "requester-public-key.hex",
+      "role": "requester-public-key",
+      "sha256": "e54a481687a23e92c3fe16f4866717f1f99695351e01910f2cb0895da1c9fee7"
+    },
+    {
+      "path": "root-public-key.hex",
+      "role": "root-public-key",
+      "sha256": "78cd7ae3d95347d6362785cbe0e09207a8a990699890e200b7b908a8124d02fb"
+    }
+  ],
+  "generated_by": "examples/firecrawl-evaluation/make_bundle.py",
+  "keys": {
+    "document": "keys.json",
+    "issuer": "org:nti-evaluation-root",
+    "receipt": "receipts/key-manifest.json",
+    "root_key_file": "root-public-key.hex",
+    "sha256": "97dca2111a90b78236cb0f8938d459428c460ae605bf781d4aa82a2a4ef7139d"
+  },
+  "receipt_profile": "nti.wimse.interop/2",
+  "receipt_schema": "nti.receipt.pq/4",
+  "receipts": [
+    {
+      "page": "pages/page-1.json",
+      "path": "receipts/01a2a66f-4b84-75f3-8a95-bf42ac89a0fe.json",
+      "receipt_id": "01a2a66f-4b84-75f3-8a95-bf42ac89a0fe",
+      "response_digest": "c07e7429740ca8ed560e4982de02fec91f48f8bd6c83218ca8ff37a7624441c9",
+      "scrape_id": "01a2a66f-4b84-75f3-8a95-bf42ac89a0fe",
+      "url": "https://example.com"
+    },
+    {
+      "page": "pages/page-2.json",
+      "path": "receipts/01a2a66f-4c29-719f-9059-c21f82477ab1.json",
+      "receipt_id": "01a2a66f-4c29-719f-9059-c21f82477ab1",
+      "response_digest": "26dd8964fbae3762b3239680138f5ab3912fc65b26e6a8e196200e0a8c841199",
+      "scrape_id": "01a2a66f-4c29-719f-9059-c21f82477ab1",
+      "url": "https://example.com/nti-live-check-missing-page"
+    }
+  ],
+  "request": {
+    "document": "request-list.json",
+    "receipt": "receipts/crawl-request.json",
+    "receipt_id": "crawl_490f4194852d-request",
+    "requester": "org:requester-evaluation",
+    "sha256": "f1165a7898e8612a11cc46c7102f586f1bcea82f096df59a6af52de833e130bd",
+    "urls": 2
+  },
+  "signer": {
+    "signer_id": "org:local-recorder",
+    "signing_key_id": "sha256:1720eca803a20563f0a1c089f5387dcf549bc3a2cedb96a83967286e4be8fb78"
+  },
+  "upstream": {
+    "api": "v2/scrape",
+    "authenticated": false,
+    "base_url": "https://api.firecrawl.dev",
+    "clock_skew_seconds": 1,
+    "server_date": "Thu, 24 Dec 2026 05:04:01 GMT",
+    "service": "firecrawl"
+  },
+  "what_this_is": "Caller-signed receipts over responses this recorder received from an endpoint, plus a signed crawl commitment naming every URL it asked for.",
+  "what_this_is_not": "Not provider-signed. The recorder on the caller's side signed these receipts, not the service that answered, so they establish what this client received and nothing about what the service attests. They do not prove the content is true or that the endpoint serves the same bytes to anyone else."
+}

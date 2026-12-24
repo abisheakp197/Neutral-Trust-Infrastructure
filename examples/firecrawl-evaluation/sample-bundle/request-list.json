@@ -1,0 +1,11 @@
+{
+  "crawl_id": "crawl_eval_0001",
+  "document": "nti.crawl-request/1",
+  "requested_at": "2026-12-24T05:04:01Z",
+  "requester": "org:requester-evaluation",
+  "urls": [
+    "https://docs.example.test/guide/broken",
+    "https://docs.example.test/guide/configure",
+    "https://docs.example.test/guide/install"
+  ]
+}

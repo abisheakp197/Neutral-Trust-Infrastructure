@@ -1,391 +1,441 @@
-# Receiver-side verification
+# Verification walkthrough
 
-Everything below was run in a clean virtual environment that had only
-`nti-conformance==0.5.1` and `ube-foundation==0.5.0` installed from PyPI, against
-the committed `sample-bundle/`. The outputs are copied from that run.
+Every command below was run against the bundles in this directory, and every
+output block is copied from that run. Nine steps, about twelve minutes end to
+end; steps 1–4 need no Node and no key, steps 5 and 8 need Node 20 or newer.
 
-No Firecrawl key, account, or network call is involved in steps 1–7 except where
-step 7 says so. Verification is offline: the only inputs are the bundle files and
-the public key inside it.
+Nothing here needs code from this repository to *verify*: a receiver installs one
+package from PyPI and uses the bundle files. Signing is a different matter and
+needs `ube-foundation`.
 
-## Prerequisites
+| Exit | Meaning |
+| --- | --- |
+| 0 | every check that the bundle claims passed |
+| 1 | something failed: a digest, a signature, the request set, or the key manifest |
+| 2 | undecidable: the evidence is intact but a layer could not reach a verdict |
+| 64 | usage error |
 
-* Python 3.9 or newer.
-* `pip` with access to PyPI, once, to install the verifier.
-* The `sample-bundle/` directory, or a clone of this repository.
-* Optional, for step 5: Node 23 or newer.
+A bundle can also report `NOT CLAIMED` or `SELF-DECLARED` for the request set.
+Neither is a failure and neither moves the verdict; both are printed so that a
+reader can see what the bundle declines to assert.
 
-`verify_bundle.py` needs the verifier importable, which the same `pip install`
-provides. `make_bundle.py` and `record_firecrawl.py` need `ube-foundation`,
-because they sign.
-
-## 1. Install the verifier
+## 1. Setup
 
 ```console
-$ python3 -m venv ~/nti-eval-venv
-$ ~/nti-eval-venv/bin/pip install nti-conformance==0.5.1
+$ python3 -m venv .venv && . .venv/bin/activate
+$ pip install nti-conformance==0.5.1
+$ nti-conformance --help | head -3
+usage: nti-conformance [-h] [--alg ALG] --public-key PUBLIC_KEY
+                       [--signature SIGNATURE] [--message MESSAGE]
+                       [--receipt RECEIPT] [--pair A B] [--profile PROFILE]
 ```
 
-This installs `dilithium-py` as well. The bundle was signed with
-`ube-foundation`, a different ML-DSA implementation, and the signature is checked
-here with `dilithium-py`. That separation is the point of it, and it is why the
-receiver does not need the signer's code.
-
-One caveat, stated where it belongs: canonicalisation and the Merkle recipe come
-from `nti-conformance`'s own code, and the generator reused that same module. So
-the *signature* is checked by an implementation the signer did not use, but
-canonicalisation is not independently reimplemented by `nti-conformance`. Step 5
-is the answer to that: a second implementation, written separately in TypeScript,
-which does reimplement the canonicaliser and agrees on every receipt here.
+That is the whole dependency list for verification. `ube-foundation` is needed
+only to *produce* receipts, and `dilithium-py` only if you want a third
+implementation of ML-DSA in the same process.
 
 ## 2. Verify one receipt
 
+The signer used `ube-foundation`; this checks the signature with
+`nti-conformance`, which is a different implementation of the same algorithm and
+of the receipt rules.
+
 ```console
-$ cd examples/firecrawl-evaluation
-$ ~/nti-eval-venv/bin/nti-conformance \
-    --receipt sample-bundle/receipts/scr_eval_0001_install.json \
+$ nti-conformance --receipt sample-bundle/receipts/scr_eval_0001_install.json \
     --public-key sample-bundle/issuer-public-key.hex
 PASS: nti.wimse.interop/2 decision=Allow
   integrity: PASS
   authority: PASS
   signer org:nti-evaluation (same operator as actor)
+exit 0
 ```
 
-Exit code `0`. Add `--json` for the machine-readable form: `integrity_verdict`,
-`authority_verdict`, `final_verdict`, `exit_code`, and the `failures` and
-`undecidable` lists per layer.
+"Same operator as actor" is the authority layer noting that the party that
+signed and the party that acted are the same organization. That is expected here
+and is exactly what a provider-signed receipt would *not* say.
 
-The commitment receipt verifies the same way, and it is the one that carries the
-request set:
+## 3. Verify the recorded bundle
 
-```console
-$ ~/nti-eval-venv/bin/nti-conformance \
-    --receipt sample-bundle/receipts/crawl-commitment.json \
-    --public-key sample-bundle/issuer-public-key.hex
-PASS: nti.wimse.interop/2 decision=Allow
-  integrity: PASS
-  authority: PASS
-  signer org:nti-evaluation (same operator as actor)
-```
-
-## 3. Verify the bundle
-
-`nti-conformance` answers per receipt. The harness adds the checks a receipt
-cannot make for itself — do the files still hash to what the manifest recorded,
-does each response still hash to the digest its receipt commits, and does the
-signed commitment account for every URL — and then reports the worst verdict:
+This is the bundle whose pages came from `https://api.firecrawl.dev/v2/scrape` on
+2026-12-24, not from the harness.
 
 ```console
-$ ~/nti-eval-venv/bin/python verify_bundle.py
-bundle      : /workspace/nti/examples/firecrawl-evaluation/sample-bundle
-data origin : synthetic (invented by the harness; not Firecrawl output)
-file hashes : PASS (8 files)
+$ python verify_bundle.py --bundle live-run-20261224
+bundle      : live-run-20261224
+data origin : recorded (recorded from an endpoint; signed by the identity in the manifest)
+file hashes : PASS (13 files)
 receipts    : 2
-  scr_eval_0001_configure      digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
-  scr_eval_0001_install        digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
-completeness: PASS (3 requested, 2 returned, 1 failed; commitment receipt PASS)
-  scr_eval_0001_broken         no receipt: 404 Not Found committed as failed
+  01a2a66f-4b84-75f3-8a95-bf42ac89a0fe digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
+  01a2a66f-4c29-719f-9059-c21f82477ab1 digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
+completeness: PASS (2 requested, 2 returned, 0 failed; commitment receipt PASS)
+request set : PASS (2 URLs signed by org:requester-evaluation, request receipt PASS)
+key manifest: PASS (3 keys from org:nti-evaluation-root, manifest receipt PASS, trust anchor bundle-local)
+              the root key travels with the bundle; pin it out of band for real use
+  non-2xx but returned: https://example.com/nti-live-check-missing-page
 verdict     : PASS (exit 0)
 ```
 
-`--json` gives the same result as an object. `--variant` also checks the negative
-control (step 6).
+Five checks ran, and each is a separate line so that a reader can disagree with
+one without having to distrust the whole verdict:
 
-The manifest hash check is the harness's own, not part of the protocol. It is
-listed separately from the receipt verdicts on purpose: one is an unsigned index
-telling you a file changed, the other is cryptography. Completeness is listed
-separately for the same reason: it is answered by the signed commitment, not by
-the index.
+* **file hashes** — every file the index lists hashes to what the index says.
+* **receipts** — each response file hashes to the `response_digest` inside its
+  receipt, and each receipt verifies under `issuer-public-key.hex`.
+* **completeness** — the signed commitment names every requested URL, and every
+  URL it calls `returned` has a page and a receipt that match the digests it
+  recorded.
+* **request set** — the URLs in the signed request list are the URLs in the
+  commitment, so the recorder cannot quietly drop one.
+* **key manifest** — every signing key is published, still live at issue time,
+  and bound to the identity the receipt names.
 
-## 4. Tamper, and watch it fail
+The `non-2xx` line is the finding worth reading twice: Firecrawl answered
+`success: true` for a URL that returned 404. The recorder commits
+`metadata.statusCode` rather than trusting `success`, so the bundle says so.
 
-### 4a. Edit a response file
+## 4. Break things
 
-```console
-$ cp -r sample-bundle /tmp/tamper-page
-$ sed -i 's/retry_limit/retry_limit_x/' /tmp/tamper-page/pages/page-2.json
-$ ~/nti-eval-venv/bin/python verify_bundle.py --bundle /tmp/tamper-page
-bundle      : /tmp/tamper-page
-data origin : synthetic (invented by the harness; not Firecrawl output)
-file hashes : FAIL (8 files)
-              pages/page-2.json: sha256 78e6e407fb3aa1bd… recorded c8d54b441e5e6063…
-receipts    : 2
-  scr_eval_0001_configure      digest FAIL   receipt PASS         (integrity PASS, authority PASS, exit 0)
-  scr_eval_0001_install        digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
-completeness: PASS (3 requested, 2 returned, 1 failed; commitment receipt PASS)
-  scr_eval_0001_broken         no receipt: 404 Not Found committed as failed
-verdict     : FAIL (exit 1)
-```
+All four edits are made on copies, and each is the smallest version of an attack
+that a log file cannot stop.
 
-The receipt is still cryptographically valid — it was not touched. What fails is
-the link between the file and the digest the receipt commits.
-
-### 4b. Edit the receipt
+### 4a. Change a page
 
 ```console
-$ cp -r sample-bundle /tmp/tamper-receipt
-$ sed -i 's/"decision": "Allow"/"decision": "Deny"/' \
-    /tmp/tamper-receipt/receipts/scr_eval_0001_install.json
-$ ~/nti-eval-venv/bin/nti-conformance \
-    --receipt /tmp/tamper-receipt/receipts/scr_eval_0001_install.json \
-    --public-key sample-bundle/issuer-public-key.hex
-FAIL: nti.wimse.interop/2 decision=Deny
-  integrity: FAIL
-    FAIL merkle root is d21fb76b8ab99a93b3b765169f74cb8c5a4daa5db71c10c04b7b5cd72275420f, recomputed e7edaf7db2c320a6b7d0114e33f1232b83d0b5fcce089d9bf1586bb54548a318
-    FAIL ML-DSA-87 signature does not verify over the receipt body
-  authority: PASS
-  signer org:nti-evaluation (same operator as actor)
-```
-
-Exit code `1`. This verdict comes from the verifier alone: it does not consult
-the manifest. A single character anywhere in the body gives the same outcome —
-`sed -i 's/org:nti-evaluation/org:nti-evaluationX/'` on a copy also exits `1`.
-
-### 4c. Tamper, and re-hash the manifest to hide it
-
-The manifest check is the weakest link, so it is worth showing that defeating it
-does not defeat the signature:
-
-```console
-$ cp -r sample-bundle /tmp/tamper-clean-manifest
-$ python3 - <<'PY'
-import hashlib, json
-from pathlib import Path
-b = Path("/tmp/tamper-clean-manifest")
-r = b / "receipts/scr_eval_0001_install.json"
-d = json.loads(r.read_text())
-d["action"]["capability_id"] = "eval:scrape-all"
-r.write_text(json.dumps(d, indent=2, sort_keys=True) + "\n")
-m = json.loads((b / "manifest.json").read_text())
-for f in m["files"]:
-    f["sha256"] = hashlib.sha256((b / f["path"]).read_bytes()).hexdigest()
-(b / "manifest.json").write_text(json.dumps(m, indent=2, sort_keys=True) + "\n")
+$ cp -r sample-bundle /tmp/tampered
+$ python - <<'PY'
+import pathlib
+p = pathlib.Path("/tmp/tampered/pages/page-1.json")
+p.write_text(p.read_text().replace("# Install", "# Install quickly"))
 PY
-$ ~/nti-eval-venv/bin/python verify_bundle.py --bundle /tmp/tamper-clean-manifest
-bundle      : /tmp/tamper-clean-manifest
-data origin : synthetic (invented by the harness; not Firecrawl output)
-file hashes : PASS (8 files)
+$ python verify_bundle.py --bundle /tmp/tampered | sed -n '3,8p'
+file hashes : FAIL (14 files)
+              pages/page-1.json: sha256 48f3f8467069196f… recorded 90a33135619c1298…
+receipts    : 2
+  scr_eval_0001_configure      digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
+  scr_eval_0001_install        digest FAIL   receipt PASS         (integrity PASS, authority PASS, exit 0)
+```
+
+Two independent failures: the file no longer hashes to the value the index
+recorded, and the page no longer canonicalises to the `response_digest` inside the
+receipt. The receipt is untouched, so it still verifies — which is the point: the
+evidence that a page changed lives in two places, and an attacker has to forge
+both.
+
+A whitespace-only edit is caught by the file hash but not by the digest, because
+the receipt commits the canonical form of the JSON rather than its bytes. Reformat
+a page and the digest still matches; change a value and it does not.
+
+### 4b. Change a receipt
+
+```console
+$ cp -r sample-bundle /tmp/receipt-edit
+$ python - <<'PY'
+import json, pathlib
+p = pathlib.Path("/tmp/receipt-edit/receipts/scr_eval_0001_install.json")
+body = json.loads(p.read_text()); body["decision"] = "Allow"
+body["action"]["capability_id"] = "eval:scrape-everything"
+p.write_text(json.dumps(body, indent=2, sort_keys=True))
+PY
+$ python verify_bundle.py --bundle /tmp/receipt-edit | sed -n '3,9p'
+file hashes : FAIL (14 files)
+              receipts/scr_eval_0001_install.json: sha256 aab5f8cffd7772b3… recorded 744d7d6574729247…
 receipts    : 2
   scr_eval_0001_configure      digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
   scr_eval_0001_install        digest PASS   receipt FAIL         (integrity FAIL, authority PASS, exit 1)
-      merkle root is d21fb76b8ab99a93b3b765169f74cb8c5a4daa5db71c10c04b7b5cd72275420f, recomputed 87e1a163ad21e1836ce54ea54aa304ed7152f4788b163e095aa1a6d0a450732c
+      merkle root is bef6451055442c8ed855533850d67291f3e97264954d8012b505c7d51fedc2af, recomputed d1a69ff9b850812ca70366e1247fd105c9231fc810c599629ade2ab5be856695
       ML-DSA-87 signature does not verify over the receipt body
-completeness: FAIL (3 requested, 2 returned, 1 failed; commitment receipt PASS)
-      scr_eval_0001_install: receipt file is not the one the commitment names
-  scr_eval_0001_broken         no receipt: 404 Not Found committed as failed
-verdict     : FAIL (exit 1)
 ```
 
-The file hashes pass because they were recomputed over the edited files. Two
-signed things still refuse: the signature, and the commitment, which recorded the
-hash of the receipt file that was signed.
+The signature covers a Merkle root over the receipt's components, so editing one
+component changes the recomputed root and the signature stops verifying. The
+verifier prints both roots rather than only "bad receipt", which makes the failure
+diagnosable instead of mysterious.
 
-### 4d. Drop a response, and rewrite the manifest to match
-
-This is the case a per-response receipt cannot see, and the reason the commitment
-exists:
+### 4c. Rewrite the index
 
 ```console
-$ cp -r sample-bundle /tmp/dropped-page
-$ python3 - <<'PY'
-import hashlib, json
-from pathlib import Path
-b = Path("/tmp/dropped-page")
-m = json.loads((b / "manifest.json").read_text())
-m["receipts"] = [e for e in m["receipts"] if e["scrape_id"] != "scr_eval_0001_configure"]
-m["files"] = [f for f in m["files"]
-              if "configure" not in f["path"] and f["path"] != "pages/page-2.json"]
-(b / "manifest.json").write_text(json.dumps(m, indent=2, sort_keys=True) + "\n")
-(b / "pages/page-2.json").unlink()
-(b / "receipts/scr_eval_0001_configure.json").unlink()
+$ cp -r /tmp/receipt-edit /tmp/index-edit
+$ python - <<'PY'
+import hashlib, json, pathlib
+b = pathlib.Path("/tmp/index-edit")
 m = json.loads((b / "manifest.json").read_text())
 for f in m["files"]:
     f["sha256"] = hashlib.sha256((b / f["path"]).read_bytes()).hexdigest()
-(b / "manifest.json").write_text(json.dumps(m, indent=2, sort_keys=True) + "\n")
+(b / "manifest.json").write_text(json.dumps(m, indent=2, sort_keys=True))
 PY
-$ ~/nti-eval-venv/bin/python verify_bundle.py --bundle /tmp/dropped-page
-bundle      : /tmp/dropped-page
-data origin : synthetic (invented by the harness; not Firecrawl output)
-file hashes : PASS (6 files)
-receipts    : 1
+$ python verify_bundle.py --bundle /tmp/index-edit | sed -n '3,6p'
+file hashes : PASS (14 files)
+receipts    : 2
+  scr_eval_0001_configure      digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
+  scr_eval_0001_install        digest PASS   receipt FAIL         (integrity FAIL, authority PASS, exit 1)
+```
+
+The file hashes now pass, because the index was rewritten to match the edit. The
+receipt still fails, and `completeness` fails with it, because the commitment names
+the receipt file by hash. An index is a convenience; it is never the evidence.
+
+### 4d. Drop a page and rewrite the index
+
+```console
+$ cp -r sample-bundle /tmp/drop
+$ rm /tmp/drop/pages/page-2.json /tmp/drop/receipts/scr_eval_0001_configure.json
+$ python - <<'PY'
+import hashlib, json, pathlib
+b = pathlib.Path("/tmp/drop")
+m = json.loads((b / "manifest.json").read_text())
+m["files"] = [f for f in m["files"] if f["path"] not in
+              ("pages/page-2.json", "receipts/scr_eval_0001_configure.json")]
+for f in m["files"]:
+    f["sha256"] = hashlib.sha256((b / f["path"]).read_bytes()).hexdigest()
+(b / "manifest.json").write_text(json.dumps(m, indent=2, sort_keys=True))
+PY
+$ python verify_bundle.py --bundle /tmp/drop | sed -n '3,14p'
+file hashes : PASS (12 files)
+receipts    : 2
+  scr_eval_0001_configure      digest FAIL   receipt FAIL         (integrity -, authority -, exit -)
+      the receipt the index lists is missing
   scr_eval_0001_install        digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
 completeness: FAIL (3 requested, 2 returned, 1 failed; commitment receipt PASS)
       scr_eval_0001_configure: committed as returned, but its page is not in the bundle
       pages/page-2.json: listed by the commitment, absent from the bundle
       receipts/scr_eval_0001_configure.json: listed by the commitment, absent from the bundle
-  scr_eval_0001_broken         no receipt: 404 Not Found committed as failed
 verdict     : FAIL (exit 1)
 ```
 
-Every remaining file matches the rewritten index, and every remaining receipt
-verifies. The bundle still fails, because the signed commitment names a page that
-is no longer there. Adding a response the commitment does not list fails the same
-way, in the other direction.
+This is the case the signed commitment exists for. Every file that remains is
+internally consistent; what fails is the claim that the crawl returned what it
+returned.
 
-## 5. A second implementation, in TypeScript
+## 5. Ask a second implementation
 
-`packages/nti-verify-ts` is a separate verifier written from the specification in
-TypeScript, sharing no code with the Python packages. It covers the
-`nti.wimse.interop/2` profile this bundle uses:
+`packages/nti-verify-ts` reimplements the canonicaliser, the Merkle root and the
+profile rules in TypeScript, so the verdicts do not depend on this repository's
+Python.
 
 ```console
+$ cd packages/nti-verify-ts && npm install && cd -
 $ node packages/nti-verify-ts/src/cli.ts \
-    sample-bundle/receipts/scr_eval_0001_install.json \
-    --key sample-bundle/issuer-public-key.hex
+    live-run-20261224/receipts/crawl-commitment.json \
+    --key live-run-20261224/issuer-public-key.hex
 verdict: PASS
   integrity: PASS
   authority: PASS
 ```
 
-On the negative control it refuses in the same place the Python verifier does:
+Both implementations are run over every receipt in both bundles by
+`test_typescript_verifier_agrees_*`, which fails if a verdict, a layer or an exit
+code differs. The tampered receipt from 4b produces the same recomputed root and
+the same failure in both.
+
+## 6. Request set, provider signature, key manifest
+
+### 6a. A URL the requester asked for, dropped by the recorder
+
+The realistic version of this attack is a recorder that edits its own account and
+then signs the edit with its own key. Every check that reads only the recorder's
+documents agrees with the forgery; the request list does not.
 
 ```console
-$ node packages/nti-verify-ts/src/cli.ts \
-    sample-bundle/variants/no-provenance-receipt.json \
-    --key sample-bundle/issuer-public-key.hex
-verdict: INCONCLUSIVE
-  integrity: PASS
-  authority: INCONCLUSIVE
-  undecidable: receiver_observation is missing source_version: status cannot be adjudicated
-```
-
-On a tampered receipt both report the same recomputed root and the same failure,
-and both exit `1`. `test_typescript_verifier_agrees_on_the_bundle` and
-`test_typescript_verifier_agrees_on_a_tampered_receipt` keep that true: they run
-both verifiers over every receipt in the bundle and fail if the verdicts, the
-integrity and authority layers, or the exit codes disagree.
-
-The older JavaScript verifier at `interop/second-implementation/` covers the base
-`nti.receipt.pq/4` and `/5` profiles only and returns `INCONCLUSIVE` on this one.
-That is a fact about that verifier, not about this bundle — see `LIMITATIONS.md`.
-
-## 6. The negative control: signed, but not adjudicable
-
-`sample-bundle/variants/no-provenance-receipt.json` was signed by the same key
-with the `source_version` member left out. Nothing was tampered with after
-signing:
-
-```console
-$ ~/nti-eval-venv/bin/nti-conformance \
-    --receipt sample-bundle/variants/no-provenance-receipt.json \
-    --public-key sample-bundle/issuer-public-key.hex
-INCONCLUSIVE: nti.wimse.interop/2 decision=Allow
-  integrity: PASS
-  authority: INCONCLUSIVE
-    ?    receiver_observation is missing source_version: status cannot be adjudicated
-  signer org:nti-evaluation (same operator as actor)
-```
-
-Exit code `2`. This is the distinction the tool exists to make: the bytes are
-intact, and the tool still will not call the claim true or false. A verifier that
-collapsed this into `PASS` would report a status read it cannot check as though it
-had checked it.
-
-## 7. Regenerate, and record from a live endpoint
-
-A fresh bundle has a fresh key and new digests:
-
-```console
-$ pip install ube-foundation==0.5.0
-$ python make_bundle.py --out /tmp/eval-bundle
-wrote /tmp/eval-bundle
-  receipts      : 2 page receipts + 1 crawl commitment
-  failed pages  : 1 (no receipt, committed as failed)
-  commitment    : {'requested': 3, 'returned': 2, 'failed': 1}
-  variant       : variants/no-provenance-receipt.json (expected INCONCLUSIVE)
-  signer        : org:nti-evaluation
-  signing key id: sha256:5e9937eedb0e06325c78a99763e2048d8c91fbb5e59b2586a70993818c92a195
-  next          : python verify_bundle.py
-$ ~/nti-eval-venv/bin/python verify_bundle.py --bundle /tmp/eval-bundle
-bundle      : /tmp/eval-bundle
-data origin : synthetic (invented by the harness; not Firecrawl output)
-file hashes : PASS (8 files)
+$ # fixture: a bundle whose recorder key the caller holds, its commitment edited
+$ # to drop one requested URL and re-signed with that key, index rehashed
+$ python verify_bundle.py --bundle /tmp/resigned | sed -n '3,9p'
+file hashes : PASS (13 files)
 receipts    : 2
   scr_eval_0001_configure      digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
   scr_eval_0001_install        digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
-completeness: PASS (3 requested, 2 returned, 1 failed; commitment receipt PASS)
-  scr_eval_0001_broken         no receipt: 404 Not Found committed as failed
+completeness: PASS (2 requested, 2 returned, 0 failed; commitment receipt PASS)
+request set : FAIL (3 URLs signed by org:requester-evaluation, request receipt PASS)
+      https://docs.example.test/guide/broken: requested, but the commitment does not account for it
+```
+
+Everything the recorder signed is self-consistent: the commitment verifies, the
+counts agree with it, every returned page and receipt is present, every key is
+published. The only document that disagrees is the one a different party signed.
+That is the whole argument for a separate requester, and
+`test_a_recorder_that_resigns_its_own_account_is_caught_by_the_request_list`
+keeps it true.
+
+When one party signs both documents, the check reports `SELF-DECLARED` and says
+why; when there is no request list at all it reports `NOT CLAIMED`. Neither is
+silent:
+
+```console
+$ python verify_bundle.py --bundle /tmp/self-declared | sed -n '6,7p'
+request set : SELF-DECLARED (3 URLs signed by org:nti-evaluation, request receipt PASS)
+      the request list and the commitment were signed by the same identity, so the two documents agree by construction and a dropped URL stays undetectable
+```
+
+### 6b. A caller using somebody else's name
+
+```console
+$ python verify_bundle.py --bundle /tmp/t5 | sed -n '8,10p'
+key manifest: FAIL (3 keys from org:nti-evaluation-root, manifest receipt PASS, trust anchor bundle-local)
+      scr_renamed.json: signer_id 'org:firecrawl' is not the identity bound to sha256:ce83358974c4e061… ('org:nti-evaluation')
+```
+
+This is the check that makes provider-signed evidence meaningful. The signature
+is valid — the recorder's own key signed it — but the manifest says that key
+belongs to `org:nti-evaluation`, so the receipt cannot claim to be Firecrawl's.
+
+The provider-signed shape itself works end to end: `record_firecrawl.py` accepts
+`--signer-key` and `--signer-id`, and a bundle recorded by a provider-side
+operator verifies as that operator:
+
+```console
+$ python record_firecrawl.py --url https://example.test/alpha \
+    --base-url http://127.0.0.1:8099 --out /tmp/provider-bundle \
+    --signer-key provider.json --signer-id org:provider-standin \
+    --root-key root.json --root-id org:provider-keys \
+    --requester-key requester.json --requester-id org:requester-standin
+$ python verify_bundle.py --bundle /tmp/provider-bundle | tail -3
+request set : PASS (1 URLs signed by org:requester-standin, request receipt PASS)
+key manifest: PASS (3 keys from org:provider-keys, manifest receipt PASS, trust anchor bundle-local)
 verdict     : PASS (exit 0)
 ```
 
-Your key id will differ from the one above; that is the generator's fresh key, not
-a value the verifier expects.
+What this does not establish is that Firecrawl will ever hold that key. Nothing
+in a client can.
 
-The recorder is the same workflow against a real endpoint. With a key:
+### 6c. A key that was retired before the receipt was issued
 
 ```console
-$ export FIRECRAWL_API_KEY=fc-...
-$ python record_firecrawl.py --url https://example.com/docs --out /tmp/run
-$ python verify_bundle.py --bundle /tmp/run
+$ python verify_bundle.py --bundle /tmp/t4 | sed -n '8,11p'
+key manifest: FAIL (3 keys from org:nti-evaluation-root, manifest receipt PASS, trust anchor bundle-local)
+      crawl-commitment.json: receipt was issued at 2026-12-24T05:08:07Z, after the key retired at 2026-12-23T05:08:06Z
+      scr_eval_0001_configure.json: receipt was issued at 2026-12-24T05:08:07Z, after the key retired at 2026-12-23T05:08:06Z
 ```
 
-It has not been run against the live API from this repository: there is no key
-here. It has been run against a local server that answers `POST /v2/scrape`, over
-real HTTP, with the key header asserted and a failure recorded:
+A `retired` key still validates what it signed while it was live — retirement
+stops new use, it does not rewrite history. `revoked` is different and fails
+every receipt that names the key. Both are covered by tests.
+
+To pin the root out of band rather than accepting the copy in the bundle:
 
 ```console
-$ python record_firecrawl.py --url https://docs.example.test/guide/install \
-    --url https://docs.example.test/guide/broken \
-    --base-url http://127.0.0.1:8099 --out /tmp/recorded
-  returned https://docs.example.test/guide/install (241 bytes)
-  failed  https://docs.example.test/guide/broken: 404 Not Found
-wrote /tmp/recorded
+$ python verify_bundle.py --bundle sample-bundle --root-key /path/to/root-public-key.hex | sed -n '9p'
+key manifest: PASS (3 keys from org:nti-evaluation-root, manifest receipt PASS, trust anchor pinned)
+```
+
+`trust anchor pinned` versus `trust anchor bundle-local` is the difference between
+"this key came from somewhere I already trust" and "this key came with the
+evidence". Only one of those is a distribution story.
+
+## 7. Record a run
+
+### 7a. Against a local server
+
+```console
+$ python3 - <<'PY' &
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+class H(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        url = body["url"]
+        if url.endswith("/broken"):
+            payload = {"success": False, "error": "404 Not Found"}
+        else:
+            payload = {"success": True, "data": {"markdown": "# hello\n",
+                       "metadata": {"scrapeId": "scr_" + url.rsplit("/", 1)[-1],
+                                    "statusCode": 200, "sourceURL": url}}}
+        raw = json.dumps(payload).encode()
+        self.send_response(200); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def log_message(self, *a): pass
+HTTPServer(("127.0.0.1", 8099), H).serve_forever()
+PY
+$ python record_firecrawl.py --url https://example.test/alpha --url https://example.test/broken \
+    --base-url http://127.0.0.1:8099 --out /tmp/run
+  returned https://example.test/alpha (194 bytes)
+  failed  https://example.test/broken: 404 Not Found
+wrote /tmp/run
   receipts      : 1 page receipts + 1 crawl commitment
-  commitment    : {'requested': 2, 'returned': 1, 'failed': 1}
-  signer        : org:local-recorder
-  verify        : python verify_bundle.py --bundle /tmp/recorded
-$ python verify_bundle.py --bundle /tmp/recorded
-bundle      : /tmp/recorded
-data origin : recorded (recorded from an endpoint; signed by the caller, not the provider)
-file hashes : PASS (5 files)
-receipts    : 1
-  scr_install                  digest PASS   receipt PASS         (integrity PASS, authority PASS, exit 0)
-completeness: PASS (2 requested, 1 returned, 1 failed; commitment receipt PASS)
-  scr_cec10236ed8a09e5         no receipt: 404 Not Found committed as failed
+  commitment    : {'requested': 2, 'returned': 1, 'failed': 1, 'non_2xx': 0}
+$ python verify_bundle.py --bundle /tmp/run | tail -2
+request set : NOT CLAIMED (recorder's request set is its own account: no separate party signed a list of URLs…)
 verdict     : PASS (exit 0)
 ```
 
-The receipt commits the whole response body as it arrived, not a subset the
-script chose: `test_recorder_commits_the_body_it_received` asserts that the page
-file hashes to the digest inside the receipt.
+A failure is committed as a failure, not dropped: the URL that errored has no
+receipt, and the commitment says why, so its absence from `receipts/` is
+explainable rather than suspicious.
 
-## Interpreting the verdicts
+### 7b. Against Firecrawl
 
-| Verdict | Exit | What it means here | What to do |
-| --- | --- | --- | --- |
-| `PASS` | 0 | Every file matches the manifest, every response matches the digest its receipt commits, the signed commitment accounts for every URL, and every receipt passed the integrity and authority layers | treat the receipt as evidence that these bytes were signed by this key |
-| `FAIL` | 1 | Something a receipt or the commitment covers changed, a signature does not verify, a response no longer matches its digest, or a page the commitment names is missing or unlisted | treat the evidence as false for this content. It is not "probably fine" |
-| `INCONCLUSIVE` | 2 | The tool cannot answer: a required member is missing, provenance cannot be adjudicated, the freshness window is exceeded, the algorithm is one it cannot compute, or the bundle carries no commitment | treat as no evidence. It is neither true nor false, and a gate should not let it through as a pass |
-| usage error | 64 | The invocation was wrong, or the bundle directory has no manifest | fix the call; this is not a finding about the evidence |
+This is the run behind `live-run-20261224/`:
 
-`INCONCLUSIVE` and `64` are separate on purpose. A gate that cannot tell "I could
-not check this" from "I called it wrong" will eventually report a broken
-invocation as a finding.
+```console
+$ python record_firecrawl.py --url https://example.com \
+    --url https://example.com/nti-live-check-missing-page \
+    --allow-unauthenticated --out live-run-20261224 \
+    --root-key root.json --root-id org:nti-evaluation-root \
+    --requester-key requester.json --requester-id org:requester-evaluation
+  returned https://example.com (3197 bytes)
+  returned https://example.com/nti-live-check-missing-page (3267 bytes)
+wrote live-run-20261224
+  receipts      : 2 page receipts + 1 crawl commitment
+  commitment    : {'requested': 2, 'returned': 2, 'failed': 0, 'non_2xx': 1}
+```
 
-## Reproducing independently
+`--allow-unauthenticated` exists because the endpoint answered without a key on
+that day. The recorder refuses a remote endpoint without one unless the operator
+says so explicitly, and the bundle then records `authenticated: false`
+permanently. With a key, drop the flag and the same bundle records
+`authenticated: true`.
 
-* The verifier is a published package: `nti-conformance==0.5.1` on PyPI. The
-  signature check runs on `dilithium-py`, not on the code that produced the
-  signature.
-* A second verifier, in TypeScript, reimplements the canonicaliser and the Merkle
-  recipe and reaches the same verdicts on every receipt here.
-* The bundle is small enough to inspect by hand: two JSON responses, three JSON
-  receipts, one commitment document, one hex public key, one manifest.
-* `python make_bundle.py --out /tmp/x` produces a fresh bundle with a fresh key if
-  you would rather not trust the committed one.
+Re-running it now will produce different `scrapeId` values and a different
+signature; that is expected. The committed bundle is the record of that run.
 
-## Known limitations of this check
+## 8. Install the verifier as a package
 
-* Completeness is relative to the signed request set. The signer chose which URLs
-  to commit to; nothing inside the bundle checks that choice against what a user
-  asked for.
-* Freshness is checked as `issued_at - recorded_at <= 300s` (the default window;
-  `--max-status-age` changes it), both from the signer's clock. Beyond the window,
-  or with the two out of order, the authority layer answers `INCONCLUSIVE`, not
-  `FAIL`. It bounds internal ordering, not real elapsed time.
-* The verifier trusts the public key it is given. Distribution and pinning of that
-  key are out of scope: if you are handed the wrong key you will get a `FAIL`, and
-  if you are handed an attacker's key along with an attacker's bundle you will get
-  a `PASS`. Trust-on-first-use is a decision this bundle does not make for you.
-* Nothing here is provider-signed, so nothing here establishes what Firecrawl
-  served — only what a client received.
+`packages/nti-verify-ts` builds to JavaScript and packs into a tarball that works
+from `node_modules` — it has to, because Node refuses to strip types under
+`node_modules`, which is why the entry points are compiled files rather than the
+`.ts` sources.
+
+```console
+$ cd packages/nti-verify-ts && npm pack --silent && cd -
+nti-verify-0.1.0.tgz
+$ mkdir /tmp/consumer && cd /tmp/consumer && npm init -y >/dev/null
+$ npm install /path/to/nti-verify-0.1.0.tgz
+$ ./node_modules/.bin/nti-verify \
+    /workspace/nti/examples/firecrawl-evaluation/live-run-20261224/receipts/crawl-commitment.json \
+    --key /workspace/nti/examples/firecrawl-evaluation/live-run-20261224/issuer-public-key.hex
+verdict: PASS
+  integrity: PASS
+  authority: PASS
+```
+
+And from a program:
+
+```console
+$ node check.mjs
+{"verdict":"PASS","integrity":"PASS","authority":"PASS","profile":"nti.wimse.interop/2"}
+```
+
+It is not on the npm registry: that needs an account and a token this repository
+does not have. `test/package.test.ts` keeps the tarball honest in the meantime by
+asserting that the compiled files it advertises are the files it ships.
+
+## 9. Run the tests
+
+```console
+$ cd /workspace/nti && .venv/bin/python -m pytest examples/firecrawl-evaluation -q
+42 passed
+
+$ cd packages/nti-verify-ts && npm test
+pass 63, fail 0, skipped 1
+```
+
+The Python tests include the negative cases above, the TypeScript parity check,
+the provider-signed bundle, the key-manifest attacks, and an offline verification
+of the recorded live bundle so that the real evidence keeps being checked even
+when nobody has a key.
+
+## What each verdict cannot see
+
+`LIMITATIONS.md` is the list. The short version: a receipt binds bytes, so it
+cannot tell you the bytes were true; completeness is relative to a request set
+somebody signed; revocation exists in the manifest but no verifier state is
+consulted at verification time; and no provider signature exists in either
+bundle, because no provider signed one.

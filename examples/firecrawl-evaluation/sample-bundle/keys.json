@@ -1,0 +1,31 @@
+{
+  "document": "nti.key-manifest/1",
+  "issued_at": "2026-12-24T05:04:01Z",
+  "issuer": "org:nti-evaluation-root",
+  "keys": [
+    {
+      "algorithm": "ML-DSA-87",
+      "identity": "org:nti-evaluation",
+      "key_id": "sha256:7613afff8b9f811d8fbe04d2ab6b4c54bba8d0606159a655efa8d73889fc72c2",
+      "status": "active",
+      "valid_from": "2026-12-23T05:04:01Z",
+      "valid_until": null
+    },
+    {
+      "algorithm": "ML-DSA-87",
+      "identity": "org:nti-evaluation-root",
+      "key_id": "sha256:c8f8550b7d164e5b40b717a86e0545637f13eb22f07d4bdd39d899e3b0a6ce8c",
+      "status": "active",
+      "valid_from": "2025-12-24T05:04:01Z",
+      "valid_until": null
+    },
+    {
+      "algorithm": "ML-DSA-87",
+      "identity": "org:requester-evaluation",
+      "key_id": "sha256:0330853861dd5596eb17f1985d9341a2a885cc6c0c79dac14aba47137de37277",
+      "status": "active",
+      "valid_from": "2026-12-23T05:04:01Z",
+      "valid_until": null
+    }
+  ]
+}

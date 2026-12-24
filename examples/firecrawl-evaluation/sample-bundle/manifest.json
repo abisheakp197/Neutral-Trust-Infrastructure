@@ -1,13 +1,14 @@
 {
-  "bundle_format": "nti.firecrawl-evaluation-bundle/2",
+  "bundle_format": "nti.firecrawl-evaluation-bundle/3",
   "commitment": {
     "counts": {
       "failed": 1,
+      "non_2xx": 0,
       "requested": 3,
       "returned": 2
     },
     "document": "crawl-commitment.json",
-    "document_sha256": "5bba255454ba2778c492410d80778196657aac98bfa7c5d3c2615e165c1a05fc",
+    "document_sha256": "1d603ffec1b4e1e99614e5e0ada8b6d85233b14eda2f6257fccf8a1a29eae996",
     "receipt": "receipts/crawl-commitment.json",
     "receipt_id": "crawl_eval_0001"
   },
@@ -15,7 +16,7 @@
     "crawl_id": "crawl_eval_0001",
     "requested": 3
   },
-  "created_at": "2026-12-24T04:29:41Z",
+  "created_at": "2026-12-24T05:04:01Z",
   "data_origin": "synthetic",
   "failed_pages": [
     {
@@ -29,12 +30,17 @@
     {
       "path": "crawl-commitment.json",
       "role": "commitment",
-      "sha256": "5bba255454ba2778c492410d80778196657aac98bfa7c5d3c2615e165c1a05fc"
+      "sha256": "1d603ffec1b4e1e99614e5e0ada8b6d85233b14eda2f6257fccf8a1a29eae996"
     },
     {
       "path": "issuer-public-key.hex",
       "role": "public-key",
-      "sha256": "3bd0f804896c41122b20ee9411d011d7c2e5726fd1ecc0172e1537c7222db6c3"
+      "sha256": "4e22e27e97d325b8ca95ace3e7b15b534ff32d7faea2e5b3e2b09bb012fb1689"
+    },
+    {
+      "path": "keys.json",
+      "role": "key-manifest",
+      "sha256": "deb381209aae89c439f0fd2ce594b4870938aaa5f5b83770dd7713d8b7e93264"
     },
     {
       "path": "pages/page-1.json",
@@ -49,25 +55,57 @@
     {
       "path": "receipts/crawl-commitment.json",
       "role": "commitment-receipt",
-      "sha256": "4feecce30613e0772f0a525a373f86688a67b00e2f227f822003e72cf0eb7367"
+      "sha256": "3e2a9c0cc53f02f86a921df847efa2ea4dd4dd0b31d87cdc11341b43d4a8fddc"
+    },
+    {
+      "path": "receipts/crawl-request.json",
+      "role": "request-receipt",
+      "sha256": "4bc4cb6bf12a4d93b157c3fe3102f63bc033398f1918e1615f3290240b4eef15"
+    },
+    {
+      "path": "receipts/key-manifest.json",
+      "role": "key-manifest-receipt",
+      "sha256": "ad19032b98f30cc6135c54cb2c42a3a63bd66c91a715a02aaeff7aad8dbcdade"
     },
     {
       "path": "receipts/scr_eval_0001_configure.json",
       "role": "receipt",
-      "sha256": "eeec76f671090fb00e90c8f193d290f19332d556f9b2629780c80f1864798adf"
+      "sha256": "1d6ceb77648c77bfce7f006affcb0c9c323d86d7ffcb1b93a7c19c21a6910c63"
     },
     {
       "path": "receipts/scr_eval_0001_install.json",
       "role": "receipt",
-      "sha256": "ca9d1c8c7f960a887556ebdc8e5096378980bd0cfbc21c98166d41a2c4a22175"
+      "sha256": "744d7d6574729247a5b55c8ed1c49697a920b3e86981aea928db1eac095d62d7"
+    },
+    {
+      "path": "request-list.json",
+      "role": "request",
+      "sha256": "d83f3e3d9ae46a6eb365ec57ef665393e2ece46476c299168084796c16d16395"
+    },
+    {
+      "path": "requester-public-key.hex",
+      "role": "requester-public-key",
+      "sha256": "9d64f94bf5d7320e382c1e27a04c477804ac3095f87fb320c29d7c82830b7f60"
+    },
+    {
+      "path": "root-public-key.hex",
+      "role": "root-public-key",
+      "sha256": "915888b0c98503a2c9ce45a64d70b6400a0b84c5ac694a4ea579ab5d6a09b292"
     },
     {
       "path": "variants/no-provenance-receipt.json",
       "role": "variant-receipt",
-      "sha256": "1a9f777a7c2ece2f8aee1de55b5a465d12d47d2ddf7c0d2fd189dd48b8dd815c"
+      "sha256": "92700edfba8f3338125617c72149a8510cbf793b6a92b113d09dec28542fbad5"
     }
   ],
   "generated_by": "examples/firecrawl-evaluation/make_bundle.py",
+  "keys": {
+    "document": "keys.json",
+    "issuer": "org:nti-evaluation-root",
+    "receipt": "receipts/key-manifest.json",
+    "root_key_file": "root-public-key.hex",
+    "sha256": "deb381209aae89c439f0fd2ce594b4870938aaa5f5b83770dd7713d8b7e93264"
+  },
   "receipt_profile": "nti.wimse.interop/2",
   "receipt_schema": "nti.receipt.pq/4",
   "receipts": [
@@ -88,11 +126,19 @@
       "url": "https://docs.example.test/guide/install"
     }
   ],
+  "request": {
+    "document": "request-list.json",
+    "receipt": "receipts/crawl-request.json",
+    "receipt_id": "crawl_eval_0001-request",
+    "requester": "org:requester-evaluation",
+    "sha256": "d83f3e3d9ae46a6eb365ec57ef665393e2ece46476c299168084796c16d16395",
+    "urls": 3
+  },
   "signer": {
     "signer_id": "org:nti-evaluation",
-    "signing_key_id": "sha256:1ff8178786fa22b4ed880c09e73abc46a117730c40a1b363e8891d936e9610a4"
+    "signing_key_id": "sha256:7613afff8b9f811d8fbe04d2ab6b4c54bba8d0606159a655efa8d73889fc72c2"
   },
   "upstream": null,
-  "what_this_is": "Two caller-signed receipts over two synthetic scrape responses, a signed crawl commitment covering every requested URL, the responses they commit to, and the public key that verifies them.",
+  "what_this_is": "Two caller-signed receipts over two synthetic scrape responses, a request list signed by a separate requester, a signed crawl commitment covering every requested URL, a published key manifest, and the public keys that verify them.",
   "what_this_is_not": "Not Firecrawl output. Not a statement that Firecrawl produces, supports or has evaluated these receipts. The signature proves the harness signed this content; it does not prove the content is true, nor that any crawler retrieved it."
 }

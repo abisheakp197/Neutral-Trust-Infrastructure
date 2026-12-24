@@ -6,13 +6,20 @@
     python make_bundle.py --force            # overwrite an existing directory
 
 Signing needs `ube-foundation` (ML-DSA-87) and `nti-conformance`. Verification
-does not: the receiving side needs `nti-conformance` alone, which is the point
-of VERIFICATION.md.
+does not: the receiving side needs `nti-conformance` alone, which is the point of
+VERIFICATION.md.
 
 The bundle is synthetic. The pages, the URLs and the failure are invented; no
 part of it came from Firecrawl. Every identifier in the receipts names the
-harness in this directory, never Firecrawl, so that a reader cannot mistake a
+harnesses in this directory, never Firecrawl, so that a reader cannot mistake a
 caller-signed receipt for a provider-attested one.
+
+Three parties sign, with separate keys, because the checks are about who signed
+what:
+
+* the requester signs the list of URLs it asked for (`request-list.json`);
+* the recorder signs the receipts and the crawl commitment;
+* the key distributor signs the published key manifest (`keys.json`).
 
 `write_bundle` is shared with `record_firecrawl.py`, so a bundle recorded from a
 real endpoint has exactly the layout the verifier already checks.
@@ -35,7 +42,10 @@ HERE = Path(__file__).resolve().parent
 SCHEMA = "nti.receipt.pq/4"
 PROFILE = "nti.wimse.interop/2"
 COMMITMENT_DOCUMENT = "nti.crawl-commitment/1"
+REQUEST_DOCUMENT = "nti.crawl-request/1"
 SIGNER_ID = "org:nti-evaluation"
+REQUESTER_ID = "org:requester-evaluation"
+ROOT_IDENTITY = "org:nti-evaluation-root"
 ACTOR = "agent:evaluation-harness@org:nti-evaluation"
 SOURCE_ID = "caller:nti-evaluation-harness"
 SOURCE_VERSION = "nti-evaluation-harness/1"
@@ -68,9 +78,10 @@ FAILED = [
 ]
 
 WHAT_THIS_IS = (
-    "Two caller-signed receipts over two synthetic scrape responses, a signed "
-    "crawl commitment covering every requested URL, the responses they commit "
-    "to, and the public key that verifies them."
+    "Two caller-signed receipts over two synthetic scrape responses, a request "
+    "list signed by a separate requester, a signed crawl commitment covering "
+    "every requested URL, a published key manifest, and the public keys that "
+    "verify them."
 )
 WHAT_THIS_IS_NOT = (
     "Not Firecrawl output. Not a statement that Firecrawl produces, supports or "
@@ -177,14 +188,30 @@ def write_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
 
 
+def build_request_list(*, crawl_id: str, urls: list[str], now: datetime, requester: str) -> dict:
+    """What the requester asked for, before anything ran.
+
+    Signed by a different party than the recorder, this is the only thing that can
+    check the recorder's own account of what it was asked to fetch.
+    """
+    return {
+        "document": REQUEST_DOCUMENT,
+        "crawl_id": crawl_id,
+        "requested_at": iso(now),
+        "requester": requester,
+        "urls": sorted(urls),
+    }
+
+
 def build_commitment(
-    *, crawl_id: str, entries: list[dict], now: datetime, upstream: dict | None
+    *, crawl_id: str, entries: list[dict], now: datetime, upstream: dict | None, request: dict | None
 ) -> dict:
     """The document one receipt commits to: every requested URL and its outcome.
 
     A receipt on its own says what came back, never what was asked for, so a
-    missing page leaves no trace. This document is the request set, and the
-    receipt over it makes the set impossible to shrink after the fact.
+    missing page leaves no trace. This document is the recorder's account of the
+    request set, and the receipt over it makes the account impossible to shrink
+    after the fact.
     """
     document = {
         "document": COMMITMENT_DOCUMENT,
@@ -195,10 +222,21 @@ def build_commitment(
             "requested": len(entries),
             "returned": sum(1 for entry in entries if entry["outcome"] == "returned"),
             "failed": sum(1 for entry in entries if entry["outcome"] == "failed"),
+            # An endpoint can answer `success` with a 404 page body, so the
+            # status code is counted separately rather than trusted.
+            "non_2xx": sum(
+                1
+                for entry in entries
+                if entry["outcome"] == "returned"
+                and entry.get("status_code") is not None
+                and not 200 <= entry["status_code"] < 300
+            ),
         },
     }
     if upstream is not None:
         document["upstream"] = upstream
+    if request is not None:
+        document["request"] = request
     return document
 
 
@@ -219,8 +257,15 @@ def write_bundle(
     tool: str = TOOL,
     upstream: dict | None = None,
     variant: bool = True,
+    request_urls: list[str] | None = None,
+    requester_key: PqcKeyPair | None = None,
+    requester_id: str = REQUESTER_ID,
+    root_key: PqcKeyPair | None = None,
+    root_identity: str = ROOT_IDENTITY,
 ) -> dict:
-    """Write pages, per-page receipts, a signed commitment and a manifest."""
+    """Write pages, receipts, a request list, a commitment and a key manifest."""
+    import keyring
+
     now = now or datetime.now(timezone.utc).replace(microsecond=0)
     (out / "pages").mkdir(parents=True, exist_ok=True)
     (out / "receipts").mkdir(parents=True, exist_ok=True)
@@ -260,18 +305,20 @@ def write_bundle(
         )
         receipt_path = out / "receipts" / f"{page['scrape_id']}.json"
         write_json(receipt_path, receipt)
-        entries.append(
-            {
-                "url": page["url"],
-                "scrape_id": page["scrape_id"],
-                "outcome": "returned",
-                "response_digest": receipt["receiver_observation"]["response_digest"],
-                "receipt_id": receipt["receipt_id"],
-                "receipt_sha256": sha256_file(receipt_path),
-                "page": str(page_path.relative_to(out)),
-                "receipt": str(receipt_path.relative_to(out)),
-            }
-        )
+        entry = {
+            "url": page["url"],
+            "scrape_id": page["scrape_id"],
+            "outcome": "returned",
+            "response_digest": receipt["receiver_observation"]["response_digest"],
+            "receipt_id": receipt["receipt_id"],
+            "receipt_sha256": sha256_file(receipt_path),
+            "page": str(page_path.relative_to(out)),
+            "receipt": str(receipt_path.relative_to(out)),
+        }
+        status_code = page.get("status_code")
+        if status_code is not None:
+            entry["status_code"] = status_code
+        entries.append(entry)
 
     for item in failed:
         entries.append(
@@ -285,7 +332,42 @@ def write_bundle(
 
     entries.sort(key=lambda entry: entry["url"])
 
-    commitment = build_commitment(crawl_id=crawl_id, entries=entries, now=now, upstream=upstream)
+    request_ref = None
+    if requester_key is not None:
+        urls = request_urls if request_urls is not None else [entry["url"] for entry in entries]
+        request_document = build_request_list(crawl_id=crawl_id, urls=urls, now=now, requester=requester_id)
+        request_path = out / "request-list.json"
+        write_json(request_path, request_document)
+        request_receipt = build_receipt(
+            response=request_document,
+            receipt_id=f"{crawl_id}-request",
+            attempt_id=f"{crawl_id}-request",
+            url=f"request:{crawl_id}",
+            key=requester_key,
+            now=now,
+            signer_id=requester_id,
+            actor=f"agent:requester@{requester_id}",
+            source_id=f"caller:{requester_id}:requester",
+            source_version="nti-requester/1",
+            log_id=f"log:{requester_id}:requests",
+            capability_id="nti:crawl-request",
+            tool="crawl_request",
+        )
+        request_receipt_path = out / "receipts" / "crawl-request.json"
+        write_json(request_receipt_path, request_receipt)
+        (out / "requester-public-key.hex").write_text(requester_key.public_key_hex() + "\n")
+        request_ref = {
+            "document": str(request_path.relative_to(out)),
+            "sha256": sha256_file(request_path),
+            "receipt": str(request_receipt_path.relative_to(out)),
+            "receipt_id": request_receipt["receipt_id"],
+            "requester": requester_id,
+            "urls": len(urls),
+        }
+
+    commitment = build_commitment(
+        crawl_id=crawl_id, entries=entries, now=now, upstream=upstream, request=request_ref
+    )
     commitment_path = out / "crawl-commitment.json"
     write_json(commitment_path, commitment)
     commitment_receipt = build_receipt(
@@ -317,6 +399,32 @@ def write_bundle(
         )
         write_json(out / "variants" / "no-provenance-receipt.json", variant_receipt)
 
+    keys_ref = None
+    if root_key is not None:
+        entries_for_manifest = [
+            keyring.entry(key, signer_id, valid_from=now - timedelta(days=1)),
+            keyring.entry(root_key, root_identity, valid_from=now - timedelta(days=365)),
+        ]
+        if requester_key is not None:
+            entries_for_manifest.append(
+                keyring.entry(requester_key, requester_id, valid_from=now - timedelta(days=1))
+            )
+        keyring.write_manifest(
+            out,
+            issuer=root_identity,
+            entries=entries_for_manifest,
+            root_key=root_key,
+            root_identity=root_identity,
+            now=now,
+        )
+        keys_ref = {
+            "document": "keys.json",
+            "sha256": sha256_file(out / "keys.json"),
+            "receipt": "receipts/key-manifest.json",
+            "issuer": root_identity,
+            "root_key_file": "root-public-key.hex",
+        }
+
     files = [
         {
             "path": str(path.relative_to(out)),
@@ -328,7 +436,7 @@ def write_bundle(
     ]
 
     manifest = {
-        "bundle_format": "nti.firecrawl-evaluation-bundle/2",
+        "bundle_format": "nti.firecrawl-evaluation-bundle/3",
         "data_origin": "synthetic" if upstream is None else "recorded",
         "generated_by": "examples/firecrawl-evaluation/make_bundle.py",
         "created_at": iso(now),
@@ -340,6 +448,8 @@ def write_bundle(
         "receipt_profile": PROFILE,
         "crawl": {"crawl_id": crawl_id, "requested": len(entries)},
         "upstream": upstream,
+        "request": request_ref,
+        "keys": keys_ref,
         "commitment": {
             "document": str(commitment_path.relative_to(out)),
             "document_sha256": sha256_file(commitment_path),
@@ -369,8 +479,21 @@ def write_bundle(
 
 
 def _role(relative: Path) -> str:
-    if relative.name == "crawl-commitment.json":
+    name = relative.name
+    if name == "crawl-commitment.json":
         return "commitment" if len(relative.parts) == 1 else "commitment-receipt"
+    if name == "keys.json":
+        return "key-manifest"
+    if name == "key-manifest.json":
+        return "key-manifest-receipt"
+    if name == "request-list.json":
+        return "request"
+    if name == "crawl-request.json":
+        return "request-receipt"
+    if name == "root-public-key.hex":
+        return "root-public-key"
+    if name == "requester-public-key.hex":
+        return "requester-public-key"
     head = relative.parts[0]
     return {
         "pages": "response",
@@ -387,6 +510,8 @@ def generate(out: Path) -> dict:
         failed=FAILED,
         key=PqcKeyPair(),
         now=datetime.now(timezone.utc).replace(microsecond=0),
+        requester_key=PqcKeyPair(),
+        root_key=PqcKeyPair(),
     )
 
 
@@ -408,6 +533,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  receipts      : {len(manifest['receipts'])} page receipts + 1 crawl commitment")
     print(f"  failed pages  : {len(manifest['failed_pages'])} (no receipt, committed as failed)")
     print(f"  commitment    : {manifest['commitment']['counts']}")
+    request = manifest["request"]
+    key_manifest = json.loads((out / "keys.json").read_text())
+    print(f"  request list  : {request['urls']} URLs, signed by {request['requester']}")
+    print(f"  key manifest  : {manifest['keys']['issuer']} ({len(key_manifest['keys'])} keys)")
     print("  variant       : variants/no-provenance-receipt.json (expected INCONCLUSIVE)")
     print(f"  signer        : {manifest['signer']['signer_id']}")
     print(f"  signing key id: {manifest['signer']['signing_key_id']}")
