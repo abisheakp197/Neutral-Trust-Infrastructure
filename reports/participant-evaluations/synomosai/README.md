@@ -49,6 +49,7 @@ bytes, and runs each through `nti_conformance.canonical.verify_inclusion` (Pytho
 `packages/nti-verify-ts/dist/merkle.js` `verifyInclusion` (TypeScript, node v24.22.3).
 
 ```console
+$ (cd packages/nti-verify-ts && npm ci && npm run build)   # dist/ is not committed; the TypeScript half needs it
 $ .venv/bin/python reports/participant-evaluations/synomosai/proof_matrix.py
 case                               python  typescript  lenient
 honest                             True    True        True

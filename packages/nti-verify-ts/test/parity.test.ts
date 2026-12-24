@@ -105,18 +105,33 @@ test("AMEP base receipts verify under the /4 rules", () => {
   }
 });
 
+/**
+ * The command that runs the Python verifier, or null when there is none.
+ *
+ * A candidate is accepted only if `--help` prints the verifier's own usage. A
+ * bare interpreter passes `--help` happily and then exits 2 for every vector,
+ * which reads as "the two implementations disagree everywhere" when in fact
+ * nothing was compared. `NTI_PYTHON_VERIFIER` therefore takes the whole
+ * command, e.g. "/path/venv/bin/python -m nti_conformance.cli".
+ */
 function pythonVerifier(): string[] | null {
-  if (process.env.NTI_PYTHON_VERIFIER) return process.env.NTI_PYTHON_VERIFIER.split(" ");
-  const candidates = [
-    ["/tmp/ntivenv/bin/nti-conformance"],
-    [process.env.PYTHON ?? "python3", "-m", "nti_conformance"],
-  ];
+  const configured = process.env.NTI_PYTHON_VERIFIER;
+  const candidates: string[][] = configured
+    ? [configured.split(" ")]
+    : [
+        ["/tmp/ntivenv/bin/nti-conformance"],
+        [process.env.PYTHON ?? "python3", "-m", "nti_conformance"],
+      ];
   for (const candidate of candidates) {
     try {
-      const command = [...candidate, "--help"];
-      execFileSync(command[0]!, command.slice(1), { stdio: "ignore" });
+      const usage = execFileSync(candidate[0]!, [...candidate.slice(1), "--help"], { stdio: "pipe" }).toString();
+      if (!usage.includes("--receipt")) {
+        if (configured) throw new Error(`NTI_PYTHON_VERIFIER=${configured} does not print the verifier's usage`);
+        continue;
+      }
       return candidate;
-    } catch {
+    } catch (error) {
+      if (configured) throw error;
       continue;
     }
   }

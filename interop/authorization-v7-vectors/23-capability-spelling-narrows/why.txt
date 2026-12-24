@@ -1,0 +1,1 @@
+the draft admits `capability` and `capabilities` for the same set, so a chain that uses the other spelling attenuates. Refusing it would fail a producer who read the alternative the draft offers, and that is a false failure rather than a security control

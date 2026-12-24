@@ -1,0 +1,1 @@
+`amount_max` is an inclusive bound, so 400 is inside 400. The case exists because an off-by-one in the comparison is invisible until someone writes it down

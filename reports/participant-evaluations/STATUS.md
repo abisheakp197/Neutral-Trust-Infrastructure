@@ -1,13 +1,17 @@
-# Participant deliverables — status, 2026-12-24
+# Participant deliverables — status
 
-Repository `main` at `9fb9f98` when this was assembled. Six participants have material in
+> **Superseded for delivery decisions by [`FINAL_DELIVERY_STATUS.md`](FINAL_DELIVERY_STATUS.md)**
+> (checked 2026-12-15). This page is the state on 2026-12-24 and is kept as the record of that
+> review; the delivery page says what is sendable now, what is stale, and what blocks a send.
+
+Assembled 2026-12-24 from `main` at `9fb9f98`. Six participants have material in
 `reports/participant-evaluations/`. Five replies are drafted and **none has been sent**; no
 participant has agreed to anything, and nothing here is an endorsement or an adoption by either
 side.
 
 | Participant | What they asked for, or what was owed | What is in the directory | Ran here? | Sent? |
 | --- | --- | --- | --- | --- |
-| EMILIA (Laura) | "same order, evaluated twice: authority at signing vs at acceptance" | Two policy files over one set of signed artefacts: PASS and FAIL, plus an INCONCLUSIVE when the withdrawal time is unknown. 8 tests. | Yes — 8/8 pass, transcripts stored | No |
+| EMILIA (Laura) | "same order, evaluated twice: authority at signing vs at acceptance" | Two policy files over one set of signed artefacts: PASS and FAIL, plus an INCONCLUSIVE when the withdrawal time is unknown. 14 tests (8 when written). | Yes — 14/14 pass on 2026-12-15, transcripts stored | No |
 | REHT Research Group (Njål) | reciprocal test of their #161 finding | Reproduction on their bytes, an 11-case matrix on `main` and on PyPI `0.5.1`, source-vs-tag measurement, classification, proposed normative wording, options with compatibility costs | Yes — 11/11 agree on `main`; the wheel refuses 5 of them with exit 64 | No |
 | Buzz / Hive Life | run their instrument against `live-93f2777cbd38.json` | Seven documented commands, exact published transcript, 6 PASS / 2 INDETERMINATE, `REVERIFY: PASS` | Yes — all seven exit 0, digest reproduces | No |
 | SynomosAI (Xinghua Zhao) | inclusion-proof ordering ambiguity | Ten-case matrix on one real anchor through Python and TypeScript, a lenient reading written out to show the cost, a portable negative vector, proposed spec text | Yes — both implementations agree on all ten; no divergence found | No |

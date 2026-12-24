@@ -116,3 +116,33 @@ still explains itself: a replayed transcript proves the words did not change, no
 right.
 
 Results are in `results-source-0.6.0.json` beside the 0.5.1 run.
+
+## Re-run against the current tree (2026-12-15)
+
+The matrix still holds: **11 agree, 0 disagree**, `nti-conformance 0.6.0`, results in
+`results-a5513c1.json`. It is beside `results-source-0.6.0.json` because
+`results-source-main.json` — the file this letter referred to as the `main` run — reports
+`nti_conformance_version: 0.5.1` under the label `source-main`: it was written before the 0.6.0
+work and no longer describes `main`. The stale file is left in place rather than rewritten.
+
+One thing has changed in substance, and it is your case. `nti.receipt.pq/7` adds an authority
+question and a signed authority-state input, and `--require-authorized-execution` makes the
+verifier answer it. Measured on `inputs/njal-c2-signed-over-mutation.json`, the gate-signed mutated
+effect:
+
+| Invocation | Verdict | Exit |
+| :--- | :--- | :--- |
+| default (the `/5` claim) | `PASS` | 0 |
+| `--require-authorized-execution` | `INCONCLUSIVE` | 2 |
+
+with the first line of the reason being
+
+```
+not_established authority_validity: the receipt carries no authority object: nothing states who authorised the effect
+```
+
+So your sentence — a gate can sign a receipt over a manipulated effect and the verifier returns
+PASS — is now true only of the invocation that does not ask the question. When it is asked, the
+verifier will not say PASS about a receipt that never names an authoriser. That is your Invariant 2
+conceded in the only way a verifier can concede it: the reference is still opt-in, but the opt-in
+now exists, is one flag, and prints the dimensions standing between the receipt and the claim.

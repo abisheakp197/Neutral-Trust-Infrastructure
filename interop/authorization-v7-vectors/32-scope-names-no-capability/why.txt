@@ -1,0 +1,1 @@
+a scope that names no capability grants none. Reading it as `any capability` would make a grant with only a money bound into an unbounded authorisation of every operation

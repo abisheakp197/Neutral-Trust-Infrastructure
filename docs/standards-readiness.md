@@ -9,7 +9,7 @@ full is not a standard; it is a packet ready to be examined.
 
 | # | Gap | Where it lives | State | What is still missing |
 |---|---|---|---|---|
-| 1 | Independent second implementation | `interop/second-implementation`, `tests/three-domain-interop/test_second_implementation.py` | Two implementations agree on canonicalisation, Merkle trees and seven receipt cases, in CI | A third implementer who is not the author |
+| 1 | Independent second implementation | `interop/second-implementation`, `tests/three-domain-interop/test_second_implementation.py`, `packages/nti-verify-ts`, `interop/differential-fuzz` | Two implementations agree on canonicalisation, Merkle trees, seven receipt cases, 32 authorization vector cases and 200 generated authorization cases; the fuzz sweep disagreed five times before it was fixed, twice on real authorization defects | A third implementer who is not the author |
 | 2 | HSM-backed key management | `nti_domain/keys_hsm.py`, `tests/test_keys_hsm.py` | PKCS#11 signing inside a token with a non-extractable key, tested against SoftHSM 2.6.1; post-quantum keys behind a signing service | A hardware module, and a token that offers ML-DSA-87 |
 | 3 | Mutual TLS | `nti_domain/service.py`, `test_mutual_tls.py` | Server requires a client certificate the CA signed, and binds its CN to the producer | Certificate lifecycle: issuance, rotation, revocation |
 | 4 | Distributed receiver state | `nti_domain/state_postgres.py`, `test_state_postgres.py` | Two receivers on one database accept a receipt exactly once, proven from two processes | A second database, replication, and a documented failure model for partitioning |
@@ -36,7 +36,8 @@ Neither would have been found by reading the specification again.
 
     .venv/bin/python -m pytest packages/nti-three-domain/tests -q        # 126
     .venv/bin/python -m pytest tests/three-domain-interop -q             # 52
-    .venv/bin/python -m pytest packages/nti-conformance/tests -q         # 79
+    .venv/bin/python -m pytest packages/nti-conformance/tests -q         # 328
+    .venv/bin/python tools/fuzz/differential_authorization.py --cases 200 --seed 20261215
     .venv/bin/python -m pytest integrations/agentic-datacenter -q        # 81
 
 The token tests need `softhsm2` and its PKCS#11 module; the shared-state tests
@@ -49,7 +50,10 @@ satisfied requirement.
 
 * **One author.** Every implementation, the specification and the tests have one
   author. A second implementation written by the same person is weaker evidence
-  than it looks, and this page says so rather than counting it twice.
+  than it looks, and this page says so rather than counting it twice. The
+  differential fuzzer narrows this: a shared misreading survives it, but a
+  disagreement between two readings of one paragraph does not. Five disagreements
+  in the first 40-case sweep is the measure of how much it does not cover.
 * **Scope vocabulary.** `/5` evaluates one scope member and reports the rest as
   unevaluated, which is honest and also narrow. A reviewer will ask for more, and
   inventing semantics now would be worse than leaving the gap visible.

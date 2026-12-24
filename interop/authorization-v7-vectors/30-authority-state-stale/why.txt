@@ -1,0 +1,1 @@
+the statement says what was true until 09:30 and the question is about 09:59:30. A statement that has stopped describing the present is not evidence about the present, and `next_update` is the field that lets a receiver say so out loud

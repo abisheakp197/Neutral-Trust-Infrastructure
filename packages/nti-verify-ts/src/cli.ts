@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { parseStrict } from "./json-strict.ts";
 import { sha256Hex } from "./merkle.ts";
+import { parseInstant } from "./authorization.ts";
 import { DuplicateKeyError, JsonSyntaxError, EXIT_MALFORMED, EXIT_USAGE, VERSION, verify } from "./verify.ts";
 
 function usage(message?: string): never {
@@ -18,7 +19,7 @@ function usage(message?: string): never {
       "       [--profile nti.wimse.interop/3] [--max-status-age 300]\n" +
       "       [--mode local|high-assurance] [--trust-store file] [--anchor-state file] [--json]\n" +
       "       [--keyring file] [--authorizer-key hex|file] [--policy-file file]\n" +
-      "       [--admission file] [--authority-state file]\n" +
+      "       [--admission file] [--authority-state file]...\n" +
       "       [--policy NAME] [--evaluate-at RFC3339] [--signer-key-id sha256:...]\n" +
       "       [--expected-payload-hash sha256:...] [--max-delegation-depth N]\n" +
       "       [--require-authorized-execution]\n" +
@@ -64,7 +65,7 @@ function main(argv: string[]): number {
   let authorizerKey: string | undefined;
   let policyFile: string | undefined;
   let admission: string | undefined;
-  let authorityState: string | undefined;
+  const authorityStates: string[] = [];
   let policy: string | undefined;
   let evaluateAt: string | undefined;
   let signerKeyId: string | undefined;
@@ -114,7 +115,9 @@ function main(argv: string[]): number {
         admission = next();
         break;
       case "--authority-state":
-        authorityState = next();
+        // Repeatable: a receiver may hold several statements about one grant,
+        // and the verifier says which one it read.
+        authorityStates.push(next());
         break;
       case "--policy":
         policy = next();
@@ -171,9 +174,20 @@ function main(argv: string[]): number {
   }
   if (policyFile) options.policyDocument = parseStrict(readJsonFile(policyFile)) as never;
   if (admission) options.admission = parseStrict(readJsonFile(admission)) as never;
-  if (authorityState) options.snapshotDocument = parseStrict(readJsonFile(authorityState));
+  if (authorityStates.length === 1) options.snapshotDocument = parseStrict(readJsonFile(authorityStates[0]!));
+  if (authorityStates.length > 1) {
+    options.snapshotDocuments = authorityStates.map((path) => parseStrict(readJsonFile(path)));
+  }
   if (policy) options.policy = policy;
-  if (evaluateAt) options.evaluateAt = evaluateAt;
+  if (evaluateAt) {
+    // A mistyped instant is a usage error, not an absent one: reading it as
+    // absent turns a typo into an INCONCLUSIVE that looks like an evidence gap.
+    if (parseInstant(evaluateAt) === null) {
+      usage(`--evaluate-at ${JSON.stringify(evaluateAt)} is not an RFC 3339 instant with an offset`);
+      process.exit(EXIT_USAGE);
+    }
+    options.evaluateAt = evaluateAt;
+  }
   if (signerKeyId) options.signerKeyId = signerKeyId;
   if (expectedPayloadHash) options.expectedPayloadHash = expectedPayloadHash;
   if (maxDepth !== undefined) options.maxDepth = maxDepth;

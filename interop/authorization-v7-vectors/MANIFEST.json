@@ -42,8 +42,8 @@
   },
   {
    "name": "09-revocation-statement-unbound",
-   "verdict": "FAIL",
-   "why": "the receiver is handed a different statement from the one the grant commits to: a revocation answer is only evidence if it is the answer that was bound"
+   "verdict": "INCONCLUSIVE",
+   "why": "the receiver is handed a different statement from the one the grant commits to. A revocation answer is only evidence if it is the answer that was bound, so the question is unanswered rather than contradicted: a substituted statement proves nothing about the grant, and FAIL would say the grant was dead. The substitution is named in the evidence list, and with no statement of record the receipt cannot reach PASS"
   },
   {
    "name": "10-revocation-evidence-missing",
@@ -104,6 +104,61 @@
    "name": "21-grant-subject-mismatch",
    "verdict": "FAIL",
    "why": "the grant was issued to org:example:finance and the agent that acted is not it: without subject_id this question could not be asked at all"
+  },
+  {
+   "name": "22-link-introduces-capability",
+   "verdict": "FAIL",
+   "why": "the grant names no capability, so it grants none; the link names transfers:write and the action asks for it. Both dimensions contradict: the chain invents authority, and the effective scope names no capability the action could be inside"
+  },
+  {
+   "name": "23-capability-spelling-narrows",
+   "verdict": "PASS",
+   "why": "the draft admits `capability` and `capabilities` for the same set, so a chain that uses the other spelling attenuates. Refusing it would fail a producer who read the alternative the draft offers, and that is a false failure rather than a security control"
+  },
+  {
+   "name": "24-link-key-belongs-to-another-principal",
+   "verdict": "FAIL",
+   "why": "the link says it is issued by org:example:ops and the receiver's keyring registers its signing key to org:example:elsewhere. A signature proves a key, not a name; when the receiver knows whose key it is, the two must agree"
+  },
+  {
+   "name": "25-link-signature-forged",
+   "verdict": "FAIL",
+   "why": "the receiver holds the key and the signature does not verify under it. That is a forgery, not a missing document: an unkeyed link is a gap, a wrong signature is a failure"
+  },
+  {
+   "name": "26-link-schema-unreadable",
+   "verdict": "INCONCLUSIVE",
+   "why": "the link declares a schema this rule set does not implement. What comes after an unreadable link is unknown, including where the chain ends, so the question is unanswered rather than refused"
+  },
+  {
+   "name": "27-amount-at-the-boundary",
+   "verdict": "PASS",
+   "why": "`amount_max` is an inclusive bound, so 400 is inside 400. The case exists because an off-by-one in the comparison is invisible until someone writes it down"
+  },
+  {
+   "name": "28-unicode-capability-and-parameter",
+   "verdict": "PASS",
+   "why": "a capability name and a parameter value outside ASCII, carried through canonical JSON and compared for equality. The Python and TypeScript canonicalisers differ on non-BMP keys, so this case is also a small warning that equality is not a string comparison everywhere"
+  },
+  {
+   "name": "29-revocation-after-issuance",
+   "verdict": "FAIL",
+   "why": "the grant committed to one statement's hash, and the authority later published a revocation that cannot carry that hash. A statement that names this grant and is signed by the key the grant calls its authoriser is bound to it too, so the revocation is reachable. Without that second binding a revocation could never be observed after issuance"
+  },
+  {
+   "name": "30-authority-state-stale",
+   "verdict": "INCONCLUSIVE",
+   "why": "the statement says what was true until 09:30 and the question is about 09:59:30. A statement that has stopped describing the present is not evidence about the present, and `next_update` is the field that lets a receiver say so out loud"
+  },
+  {
+   "name": "31-two-statements-latest-wins",
+   "verdict": "FAIL",
+   "why": "two statements signed by the authority, both bound to this grant: one records no revocation at 18:00 and one records a withdrawal at 19:00. The latest issued_at is the statement of record, so the later withdrawal speaks. A receiver that held only the earlier one would reach the other answer, which is why a statement may carry next_update"
+  },
+  {
+   "name": "32-scope-names-no-capability",
+   "verdict": "FAIL",
+   "why": "a scope that names no capability grants none. Reading it as `any capability` would make a grant with only a money bound into an unbounded authorisation of every operation"
   }
  ],
  "generator": "tools/vectors/make_authorization_v7_vectors.py",

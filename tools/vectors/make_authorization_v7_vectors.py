@@ -76,7 +76,7 @@ def resign(sk, block: dict, key: str) -> dict:
     return block
 
 
-def snapshot(*, revoked_at=None, issued_at=STATE_ISSUED_AT) -> dict:
+def snapshot(*, revoked_at=None, issued_at=STATE_ISSUED_AT, next_update=None) -> dict:
     body = {
         "schema": "nti.authority-state/1",
         "authorizer_id": AUTHORIZER,
@@ -85,6 +85,8 @@ def snapshot(*, revoked_at=None, issued_at=STATE_ISSUED_AT) -> dict:
         "revoked_at": revoked_at,
         "issued_at": issued_at,
     }
+    if next_update is not None:
+        body["next_update"] = next_update
     body["signature"] = {"alg": ALG, "key_id": GRANT_ID, "value": sign(GRANT_SK, body)}
     return body
 
@@ -195,18 +197,21 @@ def receipt_(
     status_block=None,
     acceptance=None,
 ) -> dict:
+    action = {
+        "actor": actor,
+        "signer_id": ORG,
+        "capability_id": capability,
+        "capability_token_ref": "auth:" + sha256_hex(b"token"),
+        "parameters": parameters,
+        "payload_hash": payload,
+    }
+    if actor is None:
+        del action["actor"]
     body = {
         "schema": "nti.receipt.pq/7",
         "receipt_id": "8f14e45f-ceea-467a-9c1e-0000000000%d" % (len(CASES) + 1),
         "issued_at": ISSUED_AT,
-        "action": {
-            "actor": actor,
-            "signer_id": ORG,
-            "capability_id": capability,
-            "capability_token_ref": "auth:" + sha256_hex(b"token"),
-            "parameters": parameters,
-            "payload_hash": payload,
-        },
+        "action": action,
         "decision": decision,
         "observed_status": status_block
         if status_block is not None
@@ -277,7 +282,7 @@ CASES: list[dict] = []
 
 
 def case(name, *, receipt_doc, expect, why, keyring=None, policy_doc=None, admission_doc=None,
-         state=None, args=None):
+         state=None, states=None, args=None):
     CASES.append(
         {
             "name": name,
@@ -288,6 +293,7 @@ def case(name, *, receipt_doc, expect, why, keyring=None, policy_doc=None, admis
             "policy": policy_doc,
             "admission": admission_doc,
             "state": state,
+            "states": states,
             "args": args or [],
         }
     )
@@ -517,13 +523,16 @@ def build() -> None:
         "09-revocation-statement-unbound",
         receipt_doc=receipt_(authority_block=auth09, delegation=[one09]),
         expect={
-            "verdict": "FAIL",
-            "exit": 1,
-            "authorized_execution": "contradicted",
-            "dimensions": {"revocation_status": "contradicted"},
+            "verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "authorized_execution": "not_established",
+            "dimensions": {"revocation_status": "not_established"},
         },
-        why="the receiver is handed a different statement from the one the grant commits to: a "
-            "revocation answer is only evidence if it is the answer that was bound",
+        why="the receiver is handed a different statement from the one the grant commits to. A "
+            "revocation answer is only evidence if it is the answer that was bound, so the question "
+            "is unanswered rather than contradicted: a substituted statement proves nothing about "
+            "the grant, and FAIL would say the grant was dead. The substitution is named in the "
+            "evidence list, and with no statement of record the receipt cannot reach PASS",
         keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
         policy_doc=policy(),
         admission_doc=admission(),
@@ -850,6 +859,300 @@ def build() -> None:
     )
 
 
+    # 22 -- a link introduces a capability the grant never carried.
+    doc22 = policy(require_delegation_attestation=False)
+    auth22 = authority(state_ref=live_ref, scope={"amount_max": 5000}, policy_doc=doc22)
+    wide22 = link(parent_id=auth22["authorization_id"],
+                  scope={"capability": "transfers:write", "amount_max": 100})
+    case(
+        "22-link-introduces-capability",
+        receipt_doc=receipt_(authority_block=auth22, delegation=[wide22], capability="transfers:write", actor=ACTOR),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted", "capability_validity": "contradicted"},
+        },
+        why="the grant names no capability, so it grants none; the link names transfers:write and the "
+            "action asks for it. Both dimensions contradict: the chain invents authority, and the "
+            "effective scope names no capability the action could be inside",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc22,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 23 -- the same chain written with the other capability spelling.
+    doc23 = policy(require_delegation_attestation=False)
+    auth23 = authority(state_ref=live_ref, policy_doc=doc23)
+    same23 = link(parent_id=auth23["authorization_id"],
+                  scope={"capabilities": ["reports:read"], "amount_max": 1000})
+    case(
+        "23-capability-spelling-narrows",
+        receipt_doc=receipt_(authority_block=auth23, delegation=[same23]),
+        expect={
+            "verdict": "PASS",
+            "exit": 0,
+            "authorized_execution": "established",
+            "dimensions": {"delegation_validity": "established", "capability_validity": "established"},
+        },
+        why="the draft admits `capability` and `capabilities` for the same set, so a chain that uses the "
+            "other spelling attenuates. Refusing it would fail a producer who read the alternative the "
+            "draft offers, and that is a false failure rather than a security control",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc23,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 24 -- the link names one principal and its key belongs to another.
+    doc24 = policy(require_delegation_attestation=False)
+    auth24 = authority(state_ref=live_ref, policy_doc=doc24)
+    moved24 = link(parent_id=auth24["authorization_id"], issuer_key=SPARE_ID)
+    moved24["signature"] = {"alg": ALG, "key_id": SPARE_ID, "value": sign(SPARE_SK, {k: v for k, v in moved24.items() if k != "signature"})}
+    keyring24 = keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK), (SPARE_PK, SPARE_SK))
+    keyring24["keys"] = [
+        {**entry, "identity": "org:example:elsewhere"} if entry["key_id"] == SPARE_ID else entry
+        for entry in keyring24["keys"]
+    ] + [{"key_id": OPS_ID, "public_key": OPS_PK.hex(), "identity": OPS}]
+    case(
+        "24-link-key-belongs-to-another-principal",
+        receipt_doc=receipt_(authority_block=auth24, delegation=[moved24]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted"},
+        },
+        why="the link says it is issued by org:example:ops and the receiver's keyring registers its "
+            "signing key to org:example:elsewhere. A signature proves a key, not a name; when the "
+            "receiver knows whose key it is, the two must agree",
+        keyring=keyring24,
+        policy_doc=doc24,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 25 -- the link's key is known and its signature is wrong.
+    doc25 = policy(require_delegation_attestation=False)
+    auth25 = authority(state_ref=live_ref, policy_doc=doc25)
+    forged25 = link(parent_id=auth25["authorization_id"])
+    forged25["signature"] = {"alg": ALG, "key_id": OPS_ID, "value": "00" * 64}
+    case(
+        "25-link-signature-forged",
+        receipt_doc=receipt_(authority_block=auth25, delegation=[forged25]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted"},
+        },
+        why="the receiver holds the key and the signature does not verify under it. That is a forgery, "
+            "not a missing document: an unkeyed link is a gap, a wrong signature is a failure",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc25,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 26 -- a link this verifier cannot read.
+    doc26 = policy(require_delegation_attestation=False)
+    auth26 = authority(state_ref=live_ref, policy_doc=doc26)
+    odd26 = link(parent_id=auth26["authorization_id"])
+    odd26["schema"] = "nti.delegation/0"
+    odd26 = resign(OPS_SK, odd26, OPS_ID)
+    case(
+        "26-link-schema-unreadable",
+        receipt_doc=receipt_(authority_block=auth26, delegation=[odd26]),
+        expect={
+            "verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "authorized_execution": "not_established",
+            "dimensions": {"delegation_validity": "not_established"},
+        },
+        why="the link declares a schema this rule set does not implement. What comes after an unreadable "
+            "link is unknown, including where the chain ends, so the question is unanswered rather than "
+            "refused",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc26,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 27 -- the action sits exactly on the narrowed bound.
+    doc27 = policy(require_delegation_attestation=False)
+    auth27 = authority(state_ref=live_ref, policy_doc=doc27)
+    exact27 = link(parent_id=auth27["authorization_id"], scope={"capability": "reports:read", "amount_max": 400})
+    case(
+        "27-amount-at-the-boundary",
+        receipt_doc=receipt_(authority_block=auth27, delegation=[exact27]),
+        expect={
+            "verdict": "PASS",
+            "exit": 0,
+            "authorized_execution": "established",
+            "dimensions": {"capability_validity": "established"},
+        },
+        why="`amount_max` is an inclusive bound, so 400 is inside 400. The case exists because an "
+            "off-by-one in the comparison is invisible until someone writes it down",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc27,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 28 -- a capability and a parameter that are not ASCII.
+    unicode_cap = "ドキュメント:読み取り"
+    unicode_params = {"amount": 400, "resource": "report:2027-q1", "region": "日本"}
+    doc28 = policy(require_delegation_attestation=False)
+    unicode_payload = sha256_hex(canonical_bytes(unicode_params))
+    auth28 = authority(
+        state_ref=live_ref,
+        scope={"capability": unicode_cap, "amount_max": 5000, "region_one_of": ["eu", "日本"]},
+        policy_doc=doc28,
+        approved=unicode_payload,
+    )
+    case(
+        "28-unicode-capability-and-parameter",
+        receipt_doc=receipt_(
+            authority_block=auth28,
+            delegation=[],
+            capability=unicode_cap,
+            parameters=unicode_params,
+            payload=unicode_payload,
+            actor=OPS,
+        ),
+        expect={
+            "verdict": "PASS",
+            "exit": 0,
+            "authorized_execution": "established",
+            "dimensions": {"capability_validity": "established"},
+        },
+        why="a capability name and a parameter value outside ASCII, carried through canonical JSON and "
+            "compared for equality. The Python and TypeScript canonicalisers differ on non-BMP keys, so "
+            "this case is also a small warning that equality is not a string comparison everywhere",
+        keyring=keyring_document((GATE_PK, GATE_SK)),
+        policy_doc=doc28,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 29 -- the authority revokes after the grant was issued.
+    doc29 = policy(require_delegation_attestation=False)
+    placeholder29 = snapshot()
+    auth29 = authority(state_ref=snapshot_ref(placeholder29), policy_doc=doc29)
+    revoked29 = snapshot(revoked_at="2027-05-01T09:59:00Z", issued_at="2027-05-01T18:00:00Z")
+    revoked29["authorization_id"] = auth29["authorization_id"]
+    revoked29 = resign(GRANT_SK, revoked29, GRANT_ID)
+    case(
+        "29-revocation-after-issuance",
+        receipt_doc=receipt_(authority_block=auth29, delegation=[link(parent_id=auth29["authorization_id"])]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"revocation_status": "contradicted"},
+        },
+        why="the grant committed to one statement's hash, and the authority later published a revocation "
+            "that cannot carry that hash. A statement that names this grant and is signed by the key the "
+            "grant calls its authoriser is bound to it too, so the revocation is reachable. Without that "
+            "second binding a revocation could never be observed after issuance",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc29,
+        admission_doc=admission(),
+        state=revoked29,
+        args=BASE_ARGS,
+    )
+
+    # 30 -- the statement had stopped describing the present.
+    doc30 = policy(require_delegation_attestation=False)
+    stale30 = snapshot()
+    stale30["next_update"] = "2027-05-01T09:30:00Z"
+    stale30 = resign(GRANT_SK, stale30, GRANT_ID)
+    auth30 = authority(state_ref=snapshot_ref(stale30), policy_doc=doc30)
+    case(
+        "30-authority-state-stale",
+        receipt_doc=receipt_(authority_block=auth30, delegation=[link(parent_id=auth30["authorization_id"])]),
+        expect={
+            "verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "authorized_execution": "not_established",
+            "dimensions": {"revocation_status": "not_established", "evaluation_time_validity": "not_established"},
+        },
+        why="the statement says what was true until 09:30 and the question is about 09:59:30. A "
+            "statement that has stopped describing the present is not evidence about the present, and "
+            "`next_update` is the field that lets a receiver say so out loud",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc30,
+        admission_doc=admission(),
+        state=stale30,
+        args=BASE_ARGS,
+    )
+
+    # 31 -- the receiver holds two of the authority's statements, the later one
+    # recording a withdrawal that happened after the grant was issued.
+    doc31 = policy(require_delegation_attestation=False)
+    auth31 = authority(state_ref=live_ref, policy_doc=doc31)
+    later31 = snapshot(revoked_at="2027-05-01T09:59:00Z", issued_at="2027-05-01T19:00:00Z")
+    later31["authorization_id"] = auth31["authorization_id"]
+    later31 = resign(GRANT_SK, later31, GRANT_ID)
+    args31 = [
+        "--require-authorized-execution",
+        "--signer-key-id", GATE_ID,
+        "--keyring", "keyring.json",
+        "--policy-file", "policy.json",
+        "--admission", "admission.json",
+        "--authority-state", "authority-state-0.json",
+        "--authority-state", "authority-state-1.json",
+    ]
+    case(
+        "31-two-statements-latest-wins",
+        receipt_doc=receipt_(authority_block=auth31, delegation=[link(parent_id=auth31["authorization_id"])]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"revocation_status": "contradicted"},
+        },
+        why="two statements signed by the authority, both bound to this grant: one records no revocation "
+            "at 18:00 and one records a withdrawal at 19:00. The latest issued_at is the statement of "
+            "record, so the later withdrawal speaks. A receiver that held only the earlier one would "
+            "reach the other answer, which is why a statement may carry next_update",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc31,
+        admission_doc=admission(),
+        states=[live, later31],
+        args=args31,
+    )
+
+    # 32 -- the grant's scope bounds something but names no capability.
+    doc32 = policy(require_delegation_attestation=False)
+    auth32 = authority(state_ref=live_ref, scope={"amount_max": 5000}, policy_doc=doc32)
+    case(
+        "32-scope-names-no-capability",
+        receipt_doc=receipt_(authority_block=auth32, delegation=[], actor=OPS),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"capability_validity": "contradicted"},
+        },
+        why="a scope that names no capability grants none. Reading it as `any capability` would make a "
+            "grant with only a money bound into an unbounded authorisation of every operation",
+        keyring=keyring_document((GATE_PK, GATE_SK)),
+        policy_doc=doc32,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+
 def write() -> None:
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -873,6 +1176,10 @@ def write() -> None:
         if entry["state"] is not None:
             (directory / "authority-state.json").write_text(
                 json.dumps(entry["state"], indent=1, sort_keys=True) + "\n"
+            )
+        for index, document in enumerate(entry.get("states") or []):
+            (directory / f"authority-state-{index}.json").write_text(
+                json.dumps(document, indent=1, sort_keys=True) + "\n"
             )
         (directory / "gate.pub").write_text(GATE_PK.hex() + "\n")
         (directory / "receipt.pub").write_text(GATE_PK.hex() + "\n")

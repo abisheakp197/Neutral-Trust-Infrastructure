@@ -491,6 +491,8 @@ interface Options {
   admission?: Obj;
   /** A signed statement about the grant's window and revocation. */
   snapshotDocument?: unknown;
+  /** More than one statement about the same grant; each is loaded and verified. */
+  snapshotDocuments?: unknown[];
   policy?: string;
   evaluateAt?: string;
   signerKeyId?: string;
@@ -765,17 +767,23 @@ function finishAuthorization(
   signatureVerdict: string | null,
 ): void {
   const integrity = checks.integrityVerdict;
-  const keyring = options.keyring === undefined ? { keys: {}, problems: [] as string[] } : loadKeyring(options.keyring);
+  const keyring =
+    options.keyring === undefined
+      ? { keys: {} as Record<string, Uint8Array>, identities: {} as Record<string, string>, problems: [] as string[] }
+      : loadKeyring(options.keyring);
   for (const problem of keyring.problems) checks.authority.undecidable.push(`keyring: ${problem}`);
   const keys = keyring.keys;
   const verifySignature = (alg: string, key: Uint8Array, sigHex: string, message: Uint8Array): boolean =>
     signatureVerifies(alg, key, sigHex, message);
-  const loaded =
-    options.snapshotDocument === undefined ? null : loadSnapshot(options.snapshotDocument, keys, verifySignature);
-  if (loaded !== null && !loaded.verified) {
-    checks.authority.notes.push(`authority state is not verified and was not read as evidence: ${loaded.why}`);
+  const documents =
+    options.snapshotDocuments ?? (options.snapshotDocument === undefined ? [] : [options.snapshotDocument]);
+  const snapshots = documents.map((document) => loadSnapshot(document, keys, verifySignature));
+  for (const loaded of snapshots) {
+    if (!loaded.verified) {
+      checks.authority.notes.push(`authority state is not verified and was not read as evidence: ${loaded.why}`);
+    }
   }
-  const snapshot = loaded !== null && loaded.verified ? loaded : null;
+  const verified = snapshots.filter((loaded) => loaded.verified);
   const authorization = evaluateAuthorization(receipt as never, {
     integrity,
     signatureVerdict,
@@ -783,7 +791,9 @@ function finishAuthorization(
     verifier: verifySignature,
     policy: options.policy ?? null,
     evaluateAt: options.evaluateAt ?? null,
-    snapshot,
+    snapshot: verified.length === 1 ? verified[0]! : null,
+    snapshots: verified,
+    identities: keyring.identities,
     policyDocument: options.policyDocument ?? null,
     admission: options.admission ?? null,
     signerKeyId: options.signerKeyId ?? null,

@@ -63,7 +63,10 @@ def cases() -> list[Path]:
 def python_run(case: Path, capsys) -> tuple[int, dict]:
     expected = json.loads((case / "expected.json").read_text(encoding="utf-8"))
     args = ["--receipt", str(case / "receipt.json"), "--public-key", str(case / "receipt.pub"), "--json"]
-    args += [str(case / item) if item in LOCAL_FILES else item for item in expected.get("args", [])]
+    args += [
+        str(case / item) if item in LOCAL_FILES or (case / item).is_file() else item
+        for item in expected.get("args", [])
+    ]
     code = cli.main(args)
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     return code, out
@@ -85,7 +88,10 @@ def node_run(case: Path) -> tuple[int, dict]:
         item = args[index]
         value = args[index + 1] if index + 1 < len(args) else None
         if item.startswith("--") and value is not None and not value.startswith("--"):
-            command += [item, str(case / value) if value in LOCAL_FILES else value]
+            command += [
+                item,
+                str(case / value) if value in LOCAL_FILES or (case / value).is_file() else value,
+            ]
             index += 2
             continue
         command.append(item)
@@ -131,3 +137,34 @@ def test_a_receipt_the_two_disagree_about_would_be_reported() -> None:
     _, node = node_run(case)
     node["claims"]["dimensions"]["delegation_validity"]["state"] = "contradicted"
     assert node["claims"]["dimensions"]["delegation_validity"]["state"] != "established"
+
+
+@needs_node
+def test_random_receipts_agree_with_the_other_implementation() -> None:
+    """The written vectors are the cases we thought of; this is the rest.
+
+    `tools/fuzz/differential_authorization.py` builds coherent receipts, breaks
+    one thing in each, signs them, and runs both verifiers. A handful run here so
+    a regression cannot land quietly; the full sweep is a manual command because
+    each case signs with ML-DSA-87 and costs about half a second per verifier.
+    """
+    fuzz = ROOT / "tools" / "fuzz" / "differential_authorization.py"
+    if not fuzz.is_file():
+        pytest.skip("the differential fuzzer is not in this checkout")
+    completed = subprocess.run(
+        [
+            str(ROOT / ".venv" / "bin" / "python"),
+            str(fuzz),
+            "--cases",
+            "6",
+            "--seed",
+            "20261215",
+            "--out",
+            str(Path("/tmp") / "nti-fuzz-smoke"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        cwd=ROOT,
+    )
+    assert completed.returncode == 0, completed.stdout[-4000:] + completed.stderr[-2000:]

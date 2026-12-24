@@ -574,6 +574,7 @@ def evaluate(
     admission_policy: dict | None = None,
     policy_document: dict | None = None,
     max_depth: int = 0,
+    identities: dict[str, str] | None = None,
 ) -> Report:
     """Fill in every dimension, then let the caller decide what to do with it."""
     report = Report(policy=policy)
@@ -640,6 +641,7 @@ def evaluate(
             admission_policy=admission_policy,
             policy_document=policy_document,
             max_depth=max_depth,
+            identities=identities,
         )
     if schema in PRE_DECISION_SCHEMAS:
         # These revisions carry no decision, no observed status and no authority
@@ -659,6 +661,18 @@ def evaluate(
 
     instant, source = resolve_instant(receipt, policy, evaluate_at)
     report.instant = _fmt(instant) if instant else None
+    # `/5` and `/6` read one statement. Ordering several is a rule those
+    # revisions do not state, so a receiver that hands several over gets a gap
+    # rather than a verifier picking one and calling it the answer.
+    if isinstance(authority_state, (list, tuple)):
+        if len(authority_state) == 1:
+            authority_state = authority_state[0]
+        else:
+            report.undecidable.append(
+                f"{len(authority_state)} authority-state statements were supplied and schema "
+                f"{schema!r} states no rule for ordering them; nti.receipt.pq/7 does"
+            )
+            authority_state = None
     _status_consistency(report, receipt, instant)
     _expected_effect(report, receipt, expected_payload_hash)
     if verifier is None:
@@ -690,6 +704,13 @@ class AuthorityState:
     authorizer_id: str | None
     verified: bool
     why: str
+    # Which key signed it. Without this, "a statement about this grant" cannot be
+    # distinguished from "a statement signed by anyone the receiver happens to
+    # hold a key for".
+    signer_key_id: str | None = None
+    # When this statement stops being a description of the present. A statement
+    # with no next_update is read as current whenever it was issued.
+    next_update: datetime | None = None
 
 
 def load_authority_state(path, verifier, public_key: bytes | None, keys: dict | None = None) -> AuthorityState:
@@ -714,6 +735,10 @@ def load_authority_state(path, verifier, public_key: bytes | None, keys: dict | 
         authorizer_id=document.get("authorizer_id"),
         verified=False,
         why="",
+        signer_key_id=document.get("signature", {}).get("key_id")
+        if isinstance(document.get("signature"), dict)
+        else None,
+        next_update=parse_instant(document.get("next_update")),
     )
     signature = document.get("signature") if isinstance(document.get("signature"), dict) else {}
     if public_key is None and keys:

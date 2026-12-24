@@ -1,0 +1,1 @@
+two statements signed by the authority, both bound to this grant: one records no revocation at 18:00 and one records a withdrawal at 19:00. The latest issued_at is the statement of record, so the later withdrawal speaks. A receiver that held only the earlier one would reach the other answer, which is why a statement may carry next_update

@@ -1,1 +1,1 @@
-the receiver is handed a different statement from the one the grant commits to: a revocation answer is only evidence if it is the answer that was bound
+the receiver is handed a different statement from the one the grant commits to. A revocation answer is only evidence if it is the answer that was bound, so the question is unanswered rather than contradicted: a substituted statement proves nothing about the grant, and FAIL would say the grant was dead. The substitution is named in the evidence list, and with no statement of record the receipt cannot reach PASS

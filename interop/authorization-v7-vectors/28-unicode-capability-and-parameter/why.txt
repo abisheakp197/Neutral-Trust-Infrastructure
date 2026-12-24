@@ -1,0 +1,1 @@
+a capability name and a parameter value outside ASCII, carried through canonical JSON and compared for equality. The Python and TypeScript canonicalisers differ on non-BMP keys, so this case is also a small warning that equality is not a string comparison everywhere

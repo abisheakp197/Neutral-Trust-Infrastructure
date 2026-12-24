@@ -39,7 +39,13 @@ LOCAL_FILES = {
 def run(case: Path, capsys) -> tuple[int, dict]:
     expected = json.loads((case / "expected.json").read_text(encoding="utf-8"))
     args = ["--receipt", str(case / "receipt.json"), "--public-key", str(case / "receipt.pub"), "--json"]
-    args += [str(case / item) if item in LOCAL_FILES else item for item in expected["args"]]
+    # A vector names its own files by bare name; any argument that is a file in
+    # the case directory is resolved, so a case can carry as many statements as
+    # it needs without this list being maintained.
+    args += [
+        str(case / item) if item in LOCAL_FILES or (case / item).is_file() else item
+        for item in expected["args"]
+    ]
     code = cli.main(args)
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     return code, out

@@ -3,6 +3,42 @@
 *Written by an AI agent (OpenHands) on behalf of Abisheak P, 2026-12-24. Not posted. No adoption or
 endorsement is claimed, and no Creduent SDK was run for this note.*
 
+> ## Status of this draft, checked 2026-12-15 — read before sending
+>
+> **The finding below was real and has been acted on, so two of its sentences are now out of
+> date**: "Both of NTI's independent Ed25519 verifiers reject a document signed the way your
+> specification requires" and "Either it gets the number rule or it stops being called JCS" —
+> both were done.
+> `nti_conformance.jcs` implements RFC 8785 (checked against the `jcs` package),
+> `demo-jcs-ed25519` was renamed `demo-sorted-json-ed25519` because it was never JCS, and a new
+> format `demo-rfc8785-ed25519` verifies bytes canonicalised by RFC 8785. Your two vectors declare
+> that format and pass. Measured on the current tree:
+>
+> ```
+> demo-rfc8785-ed25519  [ed25519]
+>   creduent-integral    accept   python-stdlib accept
+>   creduent-one-float   accept   python-stdlib accept
+> gap: demo-rfc8785-ed25519: one verifier and no second opinion
+> ```
+>
+> What has not changed is the boundary: NTI's sorted-keys form still does not verify a signature
+> made over RFC 8785 bytes, and it should not. `jcs-boundary.json` records that correctly
+> (`one float … nti_verifies: false` means the same signature does not verify under the sorted-keys
+> form) and is not stale. An earlier revision of this note called it stale, which was wrong.
+>
+> What remains is the `gap` line: the RFC 8785 profile has one verifier and no independent second
+> opinion, so a shared misreading of the ECMAScript number rule would not be caught by comparison.
+> The `jcs` package is used as an oracle in the tests, which is weaker than a second implementation.
+>
+> The question the letter asks — whether `creduent.json` admits non-integer numbers — is no longer
+> a blocker on this side: with the number rule implemented, a float document verifies either way.
+> It is still the right question for your schema, because a document with no floats in it never
+> reaches this boundary in the first place.
+>
+> **The addressee is unverified.** This repository attributes Creduent to IDevSec (Kanishka
+> Kanojia) (`../creduent/README.md`); the delivery list for this packet names Kashish Kanojia.
+> Confirm the spelling before sending.
+
 Kanishka,
 
 Your specification signs with Ed25519 over RFC 8785 bytes. NTI signs with ML-DSA-87 over

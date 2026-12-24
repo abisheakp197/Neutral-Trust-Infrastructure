@@ -1,0 +1,5 @@
+e2c9731622dc0da70b69604b3cd673f04d41f096086bc5cc046b587e20d2c6e6  ../../vaid/vectors/ed25519-attestation.json
+1e67380f0e7c505cc5e267c9c8ba8c698ff2dc64bf354c98b43cc661fe271677  ../../vaid/vectors/ed25519-attestation.canonical
+4f48b8ecc0a2b4cccf41a5bf16b2797f0a22ff493773c4a7998d619636b73030  ../../vaid/vectors/ed25519.pub
+c55573e4ae84be9f4e8663725ec8d21c3869c9e838573f4a21e737f08715cf7b  ../../vaid/vectors/ed25519-receipt.json
+b1231724834e9da6baed2652047cf491401a263c20a41abd0ed9264bc3fbe7be  ../../vaid/vectors/ed25519-receipt-classical-profile.json

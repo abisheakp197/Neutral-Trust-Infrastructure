@@ -1,0 +1,21 @@
+{
+ "args": [
+  "--require-authorized-execution",
+  "--signer-key-id",
+  "sha256:8e66c075780f8195025976eeb17e7233d15d9d0bb9e72625b09fbd1f360a5e93",
+  "--keyring",
+  "keyring.json",
+  "--policy-file",
+  "policy.json",
+  "--admission",
+  "admission.json",
+  "--authority-state",
+  "authority-state.json"
+ ],
+ "authorized_execution": "contradicted",
+ "dimensions": {
+  "delegation_validity": "contradicted"
+ },
+ "exit": 1,
+ "verdict": "FAIL"
+}

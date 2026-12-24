@@ -227,6 +227,7 @@ python3 python_tests/test_python_sdk.py
 * [Implementation Status & Audit Log](IMPLEMENTATION_STATUS.md)
 * [NTI-1 Specification & LFDT Lab Proposal](https://github.com/abisheakp197/nti-spec) — the normative specification and the proposal to host it as a Linux Foundation Decentralized Trust (LFDT) Lab.
 * [Release Process & Verification](RELEASE.md) — how releases are built, signed with Sigstore, and verified.
+* [Participant evaluations](reports/participant-evaluations/FINAL_DELIVERY_STATUS.md) — what each external participant asked for, what was run in response, and what is not claimed. Start here if you were sent a pointer to this repository to evaluate it.
 * [Adopters](ADOPTERS.md) — organizations and individuals building on or reviewing NTI.
 
 ---

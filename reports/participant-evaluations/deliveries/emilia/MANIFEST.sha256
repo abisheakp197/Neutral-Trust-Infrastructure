@@ -1,0 +1,14 @@
+a2dd2ee83e5d5ce90d5a06b1e4fb8ba09b8f652673bc339da4b57628ca6b0ccf  ../../emilia/bundles/authority.json
+dff3d79c986f27d333b6fd1e7b51cadd2e0247b3ff105030c46c0f18ff6751be  ../../emilia/bundles/keys/company.pub
+a1dc71b20c252cae15baf3c9060e92065d77653b37569dfe87734c15193360af  ../../emilia/bundles/keys/gate.pub
+e07ddf1c82620ae4f1bcbbe12dd1cc22f37196ebc7827fbc4e63f62fbf134a6f  ../../emilia/bundles/order.json
+6984c662cbd507381d9e94a46451a1416d0d4d2d60682bdcd3baca1585cc89b2  ../../emilia/bundles/receipt-acceptance.json
+0d8d43f6f6a09c5c8ec0d5bd214967e3d84e2be3aae100e5c3dd063d8f9ee34b  ../../emilia/bundles/receipt-signing.json
+3c5ce809a43a199dc30fe8def17920488997e6274cc437df4453ae5a523a7645  ../../emilia/bundles/revocation.json
+153bed1bec7a96b1561c52c37ed1525f57405b7deb32831b94b08edcf4315d41  ../../emilia/bundles-missing-when/authority.json
+cf0054511ae33e73037bd23cdd997bd5e0a25a2d61791fd86d98bd57967a6d0c  ../../emilia/bundles-missing-when/keys/company.pub
+4fcb9b236793b19ab71292d3013d5a82ae5e77bf5f43699a2d85baa81f060e2e  ../../emilia/bundles-missing-when/keys/gate.pub
+e07ddf1c82620ae4f1bcbbe12dd1cc22f37196ebc7827fbc4e63f62fbf134a6f  ../../emilia/bundles-missing-when/order.json
+0d93d22dea67f53d24fe8abccef1b771048960ea7c64cd87e24eb29e52a068ec  ../../emilia/bundles-missing-when/receipt-acceptance.json
+53d368e3d0bcdf19e0a3def907baa3f6c15c2b64791bcd9fb4d5e7efcaca0b90  ../../emilia/bundles-missing-when/receipt-signing.json
+907eb55aebba5f037c67114825e29c42da64283c49de25d9c3fad6d26e33e670  ../../emilia/bundles-missing-when/revocation.json

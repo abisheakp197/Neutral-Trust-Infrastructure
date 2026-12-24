@@ -772,6 +772,7 @@ def check_receipt(
     policy_document: dict | None = None,
     admission_policy: dict | None = None,
     max_depth: int = 0,
+    identities: dict[str, str] | None = None,
 ) -> Checks:
     """Check a receipt and report each layer separately.
 
@@ -809,6 +810,7 @@ def check_receipt(
         policy_document=policy_document,
         admission_policy=admission_policy,
         max_depth=max_depth,
+        identities=identities,
     )
     checks.authorization = report
     checks.require_authorized_execution = require_authorized_execution or receipt.get("schema") == V6
@@ -1221,7 +1223,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--authority-state",
         metavar="PATH",
-        help=f"a signed statement about an authority's window and revocation ({authz.AUTHORITY_STATE_SCHEMA})",
+        action="append",
+        help=f"a signed statement about an authority's window and revocation ({authz.AUTHORITY_STATE_SCHEMA}); "
+        "repeat it to supply several statements about the same grant",
     )
     parser.add_argument(
         "--authorizer-key",
@@ -1333,8 +1337,9 @@ def main(argv: list[str] | None = None) -> int:
     authorizer_key = _read_key(args.authorizer_key) if args.authorizer_key else None
     authority_state = None
     keys: dict[str, bytes] = {}
+    identities: dict[str, str] = {}
     if args.keyring:
-        keys, keyring_problems = authz_v7.load_keyring(args.keyring)
+        keys, identities, keyring_problems = authz_v7.load_keyring(args.keyring)
         for problem in keyring_problems:
             print(f"note: {args.keyring}: {problem}", file=sys.stderr)
     if authorizer_key is not None and args.keyring is None:
@@ -1343,23 +1348,25 @@ def main(argv: list[str] | None = None) -> int:
         keys.setdefault("sha256:" + authz.sha256_hex(authorizer_key), authorizer_key)
 
     if args.authority_state:
-        try:
-            authority_state = authz.load_authority_state(
-                args.authority_state,
-                lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body),
-                authorizer_key,
-                keys,
-            )
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"error: {args.authority_state}: {exc}", file=sys.stderr)
-            return EXIT_USAGE
-        if not authority_state.verified:
-            # An unverified snapshot is not evidence, and treating it as if it
-            # were would be the exact failure this file exists to avoid.
-            print(
-                f"note: authority state {args.authority_state} is not verified: {authority_state.why}",
-                file=sys.stderr,
-            )
+        authority_state = []
+        for path in args.authority_state:
+            try:
+                loaded = authz.load_authority_state(
+                    path,
+                    lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body),
+                    authorizer_key,
+                    keys,
+                )
+            except (OSError, json.JSONDecodeError) as exc:
+                print(f"error: {path}: {exc}", file=sys.stderr)
+                return EXIT_USAGE
+            if not loaded.verified:
+                # An unverified snapshot is not evidence, and treating it as if it
+                # were would be the exact failure this file exists to avoid.
+                print(f"note: authority state {path} is not verified: {loaded.why}", file=sys.stderr)
+                continue
+            authority_state.append(loaded)
+        if not authority_state:
             authority_state = None
     if args.policy == authz.POLICY_INSTANT and not args.evaluate_at:
         print(
@@ -1452,6 +1459,7 @@ def main(argv: list[str] | None = None) -> int:
                     policy_document=policy_document,
                     admission_policy=admission_policy,
                     max_depth=args.max_delegation_depth,
+                    identities=identities,
                 ),
             )
             for receipt in receipts

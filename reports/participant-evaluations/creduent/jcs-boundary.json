@@ -1,5 +1,5 @@
 {
- "jcs_interpreter": "/workspace/nti/.venv/bin/python",
+ "jcs_interpreter": ".venv/bin/python",
  "public_key_hex": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
  "results": {
   "integral": {

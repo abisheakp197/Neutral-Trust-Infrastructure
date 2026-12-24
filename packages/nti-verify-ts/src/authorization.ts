@@ -88,6 +88,10 @@ export interface Snapshot {
   issuedAt: Date | null;
   verified: boolean;
   why: string;
+  /** Which key signed it: a statement signed by someone else is not this authority's word. */
+  signerKeyId: string | null;
+  /** When it stops describing the present. Absent means "read as current". */
+  nextUpdate: Date | null;
 }
 
 export interface Inputs {
@@ -98,6 +102,10 @@ export interface Inputs {
   policy?: string | null;
   evaluateAt?: string | null;
   snapshot?: Snapshot | null;
+  /** Several statements about the same grant. `snapshot` is the one-statement case. */
+  snapshots?: Snapshot[] | null;
+  /** Key id to principal, as the receiver's keyring registers it. */
+  identities?: Record<string, string> | null;
   policyDocument?: Record<string, unknown> | null;
   admission?: Record<string, unknown> | null;
   signerKeyId?: string | null;
@@ -166,13 +174,15 @@ export function policyDigest(document: Record<string, unknown>): string {
 
 export function loadKeyring(document: unknown): {
   keys: Record<string, Uint8Array>;
+  identities: Record<string, string>;
   problems: string[];
 } {
   const keys: Record<string, Uint8Array> = {};
+  const identities: Record<string, string> = {};
   const problems: string[] = [];
   const root = obj(document);
   if (root.schema !== KEYRING_SCHEMA) {
-    return { keys, problems: [`keyring does not declare schema ${KEYRING_SCHEMA}`] };
+    return { keys, identities, problems: [`keyring does not declare schema ${KEYRING_SCHEMA}`] };
   }
   const entries = Array.isArray(root.keys) ? root.keys : [];
   entries.forEach((entry, index) => {
@@ -194,8 +204,13 @@ export function loadKeyring(document: unknown): {
       return;
     }
     keys[id] = material;
+    const identity = text(item.identity);
+    if (identity !== undefined && identity !== "") identities[id] = identity;
+    else if (item.identity !== undefined && item.identity !== null) {
+      problems.push(`keyring entry ${index} identity is not a non-empty string`);
+    }
   });
-  return { keys, problems };
+  return { keys, identities, problems };
 }
 
 export function loadSnapshot(
@@ -210,6 +225,8 @@ export function loadSnapshot(
     issuedAt: parseInstant(root.issued_at),
     verified: false,
     why: "",
+    signerKeyId: text(obj(root.signature).key_id) ?? null,
+    nextUpdate: parseInstant(root.next_update),
   };
   if (root.schema !== AUTHORITY_STATE_SCHEMA) {
     snapshot.why = `authority state declares schema ${show(root.schema)}, expected ${AUTHORITY_STATE_SCHEMA}`;
@@ -244,6 +261,56 @@ function capabilitySet(value: unknown): Set<string> {
   if (typeof value === "string") out.add(value);
   else if (Array.isArray(value)) for (const item of value) if (typeof item === "string") out.add(item);
   return out;
+}
+
+/** The capabilities a scope grants. `capability` and `capabilities` are one set. */
+function scopeCapabilities(scope: Record<string, unknown>): Set<string> {
+  const out = capabilitySet(scope.capability);
+  for (const name of capabilitySet(scope.capabilities)) out.add(name);
+  return out;
+}
+
+/** Why a scope's capability member cannot be read, or null when it can. */
+function malformedCapability(scope: Record<string, unknown>): string | null {
+  for (const key of ["capability", "capabilities"]) {
+    if (!(key in scope)) continue;
+    const value = scope[key];
+    if (typeof value === "string") continue;
+    if (Array.isArray(value) && value.every((item) => typeof item === "string")) continue;
+    return `scope['${key}'] is ${show(value)}, which is neither a capability name nor a list of them`;
+  }
+  return null;
+}
+
+/**
+ * Constraint keys this verifier has no rule for, read from the scope alone.
+ *
+ * A property of the scope, not of the action: a receiver that refuses
+ * unevaluable constraints is refusing a grant carrying a rule it cannot check,
+ * whether or not this action supplied the parameter that rule reads.
+ */
+function unevaluableConstraints(scope: unknown): string[] {
+  if (scope === null || typeof scope !== "object" || Array.isArray(scope)) return [];
+  return Object.keys(obj(scope))
+    .filter(
+      (key) =>
+        key !== "capability" &&
+        key !== "capabilities" &&
+        !key.endsWith("_max") &&
+        !key.endsWith("_min") &&
+        !key.endsWith("_one_of"),
+    )
+    .sort();
+}
+
+/** The capability an action asks for, under any spelling the draft allows. */
+export function actionCapability(action: unknown): string | null {
+  const block = obj(action);
+  for (const key of ["capability", "capability_id", "capability_uri"]) {
+    const value = text(block[key]);
+    if (value !== undefined && value !== "") return value;
+  }
+  return null;
 }
 
 function narrows(key: string, parent: unknown, child: unknown): { ok: boolean; why: string } {
@@ -296,8 +363,27 @@ export function scopeCovers(parent: unknown, child: unknown): { ok: boolean; pro
   }
   const outer = obj(parent);
   const inner = obj(child);
+  for (const [scope, name] of [
+    [outer, "parent"],
+    [inner, "child"],
+  ] as const) {
+    const why = malformedCapability(scope);
+    if (why !== null) {
+      return { ok: false, problems: [`the ${name} scope's capability field cannot be read: ${why}`] };
+    }
+  }
   const problems: string[] = [];
+  const parents = scopeCapabilities(outer);
+  const children = scopeCapabilities(inner);
+  const outside = [...children].filter((name) => !parents.has(name));
+  if (outside.length > 0) {
+    problems.push(
+      `the child grants ${JSON.stringify(outside.sort())}, which the parent does not grant` +
+        (parents.size === 0 ? " (the parent names no capability, so it grants none)" : ""),
+    );
+  }
   for (const [key, parentValue] of Object.entries(outer)) {
+    if (key === "capability" || key === "capabilities") continue;
     if (!(key in inner)) {
       problems.push(`the child drops '${key}', which the parent bounded: dropping a bound widens the grant`);
       continue;
@@ -329,16 +415,26 @@ export function scopeAdmits(
       evidence: [],
     };
   }
+  const unreadable = malformedCapability(shape);
+  if (unreadable !== null) {
+    return {
+      state: NOT_ESTABLISHED,
+      reasons: [`the grant's scope cannot be read: ${unreadable}`],
+      unevaluated: [],
+      evidence: [],
+    };
+  }
   const violations: string[] = [];
   const unknowns: string[] = [];
   const evidence: string[] = [];
-  const names =
-    capabilitySet(shape.capability).size > 0
-      ? capabilitySet(shape.capability)
-      : capabilitySet(shape.capabilities);
+  const names = scopeCapabilities(shape);
 
   if (names.size === 0) {
-    unknowns.push("the grant names no capability, so the action's capability is not bounded by it");
+    // A scope that names no capability grants none: the action asks for one the
+    // grant does not cover, which the receipt's own evidence contradicts.
+    violations.push(
+      `the grant names no capability, so it grants none; the action asks for ${show(capabilityId)}`,
+    );
   } else if (capabilityId === null) {
     unknowns.push("the action names no capability_id, so the grant's capability cannot be compared");
   } else if (names.has(capabilityId)) {
@@ -401,6 +497,8 @@ export interface ChainVerdict {
   evidence: string[];
   terminalSubject: string | null;
   terminalScope: Record<string, unknown> | null;
+  /** Signing keys the receiver's keyring does not bind to a principal. */
+  unboundKeys: string[];
 }
 
 export function verifyChain(
@@ -412,6 +510,8 @@ export function verifyChain(
     instant: Date | null;
     actor: string | null;
     maxDepth: number;
+    identities?: Record<string, string>;
+    requireIdentities?: boolean;
   },
 ): ChainVerdict {
   const empty = (state: State, reasons: string[]): ChainVerdict => ({
@@ -420,6 +520,7 @@ export function verifyChain(
     evidence: [],
     terminalSubject: null,
     terminalScope: obj(authority.scope),
+    unboundKeys: [],
   });
   if (!Array.isArray(delegation)) {
     return empty(NOT_ESTABLISHED, ["the receipt carries no delegation array"]);
@@ -439,6 +540,18 @@ export function verifyChain(
   const evidence: string[] = [];
   const failures: string[] = [];
   const gaps: string[] = [];
+  const unbound: string[] = [];
+  // Set when a link cannot be read at all. Nothing after it is known, including
+  // where the chain ends, so no later question can be answered from position.
+  let unreadable = false;
+  const done = (state: State, reasons: string[]): ChainVerdict => ({
+    state,
+    reasons,
+    evidence,
+    terminalSubject: expectedIssuer,
+    terminalScope: obj(parentScope),
+    unboundKeys: unbound,
+  });
   let parentScope: unknown = authority.scope;
   let parentExpiry = parseInstant(authority.expires_at);
   let expectedIssuer: string = subject;
@@ -454,7 +567,8 @@ export function verifyChain(
     }
     if (link.schema !== DELEGATION_SCHEMA) {
       gaps.push(`${where} declares schema ${show(link.schema)}, not ${DELEGATION_SCHEMA}`);
-      continue;
+      unreadable = true;
+      break;
     }
     if (text(link.issuer_id) !== expectedIssuer) {
       failures.push(
@@ -471,7 +585,8 @@ export function verifyChain(
     const linkSubject = text(link.subject_id);
     if (linkSubject === undefined || linkSubject === "") {
       gaps.push(`${where} names no subject_id`);
-      continue;
+      unreadable = true;
+      break;
     }
     if (seen.has(linkSubject)) {
       failures.push(
@@ -487,6 +602,7 @@ export function verifyChain(
         `${where} is signed by ${show(keyId)}, and the receiver has supplied no key under that id`,
       );
     } else {
+      const signerKeyId = keyId as string;
       const body: Record<string, unknown> = {};
       for (const [name, value] of Object.entries(link)) if (name !== "signature") body[name] = value;
       if (!options.verifier(text(signature.alg) ?? "", key, text(signature.value) ?? "", canonicalBytes(body as never))) {
@@ -494,6 +610,17 @@ export function verifyChain(
         break;
       }
       evidence.push(`${where}: signature verifies under ${keyId}`);
+      // A verified signature says which key signed. It does not say whose key
+      // it is. When the keyring answers that, the answer must agree with the
+      // name the link asserts, or one of the two is wrong.
+      const registered = options.identities?.[signerKeyId];
+      if (registered !== undefined && registered !== text(link.issuer_id)) {
+        failures.push(
+          `${where} is issued by ${show(link.issuer_id)} and signed under ${JSON.stringify(keyId)}, which this receiver's keyring registers to ${JSON.stringify(registered)}: the key does not belong to the principal the link names`,
+        );
+        break;
+      }
+      if (registered === undefined && !unbound.includes(signerKeyId)) unbound.push(signerKeyId);
     }
     const attenuation = scopeCovers(parentScope, link.scope);
     if (!attenuation.ok) {
@@ -530,43 +657,28 @@ export function verifyChain(
     parentExpiry = linkExpiry;
   }
 
-  if (failures.length > 0) {
-    return {
-      state: CONTRADICTED,
-      reasons: failures,
-      evidence,
-      terminalSubject: expectedIssuer,
-      terminalScope: obj(parentScope),
-    };
+  if (failures.length > 0) return done(CONTRADICTED, failures);
+  if (unreadable) return done(NOT_ESTABLISHED, gaps);
+  if (options.actor === null && delegation.length > 0) {
+    gaps.push(
+      "the receipt records no actor, so where the chain must end cannot be checked: the authority may have reached someone other than the principal that acted",
+    );
+    return done(NOT_ESTABLISHED, gaps);
   }
   if (options.actor !== null && expectedIssuer !== options.actor) {
-    return {
-      state: CONTRADICTED,
-      reasons: [
-        `the chain ends at ${JSON.stringify(expectedIssuer)} and the action was taken by ${JSON.stringify(options.actor)}: the authority did not reach the principal that acted`,
-      ],
-      evidence,
-      terminalSubject: expectedIssuer,
-      terminalScope: obj(parentScope),
-    };
+    return done(CONTRADICTED, [
+      `the chain ends at ${JSON.stringify(expectedIssuer)} and the action was taken by ${JSON.stringify(options.actor)}: the authority did not reach the principal that acted`,
+    ]);
   }
-  if (gaps.length > 0) {
-    return {
-      state: NOT_ESTABLISHED,
-      reasons: gaps,
-      evidence,
-      terminalSubject: expectedIssuer,
-      terminalScope: obj(parentScope),
-    };
+  if (options.requireIdentities === true && unbound.length > 0) {
+    gaps.push(
+      "this receiver requires every signer's key to be bound to a principal, and the keyring binds none to " +
+        JSON.stringify([...unbound].sort()),
+    );
   }
+  if (gaps.length > 0) return done(NOT_ESTABLISHED, gaps);
   evidence.unshift(`chain of ${delegation.length} link(s) ends at ${JSON.stringify(expectedIssuer)}`);
-  return {
-    state: ESTABLISHED,
-    reasons: [],
-    evidence,
-    terminalSubject: expectedIssuer,
-    terminalScope: obj(parentScope),
-  };
+  return done(ESTABLISHED, []);
 }
 
 export function leavesV4(receipt: Record<string, unknown>): string[] {
@@ -600,6 +712,116 @@ export function rootFor(schema: string, receipt: Record<string, unknown>): strin
 // ---------------------------------------------------------------------------
 // The evaluator.
 // ---------------------------------------------------------------------------
+
+/**
+ * Which received statement about the grant is the one of record.
+ *
+ * The same rule the Python evaluator applies, written separately: a statement
+ * is evidence when it verifies, hashes to the reference the grant names, and
+ * was issued at or after the instant being judged. Among those, the latest
+ * `issued_at` speaks, because it is the authority's latest signed word on its
+ * own grant. Two that share an instant and disagree cannot be ordered, so they
+ * contradict rather than being resolved by argument order.
+ */
+export interface RevocationEvidence {
+  selected: Snapshot | null;
+  considered: number;
+  discarded: string[];
+  conflict: string | null;
+}
+
+/**
+ * Whether a statement is about *this* grant by identity rather than by hash.
+ *
+ * A content address binds one exact statement and freezes it, so a revocation
+ * published after the grant cannot carry the hash the grant committed to. The
+ * second binding is the pair the grant itself names: the statement says which
+ * grant it is about, and the key that signed it is the key the grant calls its
+ * authoriser.
+ */
+function bindsToGrant(state: Snapshot, authority: Record<string, unknown>): { ok: boolean; why: string } {
+  const named = text(state.document.authorization_id);
+  if (named === undefined || named === "") return { ok: false, why: "it names no authorization_id" };
+  if (named !== text(authority.authorization_id)) {
+    return { ok: false, why: `it names grant ${named} and the receipt carries ${show(authority.authorization_id)}` };
+  }
+  const issuer = text(authority.authorizer_id);
+  if (state.document.authorizer_id !== undefined && issuer !== undefined && state.document.authorizer_id !== issuer) {
+    return { ok: false, why: `it is issued by ${show(state.document.authorizer_id)} and the grant was issued by ${issuer}` };
+  }
+  const expected = text(authority.authorizer_key_id);
+  if (expected === undefined || state.signerKeyId !== expected) {
+    return {
+      ok: false,
+      why: `it is signed under ${show(state.signerKeyId)} and the grant names ${show(expected)} as its authoriser`,
+    };
+  }
+  return { ok: true, why: "" };
+}
+
+function selectAuthorityStates(
+  states: Snapshot[],
+  instant: Date | null,
+  reference: string,
+  authority: Record<string, unknown> | null,
+): RevocationEvidence {
+  const discarded: string[] = [];
+  const candidates: Array<{ issued: Date; state: Snapshot }> = [];
+  states.forEach((state, index) => {
+    const label = `statement[${index}]`;
+    if (!state.verified) {
+      discarded.push(`${label} is not verified: ${state.why}`);
+      return;
+    }
+    const body: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(state.document)) if (name !== "signature") body[name] = value;
+    const bound = "sha256:" + sha256Hex(canonicalBytes(body as never));
+    if (bound !== reference) {
+      const binds = authority === null ? { ok: false, why: "" } : bindsToGrant(state, authority);
+      if (!binds.ok) {
+        discarded.push(
+          `${label} hashes to ${bound} and the grant names ${reference}` +
+            (binds.why === "" ? "" : `, and it does not name the grant: ${binds.why}`),
+        );
+        return;
+      }
+    }
+    if (state.nextUpdate !== null && instant !== null && instant.getTime() > state.nextUpdate.getTime()) {
+      discarded.push(
+        `${label} was good until ${fmt(state.nextUpdate)} and the instant is ${fmt(instant)}: it had stopped describing the present`,
+      );
+      return;
+    }
+    if (state.issuedAt === null) {
+      discarded.push(`${label} carries no readable issued_at`);
+      return;
+    }
+    if (instant !== null && state.issuedAt.getTime() < instant.getTime()) {
+      discarded.push(
+        `${label} was issued at ${fmt(state.issuedAt)}, before the instant ${fmt(instant)}: it cannot say what was true at that instant`,
+      );
+      return;
+    }
+    candidates.push({ issued: state.issuedAt, state });
+  });
+  if (candidates.length === 0) return { selected: null, considered: states.length, discarded, conflict: null };
+
+  candidates.sort((a, b) => a.issued.getTime() - b.issued.getTime());
+  const latest = candidates[candidates.length - 1]!;
+  const tied = candidates.filter((item) => item.issued.getTime() === latest.issued.getTime());
+  const wordings = new Set(tied.map((item) => (item.state.revokedAt ? fmt(item.state.revokedAt) : "no revocation")));
+  if (wordings.size > 1) {
+    return {
+      selected: latest.state,
+      considered: states.length,
+      discarded,
+      conflict:
+        `${tied.length} statements signed by the authority were issued at ${fmt(latest.issued)} and ` +
+        `disagree about whether the grant was revoked: ${JSON.stringify([...wordings].sort())}`,
+    };
+  }
+  return { selected: latest.state, considered: states.length, discarded, conflict: null };
+}
 
 function resolveInstant(
   receipt: Record<string, unknown>,
@@ -757,10 +979,21 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
   let resolved = resolveInstant(receipt, policyName, inputs.evaluateAt ?? null);
   report.instant = resolved.instant === null ? null : fmt(resolved.instant);
 
+  const revocationReference = (): string => text(authority.revocation_ref) ?? "";
+
+  const revocationEvidence = (): RevocationEvidence =>
+    selectAuthorityStates(
+      inputs.snapshots ?? (inputs.snapshot ? [inputs.snapshot] : []),
+      resolved.instant,
+      revocationReference(),
+      authority,
+    );
+
   const buildTime = (): unknown => {
     const status = obj(receipt.observed_status);
     const acceptance = obj(receipt.acceptance);
-    const snapshot = inputs.snapshot ?? null;
+    const evidence = revocationEvidence();
+    const snapshot = evidence.selected;
     const present: Record<string, unknown> = {
       "receipt.issued_at": receipt.issued_at ?? null,
       "observed_status.recorded_at": status.recorded_at ?? null,
@@ -781,6 +1014,12 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
         .filter(([, value]) => value === null)
         .map(([name]) => name),
       verification_time_used: false,
+      authority_state: {
+        supplied: evidence.considered,
+        selected_issued_at: snapshot?.issuedAt ? fmt(snapshot.issuedAt) : null,
+        conflict: evidence.conflict,
+        not_evidence: evidence.discarded,
+      },
     };
   };
   report.time = buildTime();
@@ -937,6 +1176,8 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
       keys: inputs.keys,
       instant: resolved.instant,
       actor: text(action.actor) ?? null,
+      identities: inputs.identities ?? undefined,
+      requireIdentities: obj(inputs.admission).require_key_identity === true,
       maxDepth: inputs.maxDepth && inputs.maxDepth > 0 ? inputs.maxDepth : DEFAULT_MAX_DEPTH,
     });
     if (chain.state === ESTABLISHED) {
@@ -979,7 +1220,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
       }
     }
     if (parametersMatch) {
-      scopeVerdict = scopeAdmits(effective, text(action.capability_id) ?? null, parameters);
+      scopeVerdict = scopeAdmits(effective, actionCapability(action), parameters);
       set(
         "capability_validity",
         scopeVerdict.state,
@@ -992,80 +1233,59 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
       else if (scopeVerdict.state === NOT_ESTABLISHED) report.undecidable.push(...scopeVerdict.reasons);
     }
 
-    const reference = text(authority.revocation_ref);
-    const snapshot = inputs.snapshot ?? null;
-    if (reference === undefined || reference === "") {
+    const reference = revocationReference();
+    const evidence = revocationEvidence();
+    const snapshot = evidence.selected;
+    const evidenceLines = [`revocation_ref=${reference}`];
+    for (const line of evidence.discarded) evidenceLines.push(`not evidence: ${line}`);
+    if (reference === "") {
       set(
         "revocation_status",
         NOT_ESTABLISHED,
         "the grant names no revocation_ref, so no signed statement can be bound to it",
       );
-    } else if (snapshot === null) {
+    } else if (resolved.instant === null) {
+      set(
+        "revocation_status",
+        NOT_ESTABLISHED,
+        "the grant names a statement and there is no instant to read its revocation against",
+        evidenceLines,
+      );
+    } else if (evidence.considered === 0) {
       set(
         "revocation_status",
         NOT_ESTABLISHED,
         "no signed authority-state statement was supplied, so the receiver has nothing to read that the issuer did not write",
-        [`revocation_ref=${reference}`],
+        evidenceLines,
       );
       report.undecidable.push("no authority-state statement was supplied for the revocation question");
-    } else if (!snapshot.verified) {
+    } else if (evidence.conflict !== null) {
+      set("revocation_status", CONTRADICTED, evidence.conflict);
+      report.failures.push(evidence.conflict);
+    } else if (snapshot === null) {
       set(
         "revocation_status",
         NOT_ESTABLISHED,
-        `the authority-state statement is not verified: ${snapshot.why}`,
-        [`revocation_ref=${reference}`],
+        "none of the supplied statements can answer whether the grant was live: " +
+          (evidence.discarded.join("; ") || "no statement qualified as evidence"),
+        evidenceLines,
       );
-      report.undecidable.push(`authority-state statement is unverified: ${snapshot.why}`);
+      report.undecidable.push("no supplied authority-state statement qualifies as evidence");
     } else {
-      const body: Record<string, unknown> = {};
-      for (const [name, value] of Object.entries(snapshot.document)) {
-        if (name !== "signature") body[name] = value;
-      }
-      const bound = "sha256:" + sha256Hex(canonicalBytes(body as never));
-      if (bound !== reference) {
-        set(
-          "revocation_status",
-          CONTRADICTED,
-          "the authority-state statement is not the one the grant names",
-          [`revocation_ref=${reference}`, `supplied=${bound}`],
-        );
-        report.failures.push(
-          `authority.revocation_ref is ${reference} and the supplied statement hashes to ${bound}`,
-        );
-      } else if (resolved.instant === null) {
-        set(
-          "revocation_status",
-          NOT_ESTABLISHED,
-          "the statement verifies and is bound, and there is no instant to read its revocation against",
-          [`revocation_ref=${reference}`],
-        );
-      } else if (snapshot.issuedAt === null) {
-        set(
-          "revocation_status",
-          NOT_ESTABLISHED,
-          "the statement carries no readable issued_at, so what it could have known cannot be told",
-          [`revocation_ref=${reference}`],
-        );
-      } else if (snapshot.issuedAt.getTime() < resolved.instant.getTime()) {
-        set(
-          "revocation_status",
-          NOT_ESTABLISHED,
-          `the statement was issued at ${fmt(snapshot.issuedAt)}, before the instant it is read against (${fmt(resolved.instant)}): it cannot say what was true at that instant`,
-          [`revocation_ref=${reference}`],
-        );
-      } else if (snapshot.revokedAt === null) {
+      evidenceLines.push(`authority_state.issued_at=${fmt(snapshot.issuedAt)}`);
+      if (snapshot.revokedAt === null) {
         set(
           "revocation_status",
           ESTABLISHED,
-          `a statement signed by the authority, issued at ${fmt(snapshot.issuedAt)} and named by the grant, records no revocation`,
-          [`revocation_ref=${reference}`, `authority_state.issued_at=${fmt(snapshot.issuedAt)}`],
+          `the authority's statement of record, issued at ${fmt(snapshot.issuedAt)} and named by the grant, records no revocation`,
+          evidenceLines,
         );
       } else if (snapshot.revokedAt.getTime() <= resolved.instant.getTime()) {
         set(
           "revocation_status",
           CONTRADICTED,
           `the grant was withdrawn at ${fmt(snapshot.revokedAt)}, at or before the instant ${fmt(resolved.instant)}`,
-          [`revocation_ref=${reference}`, `revoked_at=${fmt(snapshot.revokedAt)}`],
+          [...evidenceLines, `revoked_at=${fmt(snapshot.revokedAt)}`],
         );
         report.failures.push(
           `authority was revoked at ${fmt(snapshot.revokedAt)}, before the instant ${fmt(resolved.instant)}`,
@@ -1075,7 +1295,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
           "revocation_status",
           ESTABLISHED,
           `the withdrawal at ${fmt(snapshot.revokedAt)} follows the instant ${fmt(resolved.instant)}: the grant was live when it was read`,
-          [`revocation_ref=${reference}`, `revoked_at=${fmt(snapshot.revokedAt)}`],
+          [...evidenceLines, `revoked_at=${fmt(snapshot.revokedAt)}`],
         );
       }
     }
@@ -1128,13 +1348,10 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
             "the policy requires a delegation attestation and the receipt carries no chain",
           );
         }
-        if (
-          typeof applied.max_delegation_depth === "number" &&
-          Array.isArray(receipt.delegation) &&
-          receipt.delegation.length > applied.max_delegation_depth
-        ) {
+        const depthLimit = numberOf(applied.max_delegation_depth);
+        if (depthLimit !== undefined && Array.isArray(receipt.delegation) && receipt.delegation.length > depthLimit) {
           problems.push(
-            `the policy allows ${applied.max_delegation_depth} delegation link(s) and the receipt carries ${receipt.delegation.length}`,
+            `the policy allows ${depthLimit} delegation link(s) and the receipt carries ${receipt.delegation.length}`,
           );
         }
         if (applied.require_revocation_evidence === true && typeof authority.revocation_ref !== "string") {
@@ -1142,10 +1359,11 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
             "the policy requires revocation evidence and the grant names no revocation_ref",
           );
         }
-        if (applied.unknown_scope_constraint === "refuse" && scopeVerdict.unevaluated.length > 0) {
+        const unevaluable = unevaluableConstraints(effective);
+        if (applied.unknown_scope_constraint === "refuse" && unevaluable.length > 0) {
           problems.push(
             "the policy refuses unevaluated scope constraints and this grant carries " +
-              [...scopeVerdict.unevaluated].sort().join(", "),
+              unevaluable.join(", "),
           );
         }
         if (appliedName !== policyName && inputs.policy === undefined) {
@@ -1341,7 +1559,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
     set("evaluation_time_validity", NOT_ESTABLISHED, resolved.why ?? "no instant could be resolved");
     report.undecidable.push(resolved.why ?? "no evaluation instant could be resolved");
   } else if (v7) {
-    const snapshot = inputs.snapshot ?? null;
+    const snapshot = revocationEvidence().selected;
     if (!authorityPresent) {
       set(
         "evaluation_time_validity",

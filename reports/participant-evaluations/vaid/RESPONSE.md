@@ -4,6 +4,29 @@
 endorsement is claimed. VAID's tooling was not run for this note; the attestation used here is
 labelled as written to VAID's documented shape, not produced by VAID.*
 
+> ## Status of this draft, checked 2026-12-15 — read before sending
+>
+> **Finding 1 below has been overtaken.** When this was written, an Ed25519-signed receipt was
+> `INCONCLUSIVE` to the released verifier and `--alg Ed25519` was exit 64. Both were real; both are
+> fixed. Measured on the current tree:
+>
+> | Invocation | Result |
+> | :--- | :--- |
+> | `--receipt vectors/ed25519-receipt.json` (classical signature under `nti.receipt.pq/4`) | `FAIL`, exit 1 — a classical signature over a document naming a post-quantum rule set is a different claim, not a weaker pass |
+> | `--receipt vectors/ed25519-receipt-classical-profile.json` | `PASS`, exit 0 — `nti.receipt.ed25519/1` |
+> | `--alg Ed25519` over the raw signature | `PASS`, exit 0 |
+>
+> So the boundary is no longer "NTI cannot check Ed25519". It is "NTI can check it, and refuses to
+> call a classical signature a post-quantum receipt". The two integration options in the README
+> stand, and the first one — bind the badge by digest — is still the one recommended for the
+> protocol. `README.md` carries the same correction; the numbered findings below are left as they
+> were written, because they are the review as it stood.
+>
+> **The addressee is unverified.** This repository attributes VAID to Solara & Associates
+> (Dmitry Sorokin) (`../vaid/README.md`), while the delivery list for this packet names Allan
+> Smeyatsky. Confirm which before this leaves the machine; nothing else in the letter depends on
+> the salutation.
+
 Dmitry,
 
 You asked what NTI can carry of a VAID badge, and where the two stop agreeing. I have written the

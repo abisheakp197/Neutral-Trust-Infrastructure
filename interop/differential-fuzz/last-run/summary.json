@@ -1,0 +1,21 @@
+{
+ "by_mutation": {
+  "add-capability-spelling": {
+   "PASS": 1
+  },
+  "statement-issued-before-instant": {
+   "INCONCLUSIVE": 1
+  },
+  "statement-names-grant-unsigned": {
+   "PASS": 1
+  }
+ },
+ "cases": 3,
+ "detail": [],
+ "disagreements": 0,
+ "seed": 99,
+ "verdicts": {
+  "INCONCLUSIVE": 1,
+  "PASS": 2
+ }
+}

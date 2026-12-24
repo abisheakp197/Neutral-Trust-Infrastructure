@@ -102,18 +102,20 @@ def policy_doc(**overrides) -> dict:
     return document
 
 
-def snapshot(revoked_at=None, issued_at=STATE_ISSUED_AT) -> dict:
-    return sign(
-        GRANT_SK,
-        {
-            "schema": "nti.authority-state/1",
-            "authorizer_id": AUTHORIZER,
-            "authorized_at": AUTHORIZED_AT,
-            "expires_at": EXPIRES_AT,
-            "revoked_at": revoked_at,
-            "issued_at": issued_at,
-        },
-    )
+def snapshot(revoked_at=None, issued_at=STATE_ISSUED_AT, authorization_id=None, next_update=None) -> dict:
+    block = {
+        "schema": "nti.authority-state/1",
+        "authorizer_id": AUTHORIZER,
+        "authorized_at": AUTHORIZED_AT,
+        "expires_at": EXPIRES_AT,
+        "revoked_at": revoked_at,
+        "issued_at": issued_at,
+    }
+    if authorization_id is not None:
+        block["authorization_id"] = authorization_id
+    if next_update is not None:
+        block["next_update"] = next_update
+    return sign(GRANT_SK, block)
 
 
 def snapshot_ref(document: dict) -> str:
@@ -423,7 +425,7 @@ def test_a_relabelled_key_is_refused_by_the_keyring(tmp_path: Path) -> None:
     }
     path = tmp_path / "keyring.json"
     path.write_text(json.dumps(document), encoding="utf-8")
-    loaded, problems = v7.load_keyring(path)
+    loaded, _identities, problems = v7.load_keyring(path)
     assert loaded == {}
     assert problems and "hashes to" in problems[0]
 
@@ -432,7 +434,7 @@ def test_a_well_formed_keyring_entry_is_accepted(tmp_path: Path) -> None:
     document = {"schema": "nti.keyring/1", "keys": [{"key_id": GRANT_ID, "public_key": GRANT_PK.hex()}]}
     path = tmp_path / "keyring.json"
     path.write_text(json.dumps(document), encoding="utf-8")
-    loaded, problems = v7.load_keyring(path)
+    loaded, _identities, problems = v7.load_keyring(path)
     assert problems == [] and loaded == {GRANT_ID: GRANT_PK}
 
 
@@ -636,3 +638,289 @@ def test_a_five_receipt_still_answers_eight_questions() -> None:
     assert set(report.as_dict()["dimensions"]) == set(authz.DIMENSIONS)
     assert "delegation_validity" not in report.as_dict()["dimensions"]
     assert report.as_dict()["rule_set"] == list(authz.DIMENSIONS)
+
+
+# --------------------------------------------------------------------------
+# Attenuation is a set rule for capabilities and a bound rule for everything
+# else. Both halves were wrong once, in opposite directions, and both were
+# reachable from a receipt a producer could plausibly write.
+# --------------------------------------------------------------------------
+
+
+def test_a_child_may_not_name_a_capability_the_grant_never_granted() -> None:
+    """A grant that names no capability grants none, so a link cannot add one.
+
+    The old rule only walked the parent's keys, so a parent whose scope carried
+    bounds and no capability accepted any capability the child named. The action
+    was then judged against the child's scope, which the chain had just declared
+    authoritative: escalation with a valid chain and a valid signature.
+    """
+    live = snapshot()
+    bare = grant(state=live, scope={"amount_max": 5000})
+    widening = link(parent=bare["authorization_id"], scope={"capability": "transfers:write", "amount_max": 100})
+    report = evaluate(receipt(bare, [widening]), state=live)
+    assert state_of(report, "delegation_validity") == authz.CONTRADICTED
+    assert "which the parent does not grant" in report.claims["delegation_validity"].basis
+    assert report.authorized_execution == authz.CONTRADICTED
+
+
+def test_a_child_may_not_name_a_capability_outside_a_named_parent_set() -> None:
+    live = snapshot()
+    authority = grant(state=live)
+    widening = link(parent=authority["authorization_id"],
+                    scope={"capability": ["reports:read", "transfers:write"], "amount_max": 100})
+    report = evaluate(receipt(authority, [widening]), state=live)
+    assert state_of(report, "delegation_validity") == authz.CONTRADICTED
+
+
+def test_the_two_capability_spellings_are_one_set() -> None:
+    """`capability` and `capabilities` are the same member, so a chain written
+    with either spelling attenuates. Refusing the other spelling would be a
+    false failure on a producer who read the draft's own alternative."""
+    live = snapshot()
+    authority = grant(state=live)
+    same = link(parent=authority["authorization_id"],
+                scope={"capabilities": ["reports:read"], "amount_max": 100})
+    report = evaluate(receipt(authority, [same]), state=live)
+    assert state_of(report, "delegation_validity") == authz.ESTABLISHED, report.claims["delegation_validity"].basis
+
+
+def test_dropping_a_capability_narrows_the_grant() -> None:
+    ok, problems = grants.scope_covers(
+        {"capability": ["reports:read", "transfers:write"], "amount_max": 5000},
+        {"capability": "reports:read", "amount_max": 5000},
+    )
+    assert ok, problems
+
+
+def test_a_scope_whose_capability_member_is_unreadable_is_a_gap() -> None:
+    verdict = grants.scope_admits({"capability": 7}, "reports:read", PARAMETERS)
+    assert verdict.state == authz.NOT_ESTABLISHED
+    assert "cannot be read" in verdict.reasons[0]
+
+
+def test_a_scope_that_names_no_capability_grants_none() -> None:
+    verdict = grants.scope_admits({"amount_max": 5000}, "reports:read", PARAMETERS)
+    assert verdict.state == authz.CONTRADICTED
+    assert "grants none" in verdict.reasons[0]
+
+
+def test_a_boolean_is_not_a_bound() -> None:
+    """`True > False` would make a nonsense bound look like a widening."""
+    ok, problems = grants.scope_covers({"amount_max": True}, {"amount_max": 1})
+    assert not ok
+    assert "not a number" in problems[0]
+
+
+def test_a_scope_that_contradicts_itself_admits_nothing() -> None:
+    verdict = grants.scope_admits(
+        {"capability": "reports:read", "amount_max": 100, "amount_min": 600}, "reports:read", {"amount": 400}
+    )
+    assert verdict.state == authz.CONTRADICTED
+    assert len(verdict.reasons) == 2
+
+
+def test_a_boundary_value_is_inside_the_bound() -> None:
+    verdict = grants.scope_admits({"capability": "reports:read", "amount_max": 400}, "reports:read", {"amount": 400})
+    assert verdict.state == authz.ESTABLISHED
+    verdict = grants.scope_admits({"capability": "reports:read", "amount_min": 400}, "reports:read", {"amount": 400})
+    assert verdict.state == authz.ESTABLISHED
+
+
+def test_one_over_the_boundary_is_outside_it() -> None:
+    verdict = grants.scope_admits({"capability": "reports:read", "amount_max": 399}, "reports:read", {"amount": 400})
+    assert verdict.state == authz.CONTRADICTED
+
+
+def test_a_float_bound_is_compared_as_a_number() -> None:
+    verdict = grants.scope_admits({"capability": "reports:read", "amount_max": 400.5}, "reports:read",
+                                  {"amount": 400})
+    assert verdict.state == authz.ESTABLISHED
+
+
+def test_a_unicode_capability_and_parameter_survive_canonicalisation() -> None:
+    scope = {"capability": "ドキュメント:読み取り", "region_one_of": ["eu", "日本"]}
+    verdict = grants.scope_admits(scope, "ドキュメント:読み取り", {"region": "日本"})
+    assert verdict.state == authz.ESTABLISHED
+
+
+# --------------------------------------------------------------------------
+# A signature says which key signed; it does not say whose key it is.
+# --------------------------------------------------------------------------
+
+
+def test_a_key_registered_to_another_principal_cannot_issue_a_link() -> None:
+    live = snapshot()
+    authority = grant(state=live, subject=OPS)
+    forged = link(parent=authority["authorization_id"], issuer=OPS, issuer_key=OTHER_ID, sk=OTHER_SK)
+    report = authz.evaluate(
+        receipt(authority, [forged]),
+        integrity="PASS",
+        authority_verdict="PASS",
+        signature_verdict="PASS",
+        keys=keys(OPS_PK, OTHER_PK, GATE_PK),
+        identities={OTHER_ID: "org:example:elsewhere"},
+        verifier=verifier,
+        policy_document=policy_doc(),
+        admission_policy=admission(),
+        authority_state=state_obj(live),
+        signer_key_id=GATE_ID,
+    )
+    assert state_of(report, "delegation_validity") == authz.CONTRADICTED
+    assert "does not belong to the principal" in report.claims["delegation_validity"].basis
+
+
+def test_a_receiver_that_requires_bound_keys_refuses_an_unbound_one() -> None:
+    live = snapshot()
+    authority = grant(state=live, subject=OPS)
+    good = link(parent=authority["authorization_id"])
+    report = authz.evaluate(
+        receipt(authority, [good]),
+        integrity="PASS",
+        authority_verdict="PASS",
+        signature_verdict="PASS",
+        keys=keys(OPS_PK, GATE_PK),
+        identities={},
+        verifier=verifier,
+        policy_document=policy_doc(),
+        admission_policy=admission(require_key_identity=True),
+        authority_state=state_obj(live),
+        signer_key_id=GATE_ID,
+    )
+    assert state_of(report, "delegation_validity") == authz.NOT_ESTABLISHED
+    assert "bound to a principal" in report.claims["delegation_validity"].basis
+
+
+def test_the_same_chain_is_established_when_the_keyring_names_the_issuer() -> None:
+    live = snapshot()
+    authority = grant(state=live, subject=OPS)
+    good = link(parent=authority["authorization_id"])
+    report = authz.evaluate(
+        receipt(authority, [good]),
+        integrity="PASS",
+        authority_verdict="PASS",
+        signature_verdict="PASS",
+        keys=keys(OPS_PK, GATE_PK),
+        identities={OPS_ID: OPS},
+        verifier=verifier,
+        policy_document=policy_doc(),
+        admission_policy=admission(require_key_identity=True),
+        authority_state=state_obj(live),
+        signer_key_id=GATE_ID,
+    )
+    assert state_of(report, "delegation_validity") == authz.ESTABLISHED
+
+
+def test_a_receipt_that_records_no_actor_does_not_get_the_benefit_of_the_doubt() -> None:
+    live = snapshot()
+    authority = grant(state=live, subject=OPS)
+    good = link(parent=authority["authorization_id"])
+    document = receipt(authority, [good])
+    action = dict(document["action"])
+    action.pop("actor")
+    document = receipt(authority, [good], action=action)
+    report = evaluate(document, state=live)
+    assert state_of(report, "delegation_validity") == authz.NOT_ESTABLISHED
+    assert "records no actor" in report.claims["delegation_validity"].basis
+
+
+def test_an_invalid_signature_on_a_known_key_is_a_forgery_and_not_a_gap() -> None:
+    live = snapshot()
+    authority = grant(state=live)
+    good = link(parent=authority["authorization_id"])
+    broken = {k: v for k, v in good.items() if k != "signature"}
+    broken["signature"] = {"alg": ALG, "key_id": OPS_ID, "value": "00" * 64}
+    report = evaluate(receipt(authority, [broken]), state=live)
+    assert state_of(report, "delegation_validity") == authz.CONTRADICTED
+    assert "does not verify" in report.claims["delegation_validity"].basis
+
+
+def test_a_malformed_link_stops_the_walk_instead_of_being_skipped() -> None:
+    """A link with the wrong schema cannot anchor anything below it.
+
+    The old loop added a gap and carried on, comparing the next link against the
+    link above the broken one, so a chain could be read as if the bad link were
+    not there.
+    """
+    live = snapshot()
+    authority = grant(state=live)
+    good = link(parent=authority["authorization_id"])
+    broken = dict(good)
+    broken["schema"] = "nti.delegation/0"
+    broken = sign(OPS_SK, broken)
+    second = link(parent=grants.named_id(broken, "delegation_id"), issuer=ACTOR, subject="agent:two")
+    report = evaluate(receipt(authority, [broken, second]), state=live)
+    assert state_of(report, "delegation_validity") == authz.NOT_ESTABLISHED
+    assert "nti.delegation/0" in report.claims["delegation_validity"].basis
+
+
+# --------------------------------------------------------------------------
+# Several statements about one grant. A receiver may hold more than one, and
+# the rule for ordering them has to be written down or two verifiers differ.
+# --------------------------------------------------------------------------
+
+
+def _with_states(document, states):
+    return authz.evaluate(
+        document,
+        integrity="PASS",
+        authority_verdict="PASS",
+        signature_verdict="PASS",
+        keys=keys(OPS_PK, GATE_PK),
+        verifier=verifier,
+        policy_document=policy_doc(),
+        admission_policy=admission(),
+        authority_state=[state_obj(state) for state in states],
+        signer_key_id=GATE_ID,
+    )
+
+
+def test_the_latest_statement_signed_by_the_authority_is_the_one_of_record() -> None:
+    early = snapshot(revoked_at="2027-05-01T11:00:00Z", issued_at="2027-05-01T18:00:00Z")
+    late = snapshot(revoked_at=None, issued_at="2027-05-01T19:00:00Z")
+    authority = grant(state=late)
+    report = _with_states(receipt(authority, []), [early, late])
+    assert state_of(report, "revocation_status") == authz.ESTABLISHED, report.claims["revocation_status"].basis
+    assert report.time["authority_state"]["supplied"] == 2
+
+
+def test_an_earlier_reprieve_does_not_override_a_later_withdrawal() -> None:
+    live_first = snapshot(revoked_at=None, issued_at="2027-05-01T18:00:00Z")
+    revoked_later = snapshot(revoked_at="2027-05-01T09:59:00Z", issued_at="2027-05-01T19:00:00Z")
+    authority = grant(state=revoked_later)
+    report = _with_states(receipt(authority, []), [live_first, revoked_later])
+    assert state_of(report, "revocation_status") == authz.CONTRADICTED
+
+
+def test_two_statements_issued_at_one_instant_that_disagree_contradict() -> None:
+    """Two of the authority's own statements, both about this grant, one instant.
+
+    Binding by content address alone can never produce this: two statements that
+    differ have different hashes, so only the one the grant names is evidence.
+    Binding by grant identity can, which is why the conflict rule is reachable.
+    """
+    placeholder = snapshot()
+    authority = grant(state=placeholder)
+    grant_id = authority["authorization_id"]
+    revoked = snapshot(revoked_at="2027-05-01T09:59:00Z", authorization_id=grant_id)
+    live = snapshot(revoked_at=None, authorization_id=grant_id)
+    report = _with_states(receipt(authority, []), [revoked, live])
+    assert state_of(report, "revocation_status") == authz.CONTRADICTED
+    assert "disagree" in report.claims["revocation_status"].basis
+
+
+def test_a_statement_that_is_not_the_bound_one_is_named_and_not_read() -> None:
+    live = snapshot()
+    other = snapshot(revoked_at="2027-05-01T09:59:00Z")
+    authority = grant(state=live)
+    report = _with_states(receipt(authority, []), [other, live])
+    assert state_of(report, "revocation_status") == authz.ESTABLISHED
+    notes = report.time["authority_state"]["not_evidence"]
+    assert any("hashes to" in note for note in notes), notes
+
+
+def test_a_five_receipt_with_several_statements_says_it_cannot_order_them() -> None:
+    live = snapshot()
+    five = receipt(grant(state=live), [], schema="nti.receipt.pq/5")
+    report = _with_states(five, [live, live])
+    assert any("states no rule for ordering" in note for note in report.undecidable)

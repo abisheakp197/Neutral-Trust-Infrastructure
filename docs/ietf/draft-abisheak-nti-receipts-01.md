@@ -374,7 +374,7 @@ The `nti.authority/2` object:
 | `scope` | what the subject may do: a capability and a set of named bounds |
 | `authorized_at`, `expires_at` | the window the grant is live in |
 | `policy` | `policy_id`, `version`, `digest`, `evaluate_authority_at`: which rule, and when authority is judged |
-| `revocation_ref` | `sha256:` of the authority-state statement this grant is bound to, or `null` |
+| `revocation_ref` | what the authority's statements about this grant must be bound to: the `sha256:` of one statement, or the grant's `authorization_id`, or `null` |
 
 An `nti.delegation/1` link:
 
@@ -434,9 +434,18 @@ A scope is a capability and a set of named bounds. Two rules, both normative:
 > against the grant's scope. A grant of 5000 narrowed to 100 by one link does not
 > admit an action of 400.
 
+`capability` and `capabilities` are the same member under two spellings, and a
+verifier MUST read them as one set. A scope that names no capability grants no
+capability: it is not a wildcard, and a grant carrying only a money bound does
+not authorise an operation of any kind. An action asking for a capability such a
+grant does not name is `contradicted`, not `not_established`, because the grant
+says what it grants and the receipt says the action fell outside it.
+
 The lattice is deliberately small. `_max` bounds narrow downward, `_min` bounds
 narrow upward, `_one_of` sets narrow by subset, and any other constraint carries
-no lattice, so it narrows only by equality. A constraint the verifier does not
+no lattice, so it narrows only by equality. A bound whose value is not a number
+is not a bound, and a comparison against it is `not_established`: a validator
+that compared `true` with `1` would report a widening it never measured. A constraint the verifier does not
 know is `not_established`, never a pass; a receiver may set
 `unknown_scope_constraint` in its policy to `refuse` and turn that gap into a
 failure.
@@ -463,21 +472,80 @@ chain of zero links is complete.
 The receipt's own `observed_status.revoked_at` is written by the party whose
 decision is under examination. A `/7` verifier MUST NOT read it as evidence about
 whether the grant was live. The answer comes from an `nti.authority-state/1`
-statement, and it must be three things before it is evidence:
+statement:
 
-1. **signed** by a key the receiver holds;
-2. **bound**: its content hash equals the grant's `revocation_ref`;
+| Member | Meaning |
+|---|---|
+| `authorizer_id`, `authorized_at`, `expires_at` | the authority and the window the statement speaks about |
+| `authorization_id` | optional: the grant this statement is about |
+| `revoked_at` | when the authority withdrew the grant, or `null` |
+| `issued_at` | when the authority said this |
+| `next_update` | optional: when this statement stops describing the present |
+| `signature` | `alg`, `key_id`, `value` over the object without `signature` |
+
+A statement is evidence about a grant only when it is all of these:
+
+1. **signed** by a key the receiver holds, under a `key_id` the receiver's keyring
+   registers. When the keyring also says whose key that is, and the statement
+   names an authoriser, the two MUST agree. A signature proves a key; it does not
+   prove a name.
+2. **bound** to this grant, by either of two bindings. Its content hash equals the
+   grant's `revocation_ref`; or its `authorization_id` equals the grant's
+   `authorization_id`, and it is signed under the `authorizer_key_id` the grant
+   names as its own.
 3. **timely**: its `issued_at` is at or after the instant being judged.
+4. **current**: it carries no `next_update`, or the instant is at or before it.
+
+Both bindings are needed and neither replaces the other. A content address binds
+one exact statement, which is strong and frozen: a revocation published after the
+grant was issued cannot carry the hash the grant committed to, so hash binding
+alone makes revocation unobservable after issuance. Naming the grant is what lets
+a later statement be read as being about the same authority. It is weaker -- it
+does not pin the bytes -- which is why it requires the signing key to be the key
+the grant itself names, and why `next_update` exists: a statement that is never
+refreshed is a statement that can be replayed.
 
 A statement issued before the instant cannot say what was true at it, however
-correctly it is signed. A statement that verifies but hashes to something other
-than the reference is a different statement, and a verifier that reads it anyway
-has answered a question nobody asked.
+correctly it is signed. A statement that verifies but binds to something other
+than the grant is a statement about something else, and a verifier that reads it
+anyway has answered a question nobody asked.
+
+#### Which statement speaks when there are several
+
+A receiver may hold more than one statement about one grant. Among those that
+satisfy the four conditions above, **the one with the latest `issued_at` is the
+statement of record**: it is the authority's latest signed word about its own
+grant. A verifier MUST:
+
+* order by `issued_at` and read the latest, never by the order it was given;
+* report `contradicted` when two statements share the latest `issued_at` and
+  disagree about `revoked_at`, because nothing in the evidence orders them and a
+  verifier that picked one would be choosing an answer;
+* name every statement it declined to read and why, so a receiver that supplied
+  the wrong file learns which one was wrong.
+
+A grant's `revocation_ref` may name one statement by hash. A verifier that holds
+that statement and a later one bound by grant name reads the later: the authority
+changed its mind, and a grant that could only ever be judged against one frozen
+statement would make revocation after issuance unwritable.
 
 ### Time
 
 `/7` keeps `/5`'s rule: the instant is resolved from the policy and is never
-inferred from the verifier's clock. Where the policy names an instant the receipt
+inferred from the verifier's clock. Three policies are named, and each reads a
+different field, or none:
+
+| `evaluate_authority_at` | The instant | What that means |
+|---|---|---|
+| `authority-at-signing` | `authorized_at` | was the grant live when it was made |
+| `authority-at-execution` | `observed_status.recorded_at` | was the grant live when the effect happened |
+| `authority-at-acceptance` | `acceptance.accepted_at` | was the grant live when the receiver took the effect |
+
+The same receipt bytes can be `established` under one policy and `contradicted`
+under another, and that is the point of naming the policy: the question "was this
+authorized" has no answer without a "when". A verifier MUST NOT substitute its own
+clock for a missing field, and a receipt that carries no window for the named
+policy is `not_established` for every dimension that reads the instant. Where the policy names an instant the receipt
 does not carry -- `authority-at-acceptance` on a receipt with no acceptance
 record -- the answer is `not_established` for the dimensions that read it, and
 `--evaluate-at` is a usage error if absent when required.

@@ -1,7 +1,10 @@
 # EMILIA — the same order under two authorization rules
 
-Participant request (Laura): the same order evaluated twice, once under a rule that commits
+Participant request (Iman): the same order evaluated twice, once under a rule that commits
 authority at signing and once under a rule that requires authority at supplier acceptance.
+
+*Attribution corrected 2026-12-15: earlier revisions of this file named Laura. Laura is the
+Firecrawl contact; Iman asked for this exercise.*
 
 This directory is that exercise, run. One order, one timeline, one set of signed artefacts.
 Two policy files. The two runs differ in nothing but which policy file is passed.

@@ -1,0 +1,1 @@
+the receiver holds the key and the signature does not verify under it. That is a forgery, not a missing document: an unkeyed link is a gap, a wrong signature is a failure

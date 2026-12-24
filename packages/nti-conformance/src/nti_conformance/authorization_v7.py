@@ -32,6 +32,8 @@ The division of labour inside the thirteen dimensions:
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from . import grants
 from .authorization import (
     ADMISSION_SCHEMA,
@@ -59,12 +61,26 @@ from .authorization import (
 )
 
 
-def load_keyring(path) -> tuple[dict[str, bytes], list[str]]:
-    """A receiver's configured signers. The key id is checked against the key.
+def _as_states(supplied) -> list:
+    """The statements a caller supplied, as a list. One statement is a list of one."""
+    if supplied is None:
+        return []
+    if isinstance(supplied, (list, tuple)):
+        return list(supplied)
+    return [supplied]
+
+
+def load_keyring(path) -> tuple[dict[str, bytes], dict[str, str], list[str]]:
+    """A receiver's configured signers, and the principals they belong to.
 
     A key id is a commitment, not a label. A keyring entry whose id is not the
     digest of the key it carries would let a receiver accept a signature under
     one key while reporting another, so the entry is refused rather than used.
+
+    An entry MAY carry `identity`: the principal that key speaks for. When it
+    does, a delegation link signed under that key must name that principal, and
+    the receiver can then check the name a link asserts instead of taking it.
+    Without it a signature still verifies; what it does not do is say whose.
     """
     import json
     from pathlib import Path
@@ -73,10 +89,11 @@ def load_keyring(path) -> tuple[dict[str, bytes], list[str]]:
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return {}, [f"keyring could not be read: {exc}"]
+        return {}, {}, [f"keyring could not be read: {exc}"]
     if not isinstance(document, dict) or document.get("schema") != KEYRING_SCHEMA:
-        return {}, [f"keyring does not declare schema {KEYRING_SCHEMA}"]
+        return {}, {}, [f"keyring does not declare schema {KEYRING_SCHEMA}"]
     keys: dict[str, bytes] = {}
+    identities: dict[str, str] = {}
     for index, entry in enumerate(document.get("keys") or []):
         if not isinstance(entry, dict):
             problems.append(f"keyring entry {index} is not an object")
@@ -98,7 +115,12 @@ def load_keyring(path) -> tuple[dict[str, bytes], list[str]]:
             )
             continue
         keys[key_id] = material
-    return keys, problems
+        identity = entry.get("identity")
+        if isinstance(identity, str) and identity:
+            identities[key_id] = identity
+        elif identity is not None:
+            problems.append(f"keyring entry {index} identity is not a non-empty string")
+    return keys, identities, problems
 
 
 def policy_digest(document: dict) -> str:
@@ -322,7 +344,7 @@ def _capability_v7(report, receipt, authority, effective_scope=None) -> grants.S
         )
         return grants.ScopeVerdict(NOT_ESTABLISHED, ["no authority object"])
     scope = effective_scope if isinstance(effective_scope, dict) else authority.get("scope")
-    verdict = grants.scope_admits(scope, action.get("capability_id"), parameters)
+    verdict = grants.scope_admits(scope, grants.action_capability(action), parameters)
     if verdict.state == ESTABLISHED:
         basis = "the grant's scope covers the capability and every parameter the action reports"
     else:
@@ -345,7 +367,9 @@ def _terminal_scope(receipt: dict, authority: dict) -> dict | None:
     return authority.get("scope")
 
 
-def _delegation_v7(report, receipt, authority, *, keys, verifier, instant, max_depth) -> None:
+def _delegation_v7(
+    report, receipt, authority, *, keys, verifier, instant, max_depth, identities=None, require_identities=False
+) -> None:
     action = receipt.get("action") if isinstance(receipt.get("action"), dict) else {}
     depth = max_depth or grants.DEFAULT_MAX_DEPTH
     if not isinstance(authority, dict):
@@ -362,6 +386,8 @@ def _delegation_v7(report, receipt, authority, *, keys, verifier, instant, max_d
         keys=keys,
         instant=instant,
         actor=action.get("actor"),
+        identities=identities,
+        require_identities=require_identities,
         max_depth=depth,
         fmt=_fmt,
     )
@@ -386,7 +412,124 @@ def _delegation_v7(report, receipt, authority, *, keys, verifier, instant, max_d
         report.undecidable.extend(verdict.reasons)
 
 
-def _revocation_v7(report, receipt, authority, *, instant, state) -> None:
+@dataclass
+class RevocationEvidence:
+    """Which received statement about the grant is the one of record, and why.
+
+    A receiver may hold several statements signed by the authority about the
+    same grant: one issued before a revocation and one after, or two that
+    disagree. The rule has to be written down or two verifiers will disagree.
+
+    The rule: a statement is evidence when it verifies, when its content hash is
+    the reference the grant names, and when it was issued at or after the
+    instant being judged -- a statement cannot say what was true before it
+    existed. Among the statements that qualify, the one with the latest
+    `issued_at` is the statement of record, because it is the authority's latest
+    word on its own grant and `issued_at` is inside the signature. Two
+    statements issued at the same instant that disagree are not resolvable by
+    reading, so they contradict.
+    """
+
+    selected: object | None = None
+    considered: int = 0
+    discarded: list[str] = field(default_factory=list)
+    conflict: str | None = None
+    selected_issued_at: str | None = None
+
+
+def _binds_to_grant(state, authority: dict) -> tuple[bool, str]:
+    """Whether a statement is about *this* grant, by identity rather than by hash.
+
+    A content address binds one exact statement, which is strong and also frozen:
+    a revocation published after the grant was issued cannot carry the hash the
+    grant committed to. An authority therefore needs a second way for its later
+    statements to be read: the statement names the grant it is about, and the
+    key that signed it is the key the grant names as its own authoriser. That
+    pair is a binding too, and it is the one that makes a revocation reachable.
+    """
+    if not isinstance(authority, dict):
+        return False, "the receipt carries no grant for a statement to name"
+    named = state.document.get("authorization_id")
+    if not isinstance(named, str) or not named:
+        return False, "it names no authorization_id"
+    if named != authority.get("authorization_id"):
+        return False, f"it names grant {named} and the receipt carries {authority.get('authorization_id')}"
+    authorizer = authority.get("authorizer_id")
+    if state.authorizer_id is not None and authorizer is not None and state.authorizer_id != authorizer:
+        return False, (
+            f"it is issued by {state.authorizer_id!r} and the grant was issued by {authorizer!r}"
+        )
+    expected_key = authority.get("authorizer_key_id")
+    if not isinstance(expected_key, str) or state.signer_key_id != expected_key:
+        return False, (
+            f"it is signed under {state.signer_key_id!r} and the grant names "
+            f"{expected_key!r} as its authoriser"
+        )
+    return True, ""
+
+
+def select_authority_state(states, instant, reference, authority=None) -> RevocationEvidence:
+    evidence = RevocationEvidence(considered=len(states))
+    candidates = []
+    for index, state in enumerate(states):
+        label = f"statement[{index}]"
+        if not state.verified:
+            evidence.discarded.append(f"{label} is not verified: {state.why}")
+            continue
+        bound = "sha256:" + sha256_hex(
+            canonical_bytes({k: v for k, v in state.document.items() if k != "signature"})
+        )
+        if bound != reference:
+            ok, why = _binds_to_grant(state, authority) if authority is not None else (False, "")
+            if not ok:
+                evidence.discarded.append(
+                    f"{label} hashes to {bound} and the grant names {reference}"
+                    + (f", and it does not name the grant: {why}" if why else "")
+                )
+                continue
+        if state.next_update is not None and instant is not None and instant > state.next_update:
+            evidence.discarded.append(
+                f"{label} was good until {_fmt(state.next_update)} and the instant is {_fmt(instant)}: "
+                "it had stopped describing the present"
+            )
+            continue
+        issued = parse_instant(state.document.get("issued_at"))
+        if issued is None:
+            evidence.discarded.append(f"{label} carries no readable issued_at")
+            continue
+        if instant is not None and issued < instant:
+            evidence.discarded.append(
+                f"{label} was issued at {_fmt(issued)}, before the instant {_fmt(instant)}: it cannot "
+                "say what was true at that instant"
+            )
+            continue
+        candidates.append((issued, index, state))
+
+    if not candidates:
+        return evidence
+
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    latest = candidates[-1]
+    tied = [item for item in candidates if item[0] == latest[0]]
+    revoked_seen = {fmt_value(item[2].revoked_at) for item in tied}
+    if len(revoked_seen) > 1:
+        evidence.conflict = (
+            f"{len(tied)} statements signed by the authority were issued at {_fmt(latest[0])} and "
+            "disagree about whether the grant was revoked: " + ", ".join(sorted(revoked_seen))
+        )
+        evidence.selected = latest[2]
+        evidence.selected_issued_at = _fmt(latest[0])
+        return evidence
+    evidence.selected = latest[2]
+    evidence.selected_issued_at = _fmt(latest[0])
+    return evidence
+
+
+def fmt_value(moment) -> str:
+    return _fmt(moment) if moment is not None else "no revocation"
+
+
+def _revocation_v7(report, receipt, authority, *, instant, evidence) -> None:
     """Was the grant live, according to a statement the issuer did not write?"""
     if not isinstance(authority, dict):
         report.set(
@@ -403,7 +546,15 @@ def _revocation_v7(report, receipt, authority, *, instant, state) -> None:
             "the grant names no revocation_ref, so no signed statement can be bound to it",
         )
         return
-    if state is None:
+    if instant is None:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "the grant names a statement and there is no instant to read its revocation against",
+            [f"revocation_ref={reference}"],
+        )
+        return
+    if evidence.considered == 0:
         report.set(
             "revocation_status",
             NOT_ESTABLISHED,
@@ -413,62 +564,32 @@ def _revocation_v7(report, receipt, authority, *, instant, state) -> None:
         )
         report.undecidable.append("no authority-state statement was supplied for the revocation question")
         return
-    if not state.verified:
+    if evidence.conflict is not None:
+        report.set("revocation_status", CONTRADICTED, evidence.conflict)
+        report.failures.append(evidence.conflict)
+        return
+    state = evidence.selected
+    if state is None:
+        why = "; ".join(evidence.discarded) or "no statement qualified as evidence"
         report.set(
             "revocation_status",
             NOT_ESTABLISHED,
-            f"the authority-state statement is not verified: {state.why}",
+            "none of the supplied statements can answer whether the grant was live: " + why,
             [f"revocation_ref={reference}"],
         )
-        report.undecidable.append(f"authority-state statement is unverified: {state.why}")
+        report.undecidable.append("no supplied authority-state statement qualifies as evidence")
         return
-    bound = "sha256:" + sha256_hex(
-        canonical_bytes({k: v for k, v in state.document.items() if k != "signature"})
-    )
-    if bound != reference:
-        report.set(
-            "revocation_status",
-            CONTRADICTED,
-            "the authority-state statement is not the one the grant names",
-            [f"revocation_ref={reference}", f"supplied={bound}"],
-        )
-        report.failures.append(
-            f"authority.revocation_ref is {reference} and the supplied statement hashes to {bound}"
-        )
-        return
-    if instant is None:
-        report.set(
-            "revocation_status",
-            NOT_ESTABLISHED,
-            "the statement verifies and is bound, and there is no instant to read its revocation against",
-            [f"revocation_ref={reference}"],
-        )
-        return
+
     issued = parse_instant(state.document.get("issued_at"))
-    if issued is None:
-        report.set(
-            "revocation_status",
-            NOT_ESTABLISHED,
-            "the statement carries no readable issued_at, so what it could have known cannot be told",
-            [f"revocation_ref={reference}"],
-        )
-        return
-    if issued < instant:
-        report.set(
-            "revocation_status",
-            NOT_ESTABLISHED,
-            f"the statement was issued at {_fmt(issued)}, before the instant it is read against "
-            f"({_fmt(instant)}): it cannot say what was true at that instant",
-            [f"revocation_ref={reference}"],
-        )
-        return
+    evidence_lines = [f"revocation_ref={reference}", f"authority_state.issued_at={_fmt(issued)}"]
+    evidence_lines.extend(f"not evidence: {line}" for line in evidence.discarded)
     if state.revoked_at is None:
         report.set(
             "revocation_status",
             ESTABLISHED,
-            f"a statement signed by the authority, issued at {_fmt(issued)} and named by the grant, "
+            f"the authority's statement of record, issued at {_fmt(issued)} and named by the grant, "
             "records no revocation",
-            [f"revocation_ref={reference}", f"authority_state.issued_at={_fmt(issued)}"],
+            evidence_lines,
         )
         return
     if state.revoked_at <= instant:
@@ -476,7 +597,7 @@ def _revocation_v7(report, receipt, authority, *, instant, state) -> None:
             "revocation_status",
             CONTRADICTED,
             f"the grant was withdrawn at {_fmt(state.revoked_at)}, at or before the instant {_fmt(instant)}",
-            [f"revocation_ref={reference}", f"revoked_at={_fmt(state.revoked_at)}"],
+            evidence_lines + [f"revoked_at={_fmt(state.revoked_at)}"],
         )
         report.failures.append(
             f"authority was revoked at {_fmt(state.revoked_at)}, before the instant {_fmt(instant)}"
@@ -487,7 +608,7 @@ def _revocation_v7(report, receipt, authority, *, instant, state) -> None:
         ESTABLISHED,
         f"the withdrawal at {_fmt(state.revoked_at)} follows the instant {_fmt(instant)}: the grant was "
         "live when it was read",
-        [f"revocation_ref={reference}", f"revoked_at={_fmt(state.revoked_at)}"],
+        evidence_lines + [f"revoked_at={_fmt(state.revoked_at)}"],
     )
 
 
@@ -672,9 +793,17 @@ def evaluate_v7(
     admission_policy,
     policy_document,
     max_depth,
+    identities=None,
 ) -> Report:
     """The thirteen questions a /7 receipt asks, in the order they must be asked."""
     report.dimensions = DIMENSIONS_V7
+    # The receiver's own rule about key-to-principal binding. It is read here
+    # rather than in the admission dimension because the chain is verified
+    # before admission is asked, and a chain that cannot show whose keys signed
+    # it is not one a receiver that requires binding should accept.
+    require_identities = bool(
+        isinstance(admission_policy, dict) and admission_policy.get("require_key_identity") is True
+    )
     authority = receipt.get("authority") if isinstance(receipt.get("authority"), dict) else None
 
     issuer_policy = authority.get("policy") if isinstance(authority, dict) else None
@@ -691,21 +820,34 @@ def evaluate_v7(
 
     instant, why_missing, source = resolve_instant_v7(receipt, policy_name, evaluate_at)
     report.instant = _fmt(instant) if instant else None
-    report.time = time_model(receipt, authority_state, instant, source, policy_name, policy_source)
+    states = _as_states(authority_state)
+    reference = authority.get("revocation_ref") if isinstance(authority, dict) else None
+    evidence = select_authority_state(states, instant, reference, authority)
+    statement = evidence.selected
+    report.time = time_model(receipt, statement, instant, source, policy_name, policy_source)
+    report.time["authority_state"] = {
+        "supplied": evidence.considered,
+        "selected_issued_at": evidence.selected_issued_at,
+        "conflict": evidence.conflict,
+        "not_evidence": evidence.discarded,
+    }
 
     _authority_v7(report, receipt, authority, instant=instant, keys=keys, verifier=verifier)
     _delegation_v7(
-        report, receipt, authority, keys=keys, verifier=verifier, instant=instant, max_depth=max_depth
+        report, receipt, authority, keys=keys, verifier=verifier, instant=instant, max_depth=max_depth,
+        identities=identities, require_identities=require_identities,
     )
     chain = report.claims.get("delegation_validity")
     effective = None
     if chain is not None and chain.state == ESTABLISHED and isinstance(authority, dict):
         effective = _terminal_scope(receipt, authority)
     scope_verdict = _capability_v7(report, receipt, authority, effective_scope=effective)
-    _revocation_v7(report, receipt, authority, instant=instant, state=authority_state)
+    _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence)
     applied = _policy_v7(
         report, receipt, authority, policy_document=policy_document,
-        unevaluated_scope=scope_verdict.unevaluated,
+        unevaluated_scope=grants.unevaluable_constraints(
+            effective if effective is not None else authority.get("scope")
+        ),
     )
     if applied is not None and policy is None and applied != policy_name:
         # The policy the receiver holds governs; the instant follows it. Re-read
@@ -714,12 +856,21 @@ def evaluate_v7(
         report.policy = applied
         instant, why_missing, source = resolve_instant_v7(receipt, policy_name, evaluate_at)
         report.instant = _fmt(instant) if instant else None
-        report.time = time_model(receipt, authority_state, instant, source, policy_name, policy_source)
+        evidence = select_authority_state(states, instant, reference, authority)
+        statement = evidence.selected
+        report.time = time_model(receipt, statement, instant, source, policy_name, policy_source)
+        report.time["authority_state"] = {
+            "supplied": evidence.considered,
+            "selected_issued_at": evidence.selected_issued_at,
+            "conflict": evidence.conflict,
+            "not_evidence": evidence.discarded,
+        }
         _authority_v7(report, receipt, authority, instant=instant, keys=keys, verifier=verifier)
         _delegation_v7(
-            report, receipt, authority, keys=keys, verifier=verifier, instant=instant, max_depth=max_depth
+            report, receipt, authority, keys=keys, verifier=verifier, instant=instant, max_depth=max_depth,
+            identities=identities, require_identities=require_identities,
         )
-        _revocation_v7(report, receipt, authority, instant=instant, state=authority_state)
+        _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence)
         chain = report.claims.get("delegation_validity")
         effective = None
         if chain is not None and chain.state == ESTABLISHED and isinstance(authority, dict):
@@ -739,7 +890,7 @@ def evaluate_v7(
             NOT_ESTABLISHED,
             "the receipt carries no authority object, so there is no window to read at an instant",
         )
-    elif authority_state is None or not authority_state.verified:
+    elif statement is None or not statement.verified:
         # The issuer's own status field says what the gate believed; it cannot
         # also be the evidence that the gate was right.
         report.set(
@@ -749,16 +900,16 @@ def evaluate_v7(
             f"{_fmt(instant)} is not answered by anything the issuer did not write",
             [f"instant={_fmt(instant)}"],
         )
-    elif authority_state.revoked_at is not None and authority_state.revoked_at <= instant:
+    elif statement.revoked_at is not None and statement.revoked_at <= instant:
         report.set(
             "evaluation_time_validity",
             CONTRADICTED,
-            f"the grant was withdrawn at {_fmt(authority_state.revoked_at)}, at or before the instant "
+            f"the grant was withdrawn at {_fmt(statement.revoked_at)}, at or before the instant "
             f"{_fmt(instant)}",
-            [f"revoked_at={_fmt(authority_state.revoked_at)}", f"instant={_fmt(instant)}"],
+            [f"revoked_at={_fmt(statement.revoked_at)}", f"instant={_fmt(instant)}"],
         )
         report.failures.append(
-            f"authority revoked at {_fmt(authority_state.revoked_at)}, before the instant {_fmt(instant)}"
+            f"authority revoked at {_fmt(statement.revoked_at)}, before the instant {_fmt(instant)}"
         )
     else:
         report.set(

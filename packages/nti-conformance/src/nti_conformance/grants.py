@@ -26,6 +26,10 @@ AUTHORITY_SCHEMA = "nti.authority/2"
 DELEGATION_SCHEMA = "nti.delegation/1"
 
 CAPABILITY_KEYS = ("capability", "capabilities")
+# A scope names what it grants; an action names what it asks for. The draft uses
+# "capability" on one side and "capability_id" on the other, so both are read
+# here rather than making the difference between the two documents a trap.
+ACTION_CAPABILITY_KEYS = ("capability", "capability_id", "capability_uri")
 MAX_SUFFIX = "_max"
 MIN_SUFFIX = "_min"
 ONE_OF_SUFFIX = "_one_of"
@@ -55,8 +59,44 @@ def capabilities(scope) -> set[str] | None:
     return names or None
 
 
+def action_capability(action) -> str | None:
+    """The capability an action asks for, under any of the spellings the draft allows."""
+    if not isinstance(action, dict):
+        return None
+    for key in ACTION_CAPABILITY_KEYS:
+        value = action.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
+def malformed_capability(scope) -> str | None:
+    """Why a scope's capability field cannot be read, or None when it can.
+
+    A field that is neither a name nor a list of names is not "no capability":
+    it is a scope this verifier cannot read, and the two answers differ.
+    """
+    if not isinstance(scope, dict):
+        return "the scope is not an object"
+    for key in CAPABILITY_KEYS:
+        if key not in scope:
+            continue
+        value = scope[key]
+        if isinstance(value, str):
+            continue
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            continue
+        return f"scope[{key!r}] is {value!r}, which is neither a capability name nor a list of them"
+    return None
+
+
 def _constraint_lattice() -> tuple[str, ...]:
     return (MAX_SUFFIX, MIN_SUFFIX, ONE_OF_SUFFIX)
+
+
+def _is_number(value) -> bool:
+    """JSON numbers, excluding booleans: `True > False` is not a bound."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def narrows(parent_key: str, parent_value, child_value) -> tuple[bool, str]:
@@ -79,14 +119,14 @@ def narrows(parent_key: str, parent_value, child_value) -> tuple[bool, str]:
         return True, ""
 
     if parent_key.endswith(MAX_SUFFIX):
-        if not isinstance(parent_value, (int, float)) or not isinstance(child_value, (int, float)):
+        if not _is_number(parent_value) or not _is_number(child_value):
             return False, f"{parent_key} is not a number in both links"
         if child_value > parent_value:
             return False, f"{parent_key} widens from {parent_value} to {child_value}"
         return True, ""
 
     if parent_key.endswith(MIN_SUFFIX):
-        if not isinstance(parent_value, (int, float)) or not isinstance(child_value, (int, float)):
+        if not _is_number(parent_value) or not _is_number(child_value):
             return False, f"{parent_key} is not a number in both links"
         if child_value < parent_value:
             return False, f"{parent_key} widens from {parent_value} to {child_value}"
@@ -109,11 +149,37 @@ def narrows(parent_key: str, parent_value, child_value) -> tuple[bool, str]:
 
 
 def scope_covers(parent, child) -> tuple[bool, list[str]]:
-    """Whether `child` grants nothing `parent` did not grant."""
+    """Whether `child` grants nothing `parent` did not grant.
+
+    Two kinds of member, two rules. A *capability* set narrows by being a subset
+    and widens by naming anything the parent did not name -- including when the
+    parent named nothing at all, because a scope that grants no capability
+    grants none. A *bound* narrows by being at least as strict, and dropping one
+    widens, because the parent said "at most 5000" and the child would say
+    nothing. Treating the capability set like a bound would let a child drop it
+    (which narrows, fine) and treating it like an open member would let a child
+    introduce one the grant never carried, which is escalation.
+    """
     if not isinstance(parent, dict) or not isinstance(child, dict):
         return False, ["a scope is not an object, so one cannot be compared with the other"]
+    for scope, name in ((parent, "parent"), (child, "child")):
+        why = malformed_capability(scope)
+        if why is not None:
+            return False, [f"the {name} scope's capability field cannot be read: {why}"]
+
     problems: list[str] = []
+    parents = capabilities(parent) or set()
+    children = capabilities(child) or set()
+    outside = children - parents
+    if outside:
+        problems.append(
+            f"the child grants {sorted(outside)}, which the parent does not grant"
+            + ("" if parents else " (the parent names no capability, so it grants none)")
+        )
+
     for key, parent_value in parent.items():
+        if key in CAPABILITY_KEYS:
+            continue
         if key not in child:
             problems.append(
                 f"the child drops {key!r}, which the parent bounded: dropping a bound widens the grant"
@@ -133,6 +199,24 @@ class ScopeVerdict:
     evidence: list[str] = field(default_factory=list)
 
 
+def unevaluable_constraints(scope) -> list[str]:
+    """Constraint keys this verifier has no rule for, read from the scope alone.
+
+    This is a property of the scope, not of the action. A receiver whose policy
+    refuses unevaluable constraints is refusing a grant that carries a rule the
+    receiver cannot check, whether or not this particular action happened to
+    supply the parameter the rule reads.
+    """
+    if not isinstance(scope, dict):
+        return []
+    return sorted(
+        key
+        for key in scope
+        if key not in CAPABILITY_KEYS
+        and not key.endswith((MAX_SUFFIX, MIN_SUFFIX, ONE_OF_SUFFIX))
+    )
+
+
 def scope_admits(scope, capability_id: str | None, parameters) -> ScopeVerdict:
     """Whether a scope admits a concrete action.
 
@@ -144,13 +228,23 @@ def scope_admits(scope, capability_id: str | None, parameters) -> ScopeVerdict:
     if not isinstance(scope, dict) or not scope:
         return ScopeVerdict(NOT_ESTABLISHED, ["the grant carries no scope, so it bounds nothing"])
 
+    unreadable = malformed_capability(scope)
+    if unreadable is not None:
+        return ScopeVerdict(NOT_ESTABLISHED, [f"the grant's scope cannot be read: {unreadable}"])
+
     violations: list[str] = []
     unknowns: list[str] = []
     evidence: list[str] = []
 
     names = capabilities(scope)
     if names is None:
-        unknowns.append("the grant names no capability, so the action's capability is not bounded by it")
+        # A scope that names no capability grants none. The action asks for one,
+        # and the grant does not cover it: that is a contradiction between the
+        # receipt's claim and its own evidence, not a missing document.
+        violations.append(
+            "the grant names no capability, so it grants none; the action asks for "
+            f"{capability_id!r}"
+        )
     elif capability_id is None:
         unknowns.append("the action names no capability_id, so the grant's capability cannot be compared")
     elif capability_id in names:
@@ -189,20 +283,20 @@ def scope_admits(scope, capability_id: str | None, parameters) -> ScopeVerdict:
             else:
                 violations.append(f"the grant allows {base} to be {bound} {allowed}; the action used {actual!r}")
             continue
-        if not isinstance(actual, (int, float)) or isinstance(actual, bool):
+        if not _is_number(actual):
             unknowns.append(f"{base} in the action is not a number, so {key} cannot be compared")
             continue
         if key.endswith(MAX_SUFFIX):
-            if isinstance(value, (int, float)) and actual <= value:
+            if _is_number(value) and actual <= value:
                 evidence.append(f"{base}={actual} is {bound} {value}")
-            elif isinstance(value, (int, float)):
+            elif _is_number(value):
                 violations.append(f"the grant allows {base} {bound} {value}; the action used {actual}")
             else:
                 unknowns.append(f"{key} is not a number in the grant")
         else:
-            if isinstance(value, (int, float)) and actual >= value:
+            if _is_number(value) and actual >= value:
                 evidence.append(f"{base}={actual} is {bound} {value}")
-            elif isinstance(value, (int, float)):
+            elif _is_number(value):
                 violations.append(f"the grant requires {base} {bound} {value}; the action used {actual}")
             else:
                 unknowns.append(f"{key} is not a number in the grant")
@@ -221,6 +315,10 @@ class ChainVerdict:
     evidence: list[str] = field(default_factory=list)
     depth: int = 0
     terminal_subject: str | None = None
+    # Key ids that signed a link and that the receiver's keyring does not bind
+    # to a principal. A signature proves a key, not a name; a chain that names
+    # its issuers needs the receiver to say which key belongs to whom.
+    unbound_keys: list[str] = field(default_factory=list)
     # The scope the last link grants. Attenuation makes it a subset of the
     # grant's scope, so it is the *narrowest* bound the action must satisfy:
     # checking against the root would accept an action the chain had already
@@ -236,6 +334,8 @@ def verify_chain(
     keys: dict[str, bytes] | None,
     instant,
     actor: str | None,
+    identities: dict[str, str] | None = None,
+    require_identities: bool = False,
     max_depth: int = DEFAULT_MAX_DEPTH,
     fmt=lambda moment: str(moment),
 ) -> ChainVerdict:
@@ -270,6 +370,11 @@ def verify_chain(
     evidence: list[str] = []
     failures: list[str] = []
     gaps: list[str] = []
+    unbound: list[str] = []
+    # A link this verifier cannot read stops the walk. What comes after it is
+    # unknown, including where the chain ends, so no later question about the
+    # chain can be answered from position alone.
+    unreadable = False
     parent_scope = authority.get("scope")
     parent_expiry = parse_instant(authority.get("expires_at"))
     parent_id = authority.get("authorization_id")
@@ -284,7 +389,8 @@ def verify_chain(
             break
         if link.get("schema") != DELEGATION_SCHEMA:
             gaps.append(f"{where} declares schema {link.get('schema')!r}, not {DELEGATION_SCHEMA}")
-            continue
+            unreadable = True
+            break
 
         issuer = link.get("issuer_id")
         if issuer != expected_issuer:
@@ -304,7 +410,8 @@ def verify_chain(
         link_subject = link.get("subject_id")
         if not isinstance(link_subject, str) or not link_subject:
             gaps.append(f"{where} names no subject_id")
-            continue
+            unreadable = True
+            break
         if link_subject in seen_subjects:
             failures.append(
                 f"{where} delegates back to {link_subject!r}, which already appears above it: "
@@ -327,6 +434,19 @@ def verify_chain(
                 failures.append(f"{where} does not verify under {key_id!r}")
                 break
             evidence.append(f"{where}: signature verifies under {key_id}")
+            # A verified signature says which key signed. It does not say whose
+            # key it is. When the receiver's keyring answers that, the answer
+            # must agree with the name the link claims, or one of them is wrong.
+            registered = (identities or {}).get(key_id)
+            if registered is not None and registered != issuer:
+                failures.append(
+                    f"{where} is issued by {issuer!r} and signed under {key_id!r}, which this "
+                    f"receiver's keyring registers to {registered!r}: the key does not belong to "
+                    "the principal the link names"
+                )
+                break
+            if registered is None and key_id not in unbound:
+                unbound.append(key_id)
 
         ok, problems = scope_covers(parent_scope, link.get("scope"))
         if not ok:
@@ -360,17 +480,33 @@ def verify_chain(
         parent_expiry = link_expiry
 
     if failures:
-        return ChainVerdict(CONTRADICTED, failures, evidence, len(delegation), expected_issuer, parent_scope)
+        return ChainVerdict(CONTRADICTED, failures, evidence, len(delegation), expected_issuer, parent_scope, unbound)
+
+    if unreadable:
+        return ChainVerdict(NOT_ESTABLISHED, gaps, evidence, len(delegation), expected_issuer, parent_scope, unbound)
+
+    if actor is None and delegation:
+        gaps.append(
+            "the receipt records no actor, so where the chain must end cannot be checked: the "
+            "authority may have reached someone other than the principal that acted"
+        )
+        return ChainVerdict(NOT_ESTABLISHED, gaps, evidence, len(delegation), expected_issuer, parent_scope, unbound)
 
     if actor is not None and expected_issuer != actor:
         failures.append(
             f"the chain ends at {expected_issuer!r} and the action was taken by {actor!r}: "
             "the authority did not reach the principal that acted"
         )
-        return ChainVerdict(CONTRADICTED, failures, evidence, len(delegation), expected_issuer, parent_scope)
+        return ChainVerdict(CONTRADICTED, failures, evidence, len(delegation), expected_issuer, parent_scope, unbound)
+
+    if require_identities and unbound:
+        gaps.append(
+            "this receiver requires every signer's key to be bound to a principal, and the keyring "
+            "binds none to " + ", ".join(sorted(unbound))
+        )
 
     if gaps:
-        return ChainVerdict(NOT_ESTABLISHED, gaps, evidence, len(delegation), expected_issuer, parent_scope)
+        return ChainVerdict(NOT_ESTABLISHED, gaps, evidence, len(delegation), expected_issuer, parent_scope, unbound)
 
     evidence.insert(0, f"chain of {len(delegation)} link(s) ends at {expected_issuer!r}")
-    return ChainVerdict(ESTABLISHED, [], evidence, len(delegation), expected_issuer, parent_scope)
+    return ChainVerdict(ESTABLISHED, [], evidence, len(delegation), expected_issuer, parent_scope, unbound)

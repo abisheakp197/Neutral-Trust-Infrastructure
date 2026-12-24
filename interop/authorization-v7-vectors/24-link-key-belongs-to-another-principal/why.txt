@@ -1,0 +1,1 @@
+the link says it is issued by org:example:ops and the receiver's keyring registers its signing key to org:example:elsewhere. A signature proves a key, not a name; when the receiver knows whose key it is, the two must agree

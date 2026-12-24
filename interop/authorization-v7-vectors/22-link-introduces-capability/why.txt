@@ -1,0 +1,1 @@
+the grant names no capability, so it grants none; the link names transfers:write and the action asks for it. Both dimensions contradict: the chain invents authority, and the effective scope names no capability the action could be inside
