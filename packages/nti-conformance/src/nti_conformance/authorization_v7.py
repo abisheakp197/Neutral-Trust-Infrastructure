@@ -1,0 +1,772 @@
+"""The rule set a `nti.receipt.pq/7` receipt asks.
+
+`/5` binds an authority object and asks eight questions about it. `/7` binds the
+same object in a richer form -- who received the grant, which rule was applied,
+which signed statement was read about revocation, what parameters the action
+carried -- and asks five more. Those five cannot be answered from `/5` evidence
+at all, so they are a new revision rather than a stricter reading of an old one.
+
+The division of labour inside the thirteen dimensions:
+
+* `receipt_integrity`, `signature_validity` and `signer_identity` are filled in
+  by `authorization.evaluate` before dispatch, because they are the same
+  questions in every rule set.
+* `authority_validity` asks whether the grant verifies under a key the receiver
+  configured and whether its window contains the instant.
+* `capability_validity` asks whether the grant's scope covers the capability and
+  parameters the action reports, and whether the action's parameters are the
+  ones the receipt binds.
+* `delegation_validity` asks whether every link verifies, narrows, stays inside
+  its parent's lifetime, and ends at the principal that acted.
+* `revocation_status` asks whether a statement signed by the authority -- not by
+  the issuer under examination -- says the grant was live.
+* `policy_compliance` asks which rule governs, who chose it, and whether the
+  evidence satisfies it.
+* `authorization_decision`, `expected_effect_match`, `observed_execution_effect`
+  are the same questions `/5` asks, answered by the same code.
+* `evaluation_time_validity` asks whether the grant was live at a named instant,
+  answered only from the bound signed statement.
+* `receiver_admission` asks whether this receiver's own admission policy is
+  satisfied, and is `not_established` when the receiver configured none.
+"""
+
+from __future__ import annotations
+
+from . import grants
+from .authorization import (
+    ADMISSION_SCHEMA,
+    CONTRADICTED,
+    DIMENSIONS_V7,
+    ESTABLISHED,
+    INSTANT_SOURCES,
+    KEYRING_SCHEMA,
+    NOT_ESTABLISHED,
+    POLICY_ACCEPTANCE,
+    POLICY_EXECUTION,
+    POLICY_INSTANT,
+    POLICY_SCHEMA,
+    POLICY_SIGNING,
+    POLICIES,
+    V7_SCHEMAS,
+    Report,
+    _expected_effect,
+    _fmt,
+    _observed_effect,
+    _status_consistency,
+    canonical_bytes,
+    parse_instant,
+    sha256_hex,
+)
+
+
+def load_keyring(path) -> tuple[dict[str, bytes], list[str]]:
+    """A receiver's configured signers. The key id is checked against the key.
+
+    A key id is a commitment, not a label. A keyring entry whose id is not the
+    digest of the key it carries would let a receiver accept a signature under
+    one key while reporting another, so the entry is refused rather than used.
+    """
+    import json
+    from pathlib import Path
+
+    problems: list[str] = []
+    try:
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {}, [f"keyring could not be read: {exc}"]
+    if not isinstance(document, dict) or document.get("schema") != KEYRING_SCHEMA:
+        return {}, [f"keyring does not declare schema {KEYRING_SCHEMA}"]
+    keys: dict[str, bytes] = {}
+    for index, entry in enumerate(document.get("keys") or []):
+        if not isinstance(entry, dict):
+            problems.append(f"keyring entry {index} is not an object")
+            continue
+        key_id = entry.get("key_id")
+        hexed = entry.get("public_key")
+        if not isinstance(key_id, str) or not isinstance(hexed, str):
+            problems.append(f"keyring entry {index} has no key_id or public_key")
+            continue
+        try:
+            material = bytes.fromhex(hexed)
+        except ValueError:
+            problems.append(f"keyring entry {index} public_key is not hex")
+            continue
+        computed = "sha256:" + sha256_hex(material)
+        if computed != key_id:
+            problems.append(
+                f"keyring entry {index} is labelled {key_id} and its key hashes to {computed}"
+            )
+            continue
+        keys[key_id] = material
+    return keys, problems
+
+
+def policy_digest(document: dict) -> str:
+    """The content address of a policy document. The document carries no digest."""
+    return "sha256:" + sha256_hex(canonical_bytes(document))
+
+
+def _load_document(path, schema: str, what: str) -> tuple[dict | None, list[str]]:
+    import json
+    from pathlib import Path
+
+    try:
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, [f"{what} could not be read: {exc}"]
+    if not isinstance(document, dict):
+        return None, [f"{what} is not an object"]
+    if document.get("schema") != schema:
+        return None, [f"{what} declares schema {document.get('schema')!r}, not {schema}"]
+    return document, []
+
+
+def load_policy(path) -> tuple[dict | None, list[str]]:
+    return _load_document(path, POLICY_SCHEMA, "policy")
+
+
+def load_admission(path) -> tuple[dict | None, list[str]]:
+    return _load_document(path, ADMISSION_SCHEMA, "admission policy")
+
+
+def resolve_instant_v7(receipt: dict, policy_name: str | None, explicit: str | None) -> tuple:
+    """The instant, the reason there is none, and the member it came from."""
+    if explicit is not None:
+        parsed = parse_instant(explicit)
+        if parsed is None:
+            return None, f"--evaluate-at {explicit!r} is not an RFC 3339 instant with an offset", "--evaluate-at"
+        return parsed, None, "--evaluate-at"
+    name = policy_name or POLICY_SIGNING
+    if name == POLICY_INSTANT:
+        return None, "authority-at-instant needs an explicit instant: pass --evaluate-at", "none"
+    source = INSTANT_SOURCES.get(name)
+    if source is None:
+        return None, f"policy {name!r} is not one this verifier implements", "none"
+    node = receipt
+    for part in source.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    parsed = parse_instant(node)
+    if parsed is None:
+        return None, (
+            f"the policy evaluates authority at {name} ({source}), and the receipt carries no "
+            "readable instant there: the instant is missing, not now and not the issuance time"
+        ), source
+    return parsed, None, source
+
+
+def time_model(receipt: dict, state, instant, source, policy_name, policy_source) -> dict:
+    """Every instant the evidence carries, which one was used, and which are absent."""
+    acceptance = receipt.get("acceptance") if isinstance(receipt.get("acceptance"), dict) else {}
+    status = receipt.get("observed_status") if isinstance(receipt.get("observed_status"), dict) else {}
+    authority = receipt.get("authority") if isinstance(receipt.get("authority"), dict) else {}
+    present = {
+        "receipt.issued_at": receipt.get("issued_at"),
+        "observed_status.recorded_at": status.get("recorded_at"),
+        "acceptance.accepted_at": acceptance.get("accepted_at"),
+        "authority.authorized_at": authority.get("authorized_at"),
+        "authority.expires_at": authority.get("expires_at"),
+        "observed_status.revoked_at": status.get("revoked_at"),
+        "authority_state.issued_at": state.document.get("issued_at") if state is not None else None,
+        "authority_state.revoked_at": state.document.get("revoked_at") if state is not None else None,
+    }
+    return {
+        "policy": policy_name,
+        "policy_source": policy_source,
+        "instant": _fmt(instant) if instant else None,
+        "instant_source": source,
+        "present": present,
+        "absent": [name for name, value in present.items() if value is None],
+        "verification_time_used": False,
+    }
+
+
+def _authority_v7(report, receipt, authority, *, instant, keys, verifier) -> None:
+    if not isinstance(authority, dict):
+        report.set(
+            "authority_validity",
+            NOT_ESTABLISHED,
+            "the receipt carries no authority object: nothing states who authorised the effect",
+        )
+        return
+    if authority.get("schema") != grants.AUTHORITY_SCHEMA:
+        report.set(
+            "authority_validity",
+            CONTRADICTED,
+            f"the grant declares schema {authority.get('schema')!r}, and {V7_SCHEMAS[0]} admits "
+            f"{grants.AUTHORITY_SCHEMA}: the document breaks the rule set it names",
+            [f"schema={authority.get('schema')}"],
+        )
+        report.failures.append(
+            f"authority schema is {authority.get('schema')!r}, not {grants.AUTHORITY_SCHEMA}"
+        )
+        return
+
+    computed = grants.named_id(authority, "authorization_id")
+    if authority.get("authorization_id") != computed:
+        report.set(
+            "authority_validity",
+            CONTRADICTED,
+            "the grant's identifier does not match its content",
+            [f"authorization_id={authority.get('authorization_id')}", f"recomputed={computed}"],
+        )
+        report.failures.append(
+            f"authority.authorization_id is {authority.get('authorization_id')}, content hashes to {computed}"
+        )
+        return
+
+    key_id = authority.get("authorizer_key_id")
+    key = (keys or {}).get(key_id) if isinstance(key_id, str) else None
+    signature = authority.get("signature") if isinstance(authority.get("signature"), dict) else {}
+    if key is None:
+        report.set(
+            "authority_validity",
+            NOT_ESTABLISHED,
+            "the receiver supplied no key under the id the grant names, so the grant's own "
+            "signature was not checked",
+            [f"authorizer_key_id={key_id}"],
+        )
+        report.undecidable.append(f"authority is signed by {key_id!r} and no key under that id was supplied")
+        return
+    if verifier is None:
+        report.set("authority_validity", NOT_ESTABLISHED, "no signature verifier was supplied")
+        return
+    body = canonical_bytes({k: v for k, v in authority.items() if k != "signature"})
+    if not verifier(signature.get("alg"), key, signature.get("value") or "", body):
+        report.set(
+            "authority_validity",
+            CONTRADICTED,
+            "the grant's signature does not verify under the key it names",
+            [f"alg={signature.get('alg')}", f"authorizer_key_id={key_id}"],
+        )
+        report.failures.append(f"authority signature does not verify under {key_id}")
+        return
+    if not isinstance(authority.get("subject_id"), str) or not authority.get("subject_id"):
+        report.set(
+            "authority_validity",
+            NOT_ESTABLISHED,
+            "the grant names no subject_id: a receiver cannot tell who it was granted to",
+            [f"authorizer_id={authority.get('authorizer_id')}"],
+        )
+        return
+    if instant is None:
+        report.set(
+            "authority_validity",
+            NOT_ESTABLISHED,
+            "the grant's signature verifies, and its validity window cannot be read without an "
+            "evaluation instant",
+            [f"authorizer_key_id={key_id}"],
+        )
+        return
+
+    start = parse_instant(authority.get("authorized_at"))
+    expiry = parse_instant(authority.get("expires_at"))
+    if start is None or expiry is None:
+        report.set("authority_validity", NOT_ESTABLISHED, "the grant carries no readable validity window")
+        report.undecidable.append("authority authorized_at/expires_at is not a readable RFC 3339 instant")
+        return
+    if instant < start:
+        report.set(
+            "authority_validity",
+            CONTRADICTED,
+            "the grant did not exist yet at the instant it is evaluated at",
+            [f"authorized_at={_fmt(start)}", f"instant={_fmt(instant)}"],
+        )
+        report.failures.append(f"authority was granted at {_fmt(start)}, after the instant {_fmt(instant)}")
+        return
+    if instant > expiry:
+        report.set(
+            "authority_validity",
+            CONTRADICTED,
+            "the grant had expired before the instant it is evaluated at",
+            [f"expires_at={_fmt(expiry)}", f"instant={_fmt(instant)}"],
+        )
+        report.failures.append(f"authority expired at {_fmt(expiry)}, before the instant {_fmt(instant)}")
+        return
+    report.set(
+        "authority_validity",
+        ESTABLISHED,
+        "the grant's signature verifies under the key it names, its window contains the instant, "
+        "and it names both who granted it and who received it",
+        [
+            f"authorizer_key_id={key_id}",
+            f"authorizer_id={authority.get('authorizer_id')}",
+            f"subject_id={authority.get('subject_id')}",
+            f"window {_fmt(start)}..{_fmt(expiry)} contains {_fmt(instant)}",
+        ],
+    )
+
+
+def _capability_v7(report, receipt, authority, effective_scope=None) -> grants.ScopeVerdict:
+    action = receipt.get("action") if isinstance(receipt.get("action"), dict) else {}
+    parameters = action.get("parameters")
+    payload = action.get("payload_hash")
+    if isinstance(parameters, dict):
+        computed = sha256_hex(canonical_bytes(parameters))
+        if payload != computed:
+            report.set(
+                "capability_validity",
+                CONTRADICTED,
+                "the action's parameters do not hash to the payload the receipt binds",
+                [f"payload_hash={payload}", f"parameters hash to {computed}"],
+            )
+            report.failures.append(
+                f"action.payload_hash is {payload} and action.parameters hash to {computed}: the "
+                "receipt commits to an effect it does not carry"
+            )
+            return grants.ScopeVerdict(CONTRADICTED, ["parameters do not match the payload digest"])
+    if not isinstance(authority, dict):
+        report.set(
+            "capability_validity",
+            NOT_ESTABLISHED,
+            "the receipt carries no authority object, so nothing bounds the capability",
+        )
+        return grants.ScopeVerdict(NOT_ESTABLISHED, ["no authority object"])
+    scope = effective_scope if isinstance(effective_scope, dict) else authority.get("scope")
+    verdict = grants.scope_admits(scope, action.get("capability_id"), parameters)
+    if verdict.state == ESTABLISHED:
+        basis = "the grant's scope covers the capability and every parameter the action reports"
+    else:
+        basis = "; ".join(verdict.reasons)
+    report.set("capability_validity", verdict.state, basis, verdict.evidence)
+    if verdict.state == CONTRADICTED:
+        report.failures.extend(verdict.reasons)
+    elif verdict.state == NOT_ESTABLISHED:
+        report.undecidable.extend(verdict.reasons)
+    return verdict
+
+
+def _terminal_scope(receipt: dict, authority: dict) -> dict | None:
+    """The narrowest scope the action must satisfy: the last link's, or the grant's."""
+    delegation = receipt.get("delegation")
+    if isinstance(delegation, list) and delegation:
+        last = delegation[-1]
+        if isinstance(last, dict) and isinstance(last.get("scope"), dict):
+            return last["scope"]
+    return authority.get("scope")
+
+
+def _delegation_v7(report, receipt, authority, *, keys, verifier, instant, max_depth) -> None:
+    action = receipt.get("action") if isinstance(receipt.get("action"), dict) else {}
+    depth = max_depth or grants.DEFAULT_MAX_DEPTH
+    if not isinstance(authority, dict):
+        report.set(
+            "delegation_validity",
+            NOT_ESTABLISHED,
+            "the receipt carries no authority object, so a chain has nothing to be anchored to",
+        )
+        return
+    verdict = grants.verify_chain(
+        authority,
+        receipt.get("delegation"),
+        verifier=verifier,
+        keys=keys,
+        instant=instant,
+        actor=action.get("actor"),
+        max_depth=depth,
+        fmt=_fmt,
+    )
+    if verdict.state == ESTABLISHED:
+        report.set(
+            "delegation_validity",
+            ESTABLISHED,
+            "every link is signed by a key the receiver configured, narrows the link above it, does "
+            f"not outlive it, and the chain ends at the principal that acted ({verdict.terminal_subject})",
+            verdict.evidence,
+        )
+        return
+    report.set(
+        "delegation_validity",
+        verdict.state,
+        "; ".join(verdict.reasons) or "the chain does not hold together",
+        verdict.evidence,
+    )
+    if verdict.state == CONTRADICTED:
+        report.failures.extend(verdict.reasons)
+    else:
+        report.undecidable.extend(verdict.reasons)
+
+
+def _revocation_v7(report, receipt, authority, *, instant, state) -> None:
+    """Was the grant live, according to a statement the issuer did not write?"""
+    if not isinstance(authority, dict):
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "the receipt carries no authority object, so there is no grant whose revocation could be read",
+        )
+        return
+    reference = authority.get("revocation_ref")
+    if not isinstance(reference, str) or not reference:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "the grant names no revocation_ref, so no signed statement can be bound to it",
+        )
+        return
+    if state is None:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "no signed authority-state statement was supplied, so the receiver has nothing to read that "
+            "the issuer did not write",
+            [f"revocation_ref={reference}"],
+        )
+        report.undecidable.append("no authority-state statement was supplied for the revocation question")
+        return
+    if not state.verified:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            f"the authority-state statement is not verified: {state.why}",
+            [f"revocation_ref={reference}"],
+        )
+        report.undecidable.append(f"authority-state statement is unverified: {state.why}")
+        return
+    bound = "sha256:" + sha256_hex(
+        canonical_bytes({k: v for k, v in state.document.items() if k != "signature"})
+    )
+    if bound != reference:
+        report.set(
+            "revocation_status",
+            CONTRADICTED,
+            "the authority-state statement is not the one the grant names",
+            [f"revocation_ref={reference}", f"supplied={bound}"],
+        )
+        report.failures.append(
+            f"authority.revocation_ref is {reference} and the supplied statement hashes to {bound}"
+        )
+        return
+    if instant is None:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "the statement verifies and is bound, and there is no instant to read its revocation against",
+            [f"revocation_ref={reference}"],
+        )
+        return
+    issued = parse_instant(state.document.get("issued_at"))
+    if issued is None:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "the statement carries no readable issued_at, so what it could have known cannot be told",
+            [f"revocation_ref={reference}"],
+        )
+        return
+    if issued < instant:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            f"the statement was issued at {_fmt(issued)}, before the instant it is read against "
+            f"({_fmt(instant)}): it cannot say what was true at that instant",
+            [f"revocation_ref={reference}"],
+        )
+        return
+    if state.revoked_at is None:
+        report.set(
+            "revocation_status",
+            ESTABLISHED,
+            f"a statement signed by the authority, issued at {_fmt(issued)} and named by the grant, "
+            "records no revocation",
+            [f"revocation_ref={reference}", f"authority_state.issued_at={_fmt(issued)}"],
+        )
+        return
+    if state.revoked_at <= instant:
+        report.set(
+            "revocation_status",
+            CONTRADICTED,
+            f"the grant was withdrawn at {_fmt(state.revoked_at)}, at or before the instant {_fmt(instant)}",
+            [f"revocation_ref={reference}", f"revoked_at={_fmt(state.revoked_at)}"],
+        )
+        report.failures.append(
+            f"authority was revoked at {_fmt(state.revoked_at)}, before the instant {_fmt(instant)}"
+        )
+        return
+    report.set(
+        "revocation_status",
+        ESTABLISHED,
+        f"the withdrawal at {_fmt(state.revoked_at)} follows the instant {_fmt(instant)}: the grant was "
+        "live when it was read",
+        [f"revocation_ref={reference}", f"revoked_at={_fmt(state.revoked_at)}"],
+    )
+
+
+def _policy_v7(report, receipt, authority, *, policy_document, unevaluated_scope) -> str | None:
+    """Which rule governs, who chose it, and whether the evidence satisfies it."""
+    issuer_policy = authority.get("policy") if isinstance(authority, dict) else None
+    if not isinstance(issuer_policy, dict):
+        report.set(
+            "policy_compliance",
+            NOT_ESTABLISHED,
+            "the grant names no policy: the rule the decision was taken under is not in the evidence",
+        )
+        return None
+
+    declared = issuer_policy.get("digest")
+    name = issuer_policy.get("evaluate_authority_at")
+    if not isinstance(name, str) or name not in POLICIES:
+        report.set(
+            "policy_compliance",
+            NOT_ESTABLISHED,
+            f"the grant names no readable evaluate_authority_at ({name!r}), so the rule it applied "
+            "cannot be read",
+            [f"policy_id={issuer_policy.get('policy_id')}"],
+        )
+        return None
+
+    if policy_document is None:
+        report.set(
+            "policy_compliance",
+            NOT_ESTABLISHED,
+            f"the receipt names policy {issuer_policy.get('policy_id')!r} at {declared}, and the "
+            "receiver holds no copy of that document, so its requirements cannot be checked",
+            [f"policy.digest={declared}"],
+        )
+        return name
+
+    computed = policy_digest(policy_document)
+    if declared != computed:
+        report.set(
+            "policy_compliance",
+            CONTRADICTED,
+            "the policy the receipt names and the policy the receiver holds are different documents",
+            [f"named={declared}", f"held={computed}"],
+        )
+        report.failures.append(
+            f"receipt names policy {declared} and the supplied policy hashes to {computed}"
+        )
+        return name
+
+    applied_name = policy_document.get("evaluate_authority_at", name)
+    problems: list[str] = []
+    gaps: list[str] = []
+    if applied_name not in POLICIES:
+        gaps.append(f"the policy names no readable evaluate_authority_at ({applied_name!r})")
+    if policy_document.get("require_delegation_attestation") is True:
+        if not isinstance(receipt.get("delegation"), list) or not receipt.get("delegation"):
+            problems.append("the policy requires a delegation attestation and the receipt carries no chain")
+    limit = policy_document.get("max_delegation_depth")
+    if isinstance(limit, int) and isinstance(receipt.get("delegation"), list):
+        if len(receipt["delegation"]) > limit:
+            problems.append(
+                f"the policy allows {limit} delegation link(s) and the receipt carries {len(receipt['delegation'])}"
+            )
+    if policy_document.get("require_revocation_evidence") is True:
+        if not isinstance(authority.get("revocation_ref"), str):
+            problems.append(
+                "the policy requires revocation evidence and the grant names no revocation_ref"
+            )
+    if policy_document.get("unknown_scope_constraint") == "refuse" and unevaluated_scope:
+        problems.append(
+            "the policy refuses unevaluated scope constraints and this grant carries "
+            + ", ".join(sorted(unevaluated_scope))
+        )
+    required_parameters = policy_document.get("required_action_parameters")
+    if isinstance(required_parameters, list):
+        action = receipt.get("action") if isinstance(receipt.get("action"), dict) else {}
+        params = action.get("parameters") if isinstance(action.get("parameters"), dict) else {}
+        missing = [param for param in required_parameters if param not in params]
+        if missing:
+            gaps.append(
+                "the policy reads action parameters the receipt does not carry: " + ", ".join(missing)
+            )
+
+    if problems:
+        report.set(
+            "policy_compliance",
+            CONTRADICTED,
+            "the policy the receiver applies is not satisfied by this evidence",
+            problems,
+        )
+        report.failures.extend(problems)
+        return applied_name
+    if gaps:
+        report.set("policy_compliance", NOT_ESTABLISHED, "; ".join(gaps), gaps)
+        report.undecidable.extend(gaps)
+        return applied_name
+    report.set(
+        "policy_compliance",
+        ESTABLISHED,
+        f"the receiver holds policy {policy_document.get('policy_id')!r} at {computed}, it is the "
+        f"document the receipt names, and its requirements are satisfied; it governs authority at "
+        f"{applied_name}",
+        [f"policy_id={policy_document.get('policy_id')}", f"policy.digest={computed}"],
+    )
+    return applied_name
+
+
+def _admission_v7(report, authority, *, admission) -> None:
+    if admission is None:
+        report.set(
+            "receiver_admission",
+            NOT_ESTABLISHED,
+            "the receiver supplied no admission policy, so whether this receiver admits the receipt is "
+            "not a question this run asked",
+        )
+        report.admission = {"admitted": "not_established", "reason": "no admission policy supplied"}
+        return
+    problems: list[str] = []
+    gaps: list[str] = []
+    required = admission.get("required_dimensions")
+    if isinstance(required, list):
+        for name in required:
+            claim = report.claims.get(name)
+            if claim is None:
+                gaps.append(f"the admission policy requires {name!r}, which is not a dimension here")
+            elif claim.state == CONTRADICTED:
+                problems.append(f"the admission policy requires {name} and it is contradicted")
+            elif claim.state != ESTABLISHED:
+                gaps.append(f"the admission policy requires {name} and it is {claim.state}")
+    trusted = admission.get("trusted_authorizers")
+    if isinstance(trusted, list) and trusted:
+        authorizer_id = (authority or {}).get("authorizer_id")
+        key_id = (authority or {}).get("authorizer_key_id")
+        match = [
+            entry
+            for entry in trusted
+            if isinstance(entry, dict)
+            and entry.get("authorizer_id") == authorizer_id
+            and entry.get("key_id") in (None, key_id)
+        ]
+        if not match:
+            problems.append(
+                f"the grant was issued by {authorizer_id!r} under {key_id!r}, and this receiver accepts "
+                "neither that authorizer nor that key"
+            )
+    pinned = admission.get("required_policy_digest")
+    if isinstance(pinned, str) and pinned:
+        held = (authority or {}).get("policy")
+        declared = held.get("digest") if isinstance(held, dict) else None
+        if declared != pinned:
+            problems.append(f"this receiver admits only policy {pinned}, and the grant names {declared}")
+    if problems:
+        report.set("receiver_admission", CONTRADICTED, "; ".join(problems), problems)
+        report.failures.extend(problems)
+        report.admission = {"admitted": "contradicted", "reasons": problems}
+        return
+    if gaps:
+        report.set("receiver_admission", NOT_ESTABLISHED, "; ".join(gaps), gaps)
+        report.undecidable.extend(gaps)
+        report.admission = {"admitted": "not_established", "reasons": gaps}
+        return
+    report.set(
+        "receiver_admission",
+        ESTABLISHED,
+        "every dimension this receiver requires is established, and the grant comes from an "
+        "authorizer it accepts",
+        [f"admission_id={admission.get('admission_id')}"],
+    )
+    report.admission = {"admitted": "established", "policy_id": admission.get("admission_id")}
+
+
+def evaluate_v7(
+    report: Report,
+    receipt: dict,
+    *,
+    policy,
+    evaluate_at,
+    authority_state,
+    keys,
+    verifier,
+    expected_payload_hash,
+    admission_policy,
+    policy_document,
+    max_depth,
+) -> Report:
+    """The thirteen questions a /7 receipt asks, in the order they must be asked."""
+    report.dimensions = DIMENSIONS_V7
+    authority = receipt.get("authority") if isinstance(receipt.get("authority"), dict) else None
+
+    issuer_policy = authority.get("policy") if isinstance(authority, dict) else None
+    issuer_name = issuer_policy.get("evaluate_authority_at") if isinstance(issuer_policy, dict) else None
+    if policy is not None:
+        policy_name, policy_source = policy, "caller"
+    elif isinstance(issuer_name, str) and issuer_name in POLICIES:
+        policy_name, policy_source = issuer_name, "issuer"
+    elif policy_document is not None:
+        policy_name, policy_source = policy_document.get("evaluate_authority_at"), "receiver"
+    else:
+        policy_name, policy_source = POLICY_SIGNING, "default"
+    report.policy = policy_name
+
+    instant, why_missing, source = resolve_instant_v7(receipt, policy_name, evaluate_at)
+    report.instant = _fmt(instant) if instant else None
+    report.time = time_model(receipt, authority_state, instant, source, policy_name, policy_source)
+
+    _authority_v7(report, receipt, authority, instant=instant, keys=keys, verifier=verifier)
+    _delegation_v7(
+        report, receipt, authority, keys=keys, verifier=verifier, instant=instant, max_depth=max_depth
+    )
+    chain = report.claims.get("delegation_validity")
+    effective = None
+    if chain is not None and chain.state == ESTABLISHED and isinstance(authority, dict):
+        effective = _terminal_scope(receipt, authority)
+    scope_verdict = _capability_v7(report, receipt, authority, effective_scope=effective)
+    _revocation_v7(report, receipt, authority, instant=instant, state=authority_state)
+    applied = _policy_v7(
+        report, receipt, authority, policy_document=policy_document,
+        unevaluated_scope=scope_verdict.unevaluated,
+    )
+    if applied is not None and policy is None and applied != policy_name:
+        # The policy the receiver holds governs; the instant follows it. Re-read
+        # once rather than running the dimensions twice.
+        policy_name = applied
+        report.policy = applied
+        instant, why_missing, source = resolve_instant_v7(receipt, policy_name, evaluate_at)
+        report.instant = _fmt(instant) if instant else None
+        report.time = time_model(receipt, authority_state, instant, source, policy_name, policy_source)
+        _authority_v7(report, receipt, authority, instant=instant, keys=keys, verifier=verifier)
+        _delegation_v7(
+            report, receipt, authority, keys=keys, verifier=verifier, instant=instant, max_depth=max_depth
+        )
+        _revocation_v7(report, receipt, authority, instant=instant, state=authority_state)
+        chain = report.claims.get("delegation_validity")
+        effective = None
+        if chain is not None and chain.state == ESTABLISHED and isinstance(authority, dict):
+            effective = _terminal_scope(receipt, authority)
+        scope_verdict = _capability_v7(report, receipt, authority, effective_scope=effective)
+
+    _status_consistency(report, receipt, instant)
+    _expected_effect(report, receipt, expected_payload_hash)
+    _observed_effect(report, receipt)
+
+    if instant is None:
+        report.set("evaluation_time_validity", NOT_ESTABLISHED, why_missing or "no instant could be resolved")
+        report.undecidable.append(why_missing or "no evaluation instant could be resolved")
+    elif not isinstance(authority, dict):
+        report.set(
+            "evaluation_time_validity",
+            NOT_ESTABLISHED,
+            "the receipt carries no authority object, so there is no window to read at an instant",
+        )
+    elif authority_state is None or not authority_state.verified:
+        # The issuer's own status field says what the gate believed; it cannot
+        # also be the evidence that the gate was right.
+        report.set(
+            "evaluation_time_validity",
+            NOT_ESTABLISHED,
+            "no verified authority-state statement was supplied, so whether the grant was live at "
+            f"{_fmt(instant)} is not answered by anything the issuer did not write",
+            [f"instant={_fmt(instant)}"],
+        )
+    elif authority_state.revoked_at is not None and authority_state.revoked_at <= instant:
+        report.set(
+            "evaluation_time_validity",
+            CONTRADICTED,
+            f"the grant was withdrawn at {_fmt(authority_state.revoked_at)}, at or before the instant "
+            f"{_fmt(instant)}",
+            [f"revoked_at={_fmt(authority_state.revoked_at)}", f"instant={_fmt(instant)}"],
+        )
+        report.failures.append(
+            f"authority revoked at {_fmt(authority_state.revoked_at)}, before the instant {_fmt(instant)}"
+        )
+    else:
+        report.set(
+            "evaluation_time_validity",
+            ESTABLISHED,
+            f"the grant's window and the signed statement both place the authority live at {_fmt(instant)}",
+            [f"instant={_fmt(instant)}"],
+        )
+
+    _admission_v7(report, authority, admission=admission_policy)
+    return report

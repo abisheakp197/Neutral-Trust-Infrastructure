@@ -1,0 +1,1 @@
+the receipt names one policy digest and the receiver holds another: the decision and the rule cannot both be right

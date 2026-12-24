@@ -1,0 +1,112 @@
+{
+ "cases": [
+  {
+   "name": "01-established",
+   "verdict": "PASS",
+   "why": "a signed grant to the ops team, one link narrowing it to the agent that acted, a policy the receiver holds, a bound statement recording no revocation, and an admission policy that accepts this authorizer: every question is answered"
+  },
+  {
+   "name": "02-capability-outside-scope",
+   "verdict": "FAIL",
+   "why": "the grant covers reports:read and the receipt acts on transfers:write: the scope is evidence, and reading it is the difference between a receipt and a claim"
+  },
+  {
+   "name": "03-delegation-widens",
+   "verdict": "FAIL",
+   "why": "the link hands the agent transfers:write, which the grant above it never carried: attenuation is the thing a chain is for"
+  },
+  {
+   "name": "04-delegation-chain-broken",
+   "verdict": "FAIL",
+   "why": "the grant delegates to org:example:ops and the next link is issued by org:other:ops: the chain is not continuous, so the grant did not reach the actor"
+  },
+  {
+   "name": "05-delegation-cycle",
+   "verdict": "FAIL",
+   "why": "the second link delegates back to the principal that issued the first: a cycle cannot carry authority forward"
+  },
+  {
+   "name": "06-delegation-outlives-parent",
+   "verdict": "FAIL",
+   "why": "the link expires at 20:00 and the grant expires at 17:00: a delegation cannot outlive the authority it was cut from"
+  },
+  {
+   "name": "07-delegation-unkeyed",
+   "verdict": "INCONCLUSIVE",
+   "why": "the link names a key this receiver does not hold: not configured is not forged, and the answer is that the evidence cannot settle it, not that it is false"
+  },
+  {
+   "name": "08-revoked-before-instant",
+   "verdict": "FAIL",
+   "why": "the authority was withdrawn at 09:30 and the policy governs authority at the execution instant 09:59:30: the grant was gone before the action"
+  },
+  {
+   "name": "09-revocation-statement-unbound",
+   "verdict": "FAIL",
+   "why": "the receiver is handed a different statement from the one the grant commits to: a revocation answer is only evidence if it is the answer that was bound"
+  },
+  {
+   "name": "10-revocation-evidence-missing",
+   "verdict": "INCONCLUSIVE",
+   "why": "nothing independent of the issuer was supplied, so whether the grant was live is not answered; the receipt's own status field is the claim under examination"
+  },
+  {
+   "name": "11-policy-different-document",
+   "verdict": "FAIL",
+   "why": "the receipt names one policy digest and the receiver holds another: the decision and the rule cannot both be right"
+  },
+  {
+   "name": "12-policy-requires-delegation",
+   "verdict": "FAIL",
+   "why": "the policy requires an attestation that the grant reached the actor, and the receipt carries an empty chain: the evidence does not satisfy the rule the receiver applies"
+  },
+  {
+   "name": "13-acceptance-instant-missing",
+   "verdict": "INCONCLUSIVE",
+   "why": "the rule the receiver holds evaluates authority at acceptance, and the receipt carries no acceptance record: the instant is missing, and a verifier that used issuance time instead would be answering a different question"
+  },
+  {
+   "name": "14-revoked-before-acceptance",
+   "verdict": "FAIL",
+   "why": "the same evidence EMILIA asks for: withdrawn at 10:15, accepted at 10:30, and the rule governs authority at acceptance -- so the order bound without authority"
+  },
+  {
+   "name": "15-admission-rejects-authorizer",
+   "verdict": "FAIL",
+   "why": "every evidence question is answered and this receiver's admission policy does not accept the authorizer that issued the grant: the receiver's rule is not the sender's claim"
+  },
+  {
+   "name": "16-parameters-mismatch",
+   "verdict": "FAIL",
+   "why": "the parameters carried differ from the payload the receipt commits to: the receipt would be checking a different action from the one it names"
+  },
+  {
+   "name": "17-amount-exceeds-narrowed-scope",
+   "verdict": "FAIL",
+   "why": "the grant allows 5000, the link narrows it to 100, the action spends 400: the action must be checked against the narrowest bound, not the widest"
+  },
+  {
+   "name": "18-scope-constraint-unevaluated",
+   "verdict": "INCONCLUSIVE",
+   "why": "the grant bounds a region and the action carries no region parameter: the constraint is real and cannot be checked, which is a gap and not a pass"
+  },
+  {
+   "name": "19-direct-grant",
+   "verdict": "PASS",
+   "why": "an empty chain is not a missing one when the grant names the actor as its subject: the authority reached the principal that acted without an intermediary"
+  },
+  {
+   "name": "20-delegation-too-deep",
+   "verdict": "FAIL",
+   "why": "three links where the receiver allows two: the depth limit is a rule, so exceeding it is a finding and not a warning"
+  },
+  {
+   "name": "21-grant-subject-mismatch",
+   "verdict": "FAIL",
+   "why": "the grant was issued to org:example:finance and the agent that acted is not it: without subject_id this question could not be asked at all"
+  }
+ ],
+ "generator": "tools/vectors/make_authorization_v7_vectors.py",
+ "rule_set": "nti.receipt.pq/7",
+ "schema": "nti.vectors/1"
+}

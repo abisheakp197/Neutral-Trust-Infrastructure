@@ -1,0 +1,1 @@
+the link expires at 20:00 and the grant expires at 17:00: a delegation cannot outlive the authority it was cut from

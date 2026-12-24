@@ -1,0 +1,1 @@
+the grant delegates to org:example:ops and the next link is issued by org:other:ops: the chain is not continuous, so the grant did not reach the actor

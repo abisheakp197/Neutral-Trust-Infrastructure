@@ -1,0 +1,1 @@
+the receiver is handed a different statement from the one the grant commits to: a revocation answer is only evidence if it is the answer that was bound

@@ -1,0 +1,1 @@
+the second link delegates back to the principal that issued the first: a cycle cannot carry authority forward

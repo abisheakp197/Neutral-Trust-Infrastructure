@@ -1,0 +1,21 @@
+{
+ "admission_id": "admission:example:supplier-a/1",
+ "required_dimensions": [
+  "authority_validity",
+  "capability_validity",
+  "delegation_validity",
+  "revocation_status",
+  "policy_compliance",
+  "authorization_decision",
+  "expected_effect_match",
+  "observed_execution_effect",
+  "evaluation_time_validity"
+ ],
+ "required_policy_digest": null,
+ "schema": "nti.admission/1",
+ "trusted_authorizers": [
+  {
+   "authorizer_id": "org:other:authority"
+  }
+ ]
+}

@@ -281,16 +281,23 @@ implemented.
 
 ## 7.1 Still proposed, not implemented
 
-1. `nti.receipt.pq/5` with an authority slot: a fifth Merkle leaf committing to
-   `sha256(canonical(authorization))`, so a receipt alone can be checked against a
-   presented authority without trusting the transport. Needs a new profile, a new
-   root recipe, and a migration story for `/4`.
+1. The authorization surface, now shipped as `/5` and extended as `/7`. A `/5`
+   receipt carries the authority as a fifth Merkle leaf and asks eight questions
+   about it; `/7` adds the grant's subject, its policy, a revocation reference and
+   a delegation chain, and asks thirteen. What remains open is the vocabulary:
+   `/7` reads `scope.capability` (or `capabilities`), and this document's adapter
+   still reads `scope.capability_id`. The draft now states which spelling `/7`
+   uses; the adapter has not been moved to it.
 2. Revocation distribution: the trust store carries `revoked_at` and the verifier
    honours it, but nothing distributes updates. A deployment needs a signed
    revocation feed with its own freshness rule.
 3. A second verifier implementation for `/4`: `nti-neutral` cross-checks the WIMSE
-   profiles against independent implementations. The base `/4` shape has one
-   implementation, which is an honest gap, not a defect.
+   profiles against independent implementations. `packages/nti-verify-ts` does
+   verify `/4` bytes, and since the authorization work it also answers the
+   dimension questions for `/4`, `/5`, `/6` and `/7`, held to the Python verifier
+   by `packages/nti-conformance/tests/test_authorization_parity.py`. What has no
+   second implementation is the authority adapter in this package
+   (`nti_domain/verify.py`), which speaks `nti.authority/1`.
 4. Mutual TLS, request signing at the transport layer, rate limiting and
    backpressure on the service. None of them exist; all of them are ordinary
    engineering, and none is claimed.

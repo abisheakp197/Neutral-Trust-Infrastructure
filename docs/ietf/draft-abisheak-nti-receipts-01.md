@@ -327,6 +327,202 @@ Two further requirements follow from the same principle:
 the difference is that a `/6` receipt is a claim about authorized execution, so
 an unresolved authorization dimension is `INCONCLUSIVE` rather than a pass.
 
+## The questions /5 and /6 cannot ask
+
+The eight dimensions above are answerable from the receipt and the objects a
+receiver already holds, and that is what makes them useful. They are also, for
+the same reason, incomplete: five questions a receiver needs to answer have no
+place in a `/5` or `/6` document, and no verifier can recover them by looking
+harder at the same bytes.
+
+| Question | Why `/5` and `/6` cannot answer it |
+|---|---|
+| Was the capability the action used within the authority's `scope`? | `scope` is carried and is never read. A grant bounded to `reports:read` admits an action on `transfers:write` |
+| Did the authority reach the principal that acted? | The grant names `authorizer_id` and no subject, so a grant issued to one party can be presented by another |
+| Was any authority delegated, and did each step narrow? | there is no place for a chain, so attenuation is unchecked |
+| Was the grant live, on evidence the issuer did not write? | `revocation_at` and `observed_status` are written by the issuer of the decision under examination; the receipt is being asked to certify itself |
+| Which rule was the decision taken under, and does the receiver accept that rule? | a policy is named in prose if at all; the receiver has no document to compare |
+
+The first of these was measured, not argued: at revision `0.6.0` a `/5` receipt
+whose authority was bounded to `reports:read`, whose action asked for
+`transfers:write`, and whose payload matched the approved digest, verified
+`PASS`. Every object in it was authentic. The scope field was simply never read
+by anything.
+
+`nti.receipt.pq/7` closes the five, and adds nothing else. It is `/5` with the
+authority's subject, the rule it was decided under, a reference to revocation
+evidence, and a chain, plus the three questions those members make answerable.
+
+## `nti.receipt.pq/7`
+
+The envelope is `/5` with one member added and one member's shape replaced.
+
+| Member | Change from `/5` |
+|---|---|
+| `authority` | schema `nti.authority/2`: adds `subject_id`, `policy`, `revocation_ref` |
+| `delegation` | new; an array of `nti.delegation/1` links, empty when the grant names the actor directly |
+| `merkle_root` | computed over six leaves: the four of `/4`, the authority, and `{"delegation": [...]}` |
+
+The `nti.authority/2` object:
+
+| Member | Meaning |
+|---|---|
+| `authorizer_id`, `authorizer_key_id`, `signature` | who granted it, and under which key |
+| `subject_id` | the principal the grant was issued to. Without it no chain can be anchored |
+| `authorization_id` | `sha256:` of the object without `signature` and without itself |
+| `approved_effect_digest` | the effect approved, as the same digest the action carries |
+| `scope` | what the subject may do: a capability and a set of named bounds |
+| `authorized_at`, `expires_at` | the window the grant is live in |
+| `policy` | `policy_id`, `version`, `digest`, `evaluate_authority_at`: which rule, and when authority is judged |
+| `revocation_ref` | `sha256:` of the authority-state statement this grant is bound to, or `null` |
+
+An `nti.delegation/1` link:
+
+| Member | Meaning |
+|---|---|
+| `delegation_id` | `sha256:` of the link without `signature` and without itself |
+| `issuer_id`, `issuer_key_id`, `signature` | the party narrowing the authority, and its key |
+| `subject_id` | who receives the narrowed authority |
+| `scope` | what the receiver may do, which MUST be within the issuer's scope |
+| `issued_at`, `expires_at` | the window, which MUST be within the issuer's |
+| `parent_authorization_id` | the grant or link above it. The chain is a sequence, and each link names the one it attenuates |
+
+## The thirteen dimensions of /7
+
+`/7` asks the eight questions of `/5` and five more. A verifier answering a `/7`
+receipt MUST answer all thirteen and MUST report which rule set it answered
+under: the same receipt bytes are judged against eight questions by a `/5`
+verifier and thirteen by a `/7` verifier, and a report that does not say which is
+not comparable with another report.
+
+| Dimension | Question | Values |
+|---|---|---|
+| `receipt_integrity` | do the bytes and the root hold up? | established, contradicted, not_established |
+| `signature_validity` | does the signature verify over the canonical body? | established, contradicted, not_established |
+| `signer_identity` | is the signing key the one the receiver expected? | established, contradicted, not_established |
+| `authority_validity` | does the grant verify, cover the instant, and name a subject? | established, contradicted, not_established |
+| `capability_validity` | does the effective scope admit this capability and these parameters? | established, contradicted, not_established |
+| `delegation_validity` | does every link verify, narrow, stay in window, and reach the actor? | established, contradicted, not_established |
+| `revocation_status` | does a bound, signed statement place the grant live at the instant? | established, contradicted, not_established |
+| `policy_compliance` | is the named policy the one held, and is it satisfied? | established, contradicted, not_established |
+| `authorization_decision` | does the decision agree with the status the receipt carries? | established, contradicted, not_established |
+| `expected_effect_match` | does it match the effect the authority approved? | established, contradicted, not_established |
+| `observed_execution_effect` | what does the receipt say happened? | established, not_established |
+| `evaluation_time_validity` | was the grant live at a named instant? | established, contradicted, not_established |
+| `receiver_admission` | does this receiver's admission policy accept the evidence? | established, contradicted, not_established |
+
+`authorized execution` is `established` only when all thirteen are, and
+`contradicted` when any is. It does not read `PASS`. `PASS` is a statement about
+bytes; `established` is a statement about every question the rule set asks, and
+the two are reported separately so that neither is read as the other.
+
+A `/7` receipt is a claim about authorized execution, so a verifier MUST treat an
+unresolved dimension as `INCONCLUSIVE` unless the caller has said otherwise. An
+unresolved dimension here is not a gap in the tool: it is what the evidence does
+not answer.
+
+### Scope and attenuation
+
+A scope is a capability and a set of named bounds. Two rules, both normative:
+
+> A scope `S_child` is within `S_parent` when every bound `S_parent` carries
+> appears in `S_child` narrowed, and every capability `S_child` names is named by
+> `S_parent`. A bound that `S_parent` carries and `S_child` omits is a widening,
+> not an absence: the parent said "at most 5000" and the child said nothing.
+
+> A verifier MUST judge the action against the narrowest scope in the chain, not
+> against the grant's scope. A grant of 5000 narrowed to 100 by one link does not
+> admit an action of 400.
+
+The lattice is deliberately small. `_max` bounds narrow downward, `_min` bounds
+narrow upward, `_one_of` sets narrow by subset, and any other constraint carries
+no lattice, so it narrows only by equality. A constraint the verifier does not
+know is `not_established`, never a pass; a receiver may set
+`unknown_scope_constraint` in its policy to `refuse` and turn that gap into a
+failure.
+
+### Chain continuity and binding
+
+> Each link MUST be issued by the subject named above it, MUST name that
+> document's identifier as its parent, MUST verify under the key it names, MUST
+> expire no later than its parent, and the chain MUST terminate at the actor.
+
+The parent identifier is what makes a chain a chain rather than a pile. A link
+that verifies, narrows correctly, and names a different parent is a valid link
+to a different grant, and presenting it here is a substitution. A chain that
+returns to a subject already in it is a cycle and is refused. A chain longer
+than the receiver's `max_delegation_depth` is refused; the depth limit is a rule,
+so exceeding it is a finding, not a warning.
+
+An empty chain is not a missing one. When the grant's `subject_id` is the actor,
+the authority reached the principal that acted without an intermediary, and the
+chain of zero links is complete.
+
+### Revocation on evidence the issuer did not write
+
+The receipt's own `observed_status.revoked_at` is written by the party whose
+decision is under examination. A `/7` verifier MUST NOT read it as evidence about
+whether the grant was live. The answer comes from an `nti.authority-state/1`
+statement, and it must be three things before it is evidence:
+
+1. **signed** by a key the receiver holds;
+2. **bound**: its content hash equals the grant's `revocation_ref`;
+3. **timely**: its `issued_at` is at or after the instant being judged.
+
+A statement issued before the instant cannot say what was true at it, however
+correctly it is signed. A statement that verifies but hashes to something other
+than the reference is a different statement, and a verifier that reads it anyway
+has answered a question nobody asked.
+
+### Time
+
+`/7` keeps `/5`'s rule: the instant is resolved from the policy and is never
+inferred from the verifier's clock. Where the policy names an instant the receipt
+does not carry -- `authority-at-acceptance` on a receipt with no acceptance
+record -- the answer is `not_established` for the dimensions that read it, and
+`--evaluate-at` is a usage error if absent when required.
+
+The comparison is `revoked_at <= instant` for contradiction: a withdrawal at the
+same instant as the decision precedes it. A window `authorized_at..expires_at`
+contains its endpoints.
+
+### Policy, and who gets to decide
+
+The grant names the policy it was decided under by digest. The receiver holds
+documents. A `/7` verifier MUST:
+
+* report `not_established` when it holds no document matching the named digest,
+  because a rule it cannot read is not a rule it can check;
+* report `contradicted` when the digest names one document and the receiver holds
+  a different one;
+* apply the receiver's admission policy to the dimensions the receiver requires,
+  and report `receiver_admission` separately from `policy_compliance`.
+
+The last is the point of the separation. The sender says "this was decided under
+policy P". The receiver says "and P is one I accept, and these are the questions I
+require answered". Those are different statements made by different parties, and
+collapsing them into one `PASS` is how a sender's claim becomes a receiver's
+conclusion.
+
+### What a /7 PASS establishes, and what it does not
+
+A `/7` `PASS` with `established` authorized execution establishes that every
+question in the rule set was answered from evidence the receiver could check, and
+that none of the answers contradicted another. It does not establish:
+
+* that the policy is a good policy, or that the authority was right to grant
+  what it granted;
+* that the signer is honest, only that the bytes are the signer's;
+* that the effect had the consequences its digest implies;
+* that a statement the receiver never obtained does not exist.
+
+A report MUST NOT present a `/7` verdict as more than this, and a verifier MUST
+report the dimension states alongside the verdict rather than the verdict alone.
+A verdict without the dimensions is a number a reader cannot check.
+
+Vectors for all of the above, including the wrong and the unanswerable cases, are
+in `interop/authorization-v7-vectors/`, and both implementations replay them.
+
 # Algorithm Identification
 
 The algorithm is named in the receipt and MUST NOT be inferred by the
@@ -368,7 +564,7 @@ profile it names.
 
 | Rule set | Admits |
 |---|---|
-| `nti.receipt.pq/2`, `/3`, `/4`, `/5`, `/6` | ML-DSA-87, ML-DSA-65, ML-DSA-44 |
+| `nti.receipt.pq/2`, `/3`, `/4`, `/5`, `/6`, `/7` | ML-DSA-87, ML-DSA-65, ML-DSA-44 |
 | `nti.wimse.interop/1`, `/2`, `/3` | ML-DSA-87, ML-DSA-65, ML-DSA-44 |
 | `nti.receipt.ed25519/1` | Ed25519 |
 

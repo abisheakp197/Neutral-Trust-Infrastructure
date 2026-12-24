@@ -1,0 +1,1 @@
+the policy requires an attestation that the grant reached the actor, and the receipt carries an empty chain: the evidence does not satisfy the rule the receiver applies

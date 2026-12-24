@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from . import grants
 from .canonical import canonical_bytes, sha256_hex
 
 ESTABLISHED = "established"
@@ -60,11 +61,46 @@ DECISION_DIMENSIONS = (
 
 PRE_DECISION_SCHEMAS = ("nti.receipt.pq/2", "nti.receipt.pq/3")
 
+# The rule set a /7 receipt asks: the eight questions above, plus the five that
+# need evidence /5 and /6 do not carry. Kept separate rather than appended to
+# DIMENSIONS so that a receipt written under /5 keeps the answer it was written
+# under.
+DIMENSIONS_V7 = (
+    "receipt_integrity",
+    "signature_validity",
+    "signer_identity",
+    "authority_validity",
+    "capability_validity",
+    "delegation_validity",
+    "revocation_status",
+    "policy_compliance",
+    "authorization_decision",
+    "expected_effect_match",
+    "observed_execution_effect",
+    "evaluation_time_validity",
+    "receiver_admission",
+)
+
+V7_SCHEMAS = ("nti.receipt.pq/7",)
+
+KEYRING_SCHEMA = "nti.keyring/1"
+POLICY_SCHEMA = "nti.policy/1"
+ADMISSION_SCHEMA = "nti.admission/1"
+
+
 POLICY_SIGNING = "authority-at-signing"
 POLICY_EXECUTION = "authority-at-execution"
 POLICY_ACCEPTANCE = "authority-at-acceptance"
 POLICY_INSTANT = "authority-at-instant"
 POLICIES = (POLICY_SIGNING, POLICY_EXECUTION, POLICY_ACCEPTANCE, POLICY_INSTANT)
+# Which member of the evidence each instant policy reads. A policy names a
+# source, never a value: a verifier that invents an instant is answering a
+# question nobody asked.
+INSTANT_SOURCES = {
+    POLICY_SIGNING: "issued_at",
+    POLICY_EXECUTION: "observed_status.recorded_at",
+    POLICY_ACCEPTANCE: "acceptance.accepted_at",
+}
 
 AUTHORITY_STATE_SCHEMA = "nti.authority-state/1"
 
@@ -93,13 +129,23 @@ class Report:
     notes: list[str] = field(default_factory=list)
     instant: str | None = None
     policy: str | None = None
+    # Which rule set this report answers under. A /7 receipt asks thirteen
+    # questions; a /5 or /6 receipt asks eight, and adding the five that need
+    # delegation, policy and admission evidence would silently redefine a
+    # revision that is already written down.
+    dimensions: tuple[str, ...] = DIMENSIONS
+    admission: dict | None = None
+    time: dict | None = None
 
     def set(self, dimension: str, state: str, basis: str, evidence: list[str] | None = None) -> None:
         self.claims[dimension] = Claim(dimension, state, basis, evidence or [])
 
     @property
     def authorized_execution(self) -> str:
-        states = [self.claims[name].state for name in DIMENSIONS]
+        states = [
+            self.claims[name].state if name in self.claims else NOT_ESTABLISHED
+            for name in self.dimensions
+        ]
         if CONTRADICTED in states:
             return CONTRADICTED
         if all(state == ESTABLISHED for state in states):
@@ -107,12 +153,18 @@ class Report:
         return NOT_ESTABLISHED
 
     def as_dict(self) -> dict:
-        return {
+        payload = {
             "authorized_execution": self.authorized_execution,
+            "rule_set": list(self.dimensions),
             "policy": self.policy,
             "instant": self.instant,
             "dimensions": {name: claim.as_dict() for name, claim in self.claims.items()},
         }
+        if self.admission is not None:
+            payload["admission"] = self.admission
+        if self.time is not None:
+            payload["time"] = self.time
+        return payload
 
 
 def parse_instant(value) -> datetime | None:
@@ -346,6 +398,12 @@ def _authority_validity(
         return
 
     signature = authority.get("signature") if isinstance(authority.get("signature"), dict) else {}
+    # The window check below can overwrite this claim with a contradiction. The
+    # window is read from the same block, so a contradiction there is a local
+    # finding that needs no key -- but a reader must be told the signature was
+    # never put to a key, or they will read "contradicted" as "checked twice".
+    signature_checked = authorizer_key is not None
+    unchecked = "" if signature_checked else "; the grant's own signature was never checked, because no key was supplied for it"
     if authorizer_key is None:
         report.set(
             "authority_validity",
@@ -390,7 +448,7 @@ def _authority_validity(
         report.claims["authority_validity"] = Claim(
             "authority_validity",
             CONTRADICTED,
-            "the authority did not exist yet at the instant it is evaluated at",
+            "the authority did not exist yet at the instant it is evaluated at" + unchecked,
             [f"authorized_at={_fmt(authorized_at)}", f"instant={_fmt(instant)}"],
         )
         report.failures.append(
@@ -401,7 +459,7 @@ def _authority_validity(
         report.claims["authority_validity"] = Claim(
             "authority_validity",
             CONTRADICTED,
-            "the authority had expired before the instant it is evaluated at",
+            "the authority had expired before the instant it is evaluated at" + unchecked,
             [f"expires_at={_fmt(expires_at)}", f"instant={_fmt(instant)}"],
         )
         report.failures.append(
@@ -512,6 +570,10 @@ def evaluate(
     verifier=None,
     signer_key_id: str | None = None,
     expected_payload_hash: str | None = None,
+    keys: dict[str, bytes] | None = None,
+    admission_policy: dict | None = None,
+    policy_document: dict | None = None,
+    max_depth: int = 0,
 ) -> Report:
     """Fill in every dimension, then let the caller decide what to do with it."""
     report = Report(policy=policy)
@@ -563,6 +625,22 @@ def evaluate(
         )
 
     schema = receipt.get("schema")
+    if schema in V7_SCHEMAS:
+        from .authorization_v7 import evaluate_v7
+
+        return evaluate_v7(
+            report,
+            receipt,
+            policy=policy,
+            evaluate_at=evaluate_at,
+            authority_state=authority_state,
+            keys=keys,
+            verifier=verifier,
+            expected_payload_hash=expected_payload_hash,
+            admission_policy=admission_policy,
+            policy_document=policy_document,
+            max_depth=max_depth,
+        )
     if schema in PRE_DECISION_SCHEMAS:
         # These revisions carry no decision, no observed status and no authority
         # object, so the five dimensions that read one are questions their rule
@@ -614,7 +692,7 @@ class AuthorityState:
     why: str
 
 
-def load_authority_state(path, verifier, public_key: bytes | None) -> AuthorityState:
+def load_authority_state(path, verifier, public_key: bytes | None, keys: dict | None = None) -> AuthorityState:
     """Read and check a snapshot. Never raises on a bad one: it says why instead."""
     import json
     from pathlib import Path
@@ -638,6 +716,9 @@ def load_authority_state(path, verifier, public_key: bytes | None) -> AuthorityS
         why="",
     )
     signature = document.get("signature") if isinstance(document.get("signature"), dict) else {}
+    if public_key is None and keys:
+        named = signature.get("key_id")
+        public_key = keys.get(named) if isinstance(named, str) else None
     if public_key is None:
         state.why = "no key was supplied for the authority state's signer, so it is unverified"
         return state

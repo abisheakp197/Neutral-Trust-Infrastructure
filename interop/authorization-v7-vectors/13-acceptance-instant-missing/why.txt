@@ -1,0 +1,1 @@
+the rule the receiver holds evaluates authority at acceptance, and the receipt carries no acceptance record: the instant is missing, and a verifier that used issuance time instead would be answering a different question

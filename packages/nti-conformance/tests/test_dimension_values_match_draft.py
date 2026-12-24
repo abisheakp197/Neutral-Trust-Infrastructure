@@ -39,16 +39,31 @@ VALUES = {authorization.ESTABLISHED, authorization.CONTRADICTED,
           authorization.NOT_ESTABLISHED, authorization.NOT_APPLICABLE}
 
 
-def documented():
-    table = dict(ROW.findall(DRAFT.read_text()))
-    assert len(table) == len(authorization.DIMENSIONS), (
-        f"the draft's table parsed as {sorted(table)}; expected one row per dimension. "
+# The draft states two tables now: the eight questions `/5` and `/6` ask, and
+# the thirteen `/7` asks. Each is checked against its own constant, so a row
+# added to one does not silently satisfy the other.
+V7_HEADING = "## The thirteen dimensions of /7"
+
+
+def _rows(section: str, expected: int) -> dict:
+    table = dict(ROW.findall(section))
+    assert len(table) == expected, (
+        f"the section's table parsed as {sorted(table)}; expected {expected} rows. "
         "If the table was reformatted, this parser needs to change with it."
     )
     parsed = {name: {v.strip() for v in values.split(",")} for name, values in table.items()}
     for name, values in parsed.items():
         assert values <= VALUES, f"{name} lists {sorted(values - VALUES)}, which is not a state"
     return parsed
+
+
+def documented(rule_set: str = "v5") -> dict:
+    """The dimension table the draft states for a rule set, as name -> states."""
+    text = DRAFT.read_text()
+    cut = text.index(V7_HEADING)
+    if rule_set == "v7":
+        return _rows(text[cut:], len(authorization.DIMENSIONS_V7))
+    return _rows(text[:cut], len(authorization.DIMENSIONS))
 
 
 def run_vector(directory, *, as_json):
@@ -73,11 +88,18 @@ def states(report):
     return {name: report.claims[name].state for name in authorization.DIMENSIONS}
 
 
+def states_v7(report):
+    return {name: report.claims[name].state for name in authorization.DIMENSIONS_V7}
+
+
 # --- the table is complete -------------------------------------------------
 
 
 def test_the_draft_documents_every_dimension():
     assert set(documented()) == set(authorization.DIMENSIONS)
+    assert set(documented("v7")) == set(authorization.DIMENSIONS_V7), (
+        "the /7 table and the /7 rule set have drifted apart"
+    )
 
 
 @pytest.mark.parametrize("directory", sorted(p for p in VECTORS.iterdir() if p.is_dir()))
@@ -85,10 +107,11 @@ def test_nothing_reported_is_missing_from_the_table(directory):
     stdout, code = run_vector(directory, as_json=True)
     assert code != cli.EXIT_USAGE, f"{directory.name}: the verifier refused the command line"
     payload = json.loads(stdout.strip().splitlines()[-1])
-    table = documented()
+    rule_set = payload["claims"]["rule_set"]
+    table = documented("v7") if len(rule_set) == len(authorization.DIMENSIONS_V7) else documented()
     claims = payload["claims"]["dimensions"]
-    assert set(claims) == set(authorization.DIMENSIONS), (
-        f"{directory.name} reported {sorted(claims)}"
+    assert set(claims) == set(rule_set), (
+        f"{directory.name} reported {sorted(claims)} for a rule set of {sorted(rule_set)}"
     )
     for dimension, claim in claims.items():
         assert claim["state"] in table[dimension], (

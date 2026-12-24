@@ -13,6 +13,7 @@ from dilithium_py.ml_dsa import ML_DSA_44, ML_DSA_65, ML_DSA_87
 
 from . import anchor as anchor_policy
 from . import authorization as authz
+from . import authorization_v7 as authz_v7
 from . import jcs
 from .canonical import (
     LEAF_PREFIX,
@@ -72,6 +73,10 @@ PQ_ALGS = ("ML-DSA-87", "ML-DSA-65", "ML-DSA-44")
 V4 = "nti.receipt.pq/4"
 V5 = "nti.receipt.pq/5"
 V6 = "nti.receipt.pq/6"
+# The revision whose evidence carries a delegating grant, the rule it was
+# evaluated under, the statement its revocation was read from, and the
+# parameters the action used -- the five questions /5 cannot answer.
+V7 = "nti.receipt.pq/7"
 # One list, shared with the dimension layer: the revisions whose rule set has no
 # decision, status or authority object.
 V3_SCHEMAS = authz.PRE_DECISION_SCHEMAS
@@ -92,6 +97,7 @@ WIMSE_PROFILES = (PROFILE_WIMSE_V1, PROFILE_WIMSE_V2, PROFILE_WIMSE_V3)
 # the table.
 PROFILE_ALGORITHMS = {
     V4: PQ_ALGS,
+    V7: PQ_ALGS,
     V5: PQ_ALGS,
     V6: PQ_ALGS,
     ED25519_V1: ("Ed25519",),
@@ -324,6 +330,25 @@ def v5_leaves(receipt: dict) -> list[str]:
     if not isinstance(authority, dict):
         raise ValueError("a /5 receipt must carry an authority object to be rooted")
     return v4_leaves(receipt) + [sha256_hex(canonical_bytes(authority))]
+
+
+def v7_leaves(receipt: dict) -> list[str]:
+    """The six digests a /7 root commits to: /5's five, plus the delegation chain.
+
+    The delegation slot is rooted even when the chain is empty, so that a
+    receipt cannot move evidence out of the root by deleting the array: the
+    digest of `[]` is a value too, and it is the one the root must name.
+    """
+    authority = receipt.get("authority")
+    if not isinstance(authority, dict):
+        raise ValueError("a /7 receipt must carry an authority object to be rooted")
+    delegation = receipt.get("delegation")
+    if not isinstance(delegation, list):
+        raise ValueError("a /7 receipt must carry a delegation array to be rooted")
+    return v4_leaves(receipt) + [
+        sha256_hex(canonical_bytes(authority)),
+        sha256_hex(canonical_bytes({"delegation": delegation})),
+    ]
 
 
 def wimse_leaves(receipt: dict, profile: str | None = None) -> list[str]:
@@ -743,6 +768,10 @@ def check_receipt(
     authorizer_key: bytes | None = None,
     signer_key_id: str | None = None,
     require_authorized_execution: bool = False,
+    keys: dict[str, bytes] | None = None,
+    policy_document: dict | None = None,
+    admission_policy: dict | None = None,
+    max_depth: int = 0,
 ) -> Checks:
     """Check a receipt and report each layer separately.
 
@@ -776,6 +805,10 @@ def check_receipt(
         verifier=lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body),
         signer_key_id=signer_key_id,
         expected_payload_hash=expected_payload_hash,
+        keys=keys,
+        policy_document=policy_document,
+        admission_policy=admission_policy,
+        max_depth=max_depth,
     )
     checks.authorization = report
     checks.require_authorized_execution = require_authorized_execution or receipt.get("schema") == V6
@@ -859,10 +892,12 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
 
     body = canonical_bytes({key: value for key, value in receipt.items() if key != "signature"})
 
-    if schema in (V4, V5, V6, ED25519_V1):
+    if schema in (V4, V5, V6, V7, ED25519_V1):
         required = ["receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root"]
-        if schema in (V5, V6):
+        if schema in (V5, V6, V7):
             required.append("authority")
+        if schema == V7:
+            required.append("delegation")
         missing = [key for key in required if key not in receipt]
         if missing:
             checks.integrity_undecidable.append(f"receipt is missing {', '.join(missing)}")
@@ -887,7 +922,7 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
             )
             return checks
 
-        if schema in (V5, V6):
+        if schema in (V5, V6, V7):
             authority = receipt["authority"]
             if not isinstance(authority, dict):
                 checks.integrity_undecidable.append("authority is not an object")
@@ -907,7 +942,7 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
                     f"authority.authorization_id is {authority.get('authorization_id')}, "
                     f"recomputed sha256:{named}"
                 )
-            expected = merkle_root(v5_leaves(receipt))
+            expected = merkle_root(v7_leaves(receipt) if schema == V7 else v5_leaves(receipt))
         else:
             expected = merkle_root(v4_leaves(receipt))
         if receipt["merkle_root"] != expected:
@@ -1201,6 +1236,32 @@ def main(argv: list[str] | None = None) -> int:
         "have signed",
     )
     parser.add_argument(
+        "--keyring",
+        metavar="PATH",
+        help=f"the signers this receiver accepts, by key id ({authz.KEYRING_SCHEMA}); the key id is "
+        "checked against the key it names",
+    )
+    parser.add_argument(
+        "--policy-file",
+        metavar="PATH",
+        help=f"the policy this receiver applies to a /7 receipt ({authz.POLICY_SCHEMA}); the receipt "
+        "names it by digest",
+    )
+    parser.add_argument(
+        "--admission",
+        metavar="PATH",
+        help=f"this receiver's admission requirements ({authz.ADMISSION_SCHEMA}); without it the "
+        "receiver_admission dimension is not_established",
+    )
+    parser.add_argument(
+        "--max-delegation-depth",
+        type=int,
+        default=0,
+        metavar="N",
+        help="refuse a delegation chain longer than N links (default: the receiver policy's limit, "
+        "then 8)",
+    )
+    parser.add_argument(
         "--require-authorized-execution",
         action="store_true",
         help="make the verdict answer the authorization question: INCONCLUSIVE unless every "
@@ -1271,12 +1332,23 @@ def main(argv: list[str] | None = None) -> int:
 
     authorizer_key = _read_key(args.authorizer_key) if args.authorizer_key else None
     authority_state = None
+    keys: dict[str, bytes] = {}
+    if args.keyring:
+        keys, keyring_problems = authz_v7.load_keyring(args.keyring)
+        for problem in keyring_problems:
+            print(f"note: {args.keyring}: {problem}", file=sys.stderr)
+    if authorizer_key is not None and args.keyring is None:
+        keys = {"sha256:" + authz.sha256_hex(authorizer_key): authorizer_key}
+    elif authorizer_key is not None:
+        keys.setdefault("sha256:" + authz.sha256_hex(authorizer_key), authorizer_key)
+
     if args.authority_state:
         try:
             authority_state = authz.load_authority_state(
                 args.authority_state,
                 lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body),
                 authorizer_key,
+                keys,
             )
         except (OSError, json.JSONDecodeError) as exc:
             print(f"error: {args.authority_state}: {exc}", file=sys.stderr)
@@ -1321,6 +1393,23 @@ def main(argv: list[str] | None = None) -> int:
 
     pk = _read_key(args.public_key)
 
+
+    policy_document = None
+    if args.policy_file:
+        policy_document, policy_problems = authz_v7.load_policy(args.policy_file)
+        for problem in policy_problems:
+            print(f"error: {args.policy_file}: {problem}", file=sys.stderr)
+        if policy_document is None:
+            return EXIT_USAGE
+
+    admission_policy = None
+    if args.admission:
+        admission_policy, admission_problems = authz_v7.load_admission(args.admission)
+        for problem in admission_problems:
+            print(f"error: {args.admission}: {problem}", file=sys.stderr)
+        if admission_policy is None:
+            return EXIT_USAGE
+
     if args.receipt or args.pair:
         paths = args.pair or [args.receipt]
         receipts = []
@@ -1359,6 +1448,10 @@ def main(argv: list[str] | None = None) -> int:
                     authorizer_key=authorizer_key,
                     signer_key_id=args.signer_key_id,
                     require_authorized_execution=args.require_authorized_execution,
+                    keys=keys,
+                    policy_document=policy_document,
+                    admission_policy=admission_policy,
+                    max_depth=args.max_delegation_depth,
                 ),
             )
             for receipt in receipts

@@ -1,0 +1,1 @@
+three links where the receiver allows two: the depth limit is a rule, so exceeding it is a finding and not a warning

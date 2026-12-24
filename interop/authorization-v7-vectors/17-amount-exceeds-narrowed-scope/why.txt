@@ -1,0 +1,1 @@
+the grant allows 5000, the link narrows it to 100, the action spends 400: the action must be checked against the narrowest bound, not the widest

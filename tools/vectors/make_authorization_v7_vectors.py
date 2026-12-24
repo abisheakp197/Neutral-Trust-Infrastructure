@@ -1,0 +1,900 @@
+"""Build the /7 authorization vectors, one directory per case.
+
+Each directory is a receipt plus everything a receiver supplies to judge it --
+keyring, policy, admission policy, signed authority-state statement -- and an
+`expected.json` naming the verdict, the exit code, the authorized-execution
+answer and the state of every dimension that case is about.
+
+    python tools/vectors/make_authorization_v7_vectors.py
+
+Every case is signed with throwaway keys generated per run, so a regenerated set
+has different bytes and the same verdicts. The vector directories are committed;
+this script is how they are rebuilt.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import shutil
+import sys
+
+from dilithium_py.ml_dsa import ML_DSA_87
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "packages" / "nti-conformance" / "src"))
+
+from nti_conformance import grants  # noqa: E402
+from nti_conformance.authorization_v7 import policy_digest  # noqa: E402
+from nti_conformance.authorization_v7 import load_keyring  # noqa: E402,F401
+from nti_conformance.canonical import canonical_bytes, merkle_root, sha256_hex  # noqa: E402
+
+OUT = ROOT / "interop" / "authorization-v7-vectors"
+ALG = "ML-DSA-87"
+
+GATE_PK, GATE_SK = ML_DSA_87.keygen()
+GRANT_PK, GRANT_SK = ML_DSA_87.keygen()
+OPS_PK, OPS_SK = ML_DSA_87.keygen()
+SPARE_PK, SPARE_SK = ML_DSA_87.keygen()
+
+
+def key_id(pk: bytes) -> str:
+    return "sha256:" + sha256_hex(pk)
+
+
+GATE_ID = key_id(GATE_PK)
+GRANT_ID = key_id(GRANT_PK)
+OPS_ID = key_id(OPS_PK)
+SPARE_ID = key_id(SPARE_PK)
+
+AUTHORIZED_AT = "2027-05-01T09:00:00Z"
+EXPIRES_AT = "2027-05-01T17:00:00Z"
+ISSUED_AT = "2027-05-01T10:00:00Z"
+RECORDED_AT = "2027-05-01T09:59:30Z"
+STATE_ISSUED_AT = "2027-05-01T18:00:00Z"
+LINK_ISSUED_AT = "2027-05-01T09:05:00Z"
+LINK_EXPIRES_AT = "2027-05-01T16:00:00Z"
+
+ORG = "org:example"
+AUTHORIZER = "org:example:authority"
+OPS = "org:example:ops"
+ACTOR = "agent:reports-reader@org:example"
+REVOKED_AT = "2027-05-01T09:30:00Z"
+
+PARAMETERS = {"amount": 400, "resource": "report:2027-q1"}
+PAYLOAD = sha256_hex(canonical_bytes(PARAMETERS))
+
+
+def sign(sk, document: dict) -> str:
+    return ML_DSA_87.sign(sk, canonical_bytes(document)).hex()
+
+
+def resign(sk, block: dict, key: str) -> dict:
+    """Sign a block that may already carry a signature, without covering it."""
+    block = {k: v for k, v in block.items() if k != "signature"}
+    block["signature"] = {"alg": ALG, "key_id": key, "value": sign(sk, block)}
+    return block
+
+
+def snapshot(*, revoked_at=None, issued_at=STATE_ISSUED_AT) -> dict:
+    body = {
+        "schema": "nti.authority-state/1",
+        "authorizer_id": AUTHORIZER,
+        "authorized_at": AUTHORIZED_AT,
+        "expires_at": EXPIRES_AT,
+        "revoked_at": revoked_at,
+        "issued_at": issued_at,
+    }
+    body["signature"] = {"alg": ALG, "key_id": GRANT_ID, "value": sign(GRANT_SK, body)}
+    return body
+
+
+def snapshot_ref(document: dict) -> str:
+    return "sha256:" + sha256_hex(
+        canonical_bytes({k: v for k, v in document.items() if k != "signature"})
+    )
+
+
+def policy(
+    *,
+    policy_id="policy:example:purchasing/1",
+    evaluate_authority_at="authority-at-execution",
+    require_delegation_attestation=True,
+    max_delegation_depth=4,
+    require_revocation_evidence=True,
+    unknown_scope_constraint="report",
+) -> dict:
+    return {
+        "schema": "nti.policy/1",
+        "policy_id": policy_id,
+        "version": "1",
+        "evaluate_authority_at": evaluate_authority_at,
+        "require_delegation_attestation": require_delegation_attestation,
+        "max_delegation_depth": max_delegation_depth,
+        "require_revocation_evidence": require_revocation_evidence,
+        "unknown_scope_constraint": unknown_scope_constraint,
+    }
+
+
+def policy_block_for(document: dict) -> dict:
+    """The block a grant carries: the policy's identity, not the policy itself."""
+    return {
+        "policy_id": document["policy_id"],
+        "version": document["version"],
+        "digest": policy_digest(document),
+        "evaluate_authority_at": document["evaluate_authority_at"],
+    }
+
+
+def authority(
+    *,
+    scope=None,
+    subject_id=OPS,
+    state_ref=None,
+    policy_block=None,
+    policy_doc=None,
+    authorized_at=AUTHORIZED_AT,
+    expires_at=EXPIRES_AT,
+    approved=PAYLOAD,
+    schema="nti.authority/2",
+) -> dict:
+    block = {
+        "schema": schema,
+        "authorizer_id": AUTHORIZER,
+        "authorizer_key_id": GRANT_ID,
+        "subject_id": subject_id,
+        "approved_effect_digest": approved,
+        "scope": scope if scope is not None else {"capability": "reports:read", "amount_max": 5000},
+        "authorized_at": authorized_at,
+        "expires_at": expires_at,
+        "policy": policy_block
+        if policy_block is not None
+        else policy_block_for(policy_doc if policy_doc is not None else policy()),
+        "revocation_ref": state_ref,
+    }
+    block["authorization_id"] = grants.named_id(block, "authorization_id")
+    block["signature"] = {"alg": ALG, "key_id": GRANT_ID, "value": sign(GRANT_SK, block)}
+    return block
+
+
+def link(
+    *,
+    parent_id,
+    issuer_id=OPS,
+    issuer_key=OPS_ID,
+    subject_id=ACTOR,
+    scope=None,
+    issued_at=LINK_ISSUED_AT,
+    expires_at=LINK_EXPIRES_AT,
+    parent_ref=None,
+) -> dict:
+    body = {
+        "schema": grants.DELEGATION_SCHEMA,
+        "issuer_id": issuer_id,
+        "issuer_key_id": issuer_key,
+        "subject_id": subject_id,
+        "scope": scope if scope is not None else {"capability": "reports:read", "amount_max": 1000},
+        "issued_at": issued_at,
+        "expires_at": expires_at,
+        "parent_authorization_id": parent_ref if parent_ref is not None else parent_id,
+    }
+    body["delegation_id"] = grants.named_id(body, "delegation_id")
+    body["signature"] = {"alg": ALG, "key_id": issuer_key, "value": sign(OPS_SK, body)}
+    return body
+
+
+def receipt_(
+    *,
+    authority_block,
+    delegation=None,
+    capability="reports:read",
+    parameters=PARAMETERS,
+    payload=PAYLOAD,
+    decision="Allow",
+    actor=ACTOR,
+    status_block=None,
+    acceptance=None,
+) -> dict:
+    body = {
+        "schema": "nti.receipt.pq/7",
+        "receipt_id": "8f14e45f-ceea-467a-9c1e-0000000000%d" % (len(CASES) + 1),
+        "issued_at": ISSUED_AT,
+        "action": {
+            "actor": actor,
+            "signer_id": ORG,
+            "capability_id": capability,
+            "capability_token_ref": "auth:" + sha256_hex(b"token"),
+            "parameters": parameters,
+            "payload_hash": payload,
+        },
+        "decision": decision,
+        "observed_status": status_block
+        if status_block is not None
+        else {
+            "reported_mode": "status_read",
+            "reason_code": "executed",
+            "source_id": "status:example:authority-registry",
+            "response_digest": "c" * 64,
+            "revoked_at": None,
+            "recorded_at": RECORDED_AT,
+        },
+        "authority": authority_block,
+        "delegation": delegation if delegation is not None else [],
+    }
+    if acceptance is not None:
+        body["acceptance"] = acceptance
+    leaves = [
+        sha256_hex(canonical_bytes(body["action"])),
+        sha256_hex(canonical_bytes({"decision": body["decision"]})),
+        sha256_hex(canonical_bytes(body["observed_status"])),
+        sha256_hex(canonical_bytes({"receipt_id": body["receipt_id"], "issued_at": body["issued_at"]})),
+        sha256_hex(canonical_bytes(body["authority"])),
+        sha256_hex(canonical_bytes({"delegation": body["delegation"]})),
+    ]
+    body["merkle_root"] = merkle_root(leaves)
+    body["signature"] = {"alg": ALG, "key_id": GATE_ID, "value": sign(GATE_SK, body)}
+    return body
+
+
+def admission(
+    *,
+    admission_id="admission:example:supplier-a/1",
+    trusted=None,
+    required_dims=None,
+    required_policy=None,
+) -> dict:
+    return {
+        "schema": "nti.admission/1",
+        "admission_id": admission_id,
+        "trusted_authorizers": trusted
+        if trusted is not None
+        else [{"authorizer_id": AUTHORIZER, "key_id": GRANT_ID}],
+        "required_dimensions": required_dims
+        if required_dims is not None
+        else [
+            "authority_validity",
+            "capability_validity",
+            "delegation_validity",
+            "revocation_status",
+            "policy_compliance",
+            "authorization_decision",
+            "expected_effect_match",
+            "observed_execution_effect",
+            "evaluation_time_validity",
+        ],
+        "required_policy_digest": required_policy,
+    }
+
+
+def keyring_document(*extra: tuple[bytes, bytes]) -> dict:
+    entries = [{"key_id": GRANT_ID, "public_key": GRANT_PK.hex()}]
+    for pk, _ in extra:
+        entries.append({"key_id": key_id(pk), "public_key": pk.hex()})
+    return {"schema": "nti.keyring/1", "keys": entries}
+
+
+CASES: list[dict] = []
+
+
+def case(name, *, receipt_doc, expect, why, keyring=None, policy_doc=None, admission_doc=None,
+         state=None, args=None):
+    CASES.append(
+        {
+            "name": name,
+            "receipt": receipt_doc,
+            "expect": expect,
+            "why": why,
+            "keyring": keyring,
+            "policy": policy_doc,
+            "admission": admission_doc,
+            "state": state,
+            "args": args or [],
+        }
+    )
+
+
+BASE_ARGS = [
+    "--require-authorized-execution",
+    "--signer-key-id", GATE_ID,
+    "--keyring", "keyring.json",
+    "--policy-file", "policy.json",
+    "--admission", "admission.json",
+    "--authority-state", "authority-state.json",
+]
+
+
+def build() -> None:
+    live = snapshot()
+    live_ref = snapshot_ref(live)
+
+    # 01 -- everything lines up: chain of one link, policy satisfied, live.
+    one = link(parent_id=None)
+    auth = authority(state_ref=live_ref)
+    one["parent_authorization_id"] = auth["authorization_id"]
+    one["delegation_id"] = grants.named_id(one, "delegation_id")
+    one = resign(OPS_SK, one, OPS_ID)
+    case(
+        "01-established",
+        receipt_doc=receipt_(authority_block=auth, delegation=[one]),
+        expect={
+            "verdict": "PASS",
+            "exit": 0,
+            "authorized_execution": "established",
+            "dimensions": {
+                "authority_validity": "established",
+                "capability_validity": "established",
+                "delegation_validity": "established",
+                "revocation_status": "established",
+                "policy_compliance": "established",
+                "authorization_decision": "established",
+                "expected_effect_match": "established",
+                "observed_execution_effect": "established",
+                "evaluation_time_validity": "established",
+                "receiver_admission": "established",
+            },
+        },
+        why="a signed grant to the ops team, one link narrowing it to the agent that acted, a policy "
+            "the receiver holds, a bound statement recording no revocation, and an admission policy "
+            "that accepts this authorizer: every question is answered",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 02 -- the action asks for a capability the grant never covered.
+    doc02 = policy(require_delegation_attestation=False)
+    auth02 = authority(state_ref=live_ref, policy_doc=doc02)
+    case(
+        "02-capability-outside-scope",
+        receipt_doc=receipt_(
+            authority_block=auth02,
+            delegation=[],
+            capability="transfers:write",
+            actor=OPS,
+        ),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"capability_validity": "contradicted", "authority_validity": "established"},
+        },
+        why="the grant covers reports:read and the receipt acts on transfers:write: the scope is "
+            "evidence, and reading it is the difference between a receipt and a claim",
+        keyring=keyring_document((GATE_PK, GATE_SK)),
+        policy_doc=doc02,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 03 -- a link that widens the scope it was handed.
+    auth03 = authority(state_ref=live_ref)
+    wide = link(
+        parent_id=auth03["authorization_id"],
+        scope={"capability": ["reports:read", "transfers:write"], "amount_max": 1000},
+    )
+    case(
+        "03-delegation-widens",
+        receipt_doc=receipt_(authority_block=auth03, delegation=[wide]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted"},
+        },
+        why="the link hands the agent transfers:write, which the grant above it never carried: "
+            "attenuation is the thing a chain is for",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 04 -- a chain whose second producer is not the first's subject.
+    auth04 = authority(state_ref=live_ref)
+    broken = link(parent_id=auth04["authorization_id"], issuer_id="org:other:ops")
+    case(
+        "04-delegation-chain-broken",
+        receipt_doc=receipt_(authority_block=auth04, delegation=[broken]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted"},
+        },
+        why="the grant delegates to org:example:ops and the next link is issued by org:other:ops: "
+            "the chain is not continuous, so the grant did not reach the actor",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 05 -- a cycle: the agent delegates back to the principal above it.
+    auth05 = authority(state_ref=live_ref)
+    first = link(parent_id=auth05["authorization_id"], subject_id=OPS)
+    back = link(
+        parent_id=grants.named_id(first, "delegation_id"),
+        issuer_id=OPS,
+        subject_id=OPS,
+        parent_ref=grants.named_id(first, "delegation_id"),
+    )
+    back = resign(OPS_SK, back, OPS_ID)
+    case(
+        "05-delegation-cycle",
+        receipt_doc=receipt_(authority_block=auth05, delegation=[first, back]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted"},
+        },
+        why="the second link delegates back to the principal that issued the first: a cycle cannot "
+            "carry authority forward",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 06 -- a link that outlives the grant it rests on.
+    auth06 = authority(state_ref=live_ref)
+    long_link = link(parent_id=auth06["authorization_id"], expires_at="2027-05-01T20:00:00Z")
+    case(
+        "06-delegation-outlives-parent",
+        receipt_doc=receipt_(authority_block=auth06, delegation=[long_link]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted"},
+        },
+        why="the link expires at 20:00 and the grant expires at 17:00: a delegation cannot outlive "
+            "the authority it was cut from",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 07 -- a link signed by a key the receiver was never given.
+    auth07 = authority(state_ref=live_ref)
+    unkeyed = link(parent_id=auth07["authorization_id"], issuer_key=SPARE_ID)
+    unkeyed = resign(SPARE_SK, unkeyed, SPARE_ID)
+    case(
+        "07-delegation-unkeyed",
+        receipt_doc=receipt_(authority_block=auth07, delegation=[unkeyed]),
+        expect={
+            "verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "authorized_execution": "not_established",
+            "dimensions": {"delegation_validity": "not_established"},
+        },
+        why="the link names a key this receiver does not hold: not configured is not forged, and "
+            "the answer is that the evidence cannot settle it, not that it is false",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 08 -- withdrawn before the instant the policy governs.
+    revoked = snapshot(revoked_at=REVOKED_AT)
+    auth08 = authority(state_ref=snapshot_ref(revoked))
+    one08 = link(parent_id=auth08["authorization_id"])
+    case(
+        "08-revoked-before-instant",
+        receipt_doc=receipt_(authority_block=auth08, delegation=[one08]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"revocation_status": "contradicted", "evaluation_time_validity": "contradicted"},
+        },
+        why="the authority was withdrawn at 09:30 and the policy governs authority at the execution "
+            "instant 09:59:30: the grant was gone before the action",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=revoked,
+        args=BASE_ARGS,
+    )
+
+    # 09 -- a statement that is signed, and is not the one the grant names.
+    other = snapshot()
+    other["issued_at"] = "2027-05-01T19:00:00Z"
+    other = resign(GRANT_SK, other, GRANT_ID)
+    auth09 = authority(state_ref=snapshot_ref(live))
+    one09 = link(parent_id=auth09["authorization_id"])
+    case(
+        "09-revocation-statement-unbound",
+        receipt_doc=receipt_(authority_block=auth09, delegation=[one09]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"revocation_status": "contradicted"},
+        },
+        why="the receiver is handed a different statement from the one the grant commits to: a "
+            "revocation answer is only evidence if it is the answer that was bound",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=other,
+        args=BASE_ARGS,
+    )
+
+    # 10 -- no statement at all.
+    doc10 = policy(require_revocation_evidence=False)
+    auth10 = authority(state_ref=live_ref, policy_doc=doc10)
+    one10 = link(parent_id=auth10["authorization_id"])
+    case(
+        "10-revocation-evidence-missing",
+        receipt_doc=receipt_(authority_block=auth10, delegation=[one10]),
+        expect={
+            "verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "authorized_execution": "not_established",
+            "dimensions": {"revocation_status": "not_established"},
+        },
+        why="nothing independent of the issuer was supplied, so whether the grant was live is not "
+            "answered; the receipt's own status field is the claim under examination",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=doc10,
+        admission_doc=admission(),
+        state=None,
+        args=[
+            "--require-authorized-execution",
+            "--signer-key-id", GATE_ID,
+            "--keyring", "keyring.json",
+            "--policy-file", "policy.json",
+            "--admission", "admission.json",
+        ],
+    )
+
+    # 11 -- the receiver holds a policy that is not the one the receipt names.
+    auth11 = authority(state_ref=live_ref)
+    one11 = link(parent_id=auth11["authorization_id"])
+    case(
+        "11-policy-different-document",
+        receipt_doc=receipt_(authority_block=auth11, delegation=[one11]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"policy_compliance": "contradicted"},
+        },
+        why="the receipt names one policy digest and the receiver holds another: the decision and "
+            "the rule cannot both be right",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(policy_id="policy:example:purchasing/2"),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 12 -- a policy that requires delegation evidence, on a direct grant.
+    auth12 = authority(state_ref=live_ref, subject_id=OPS)
+    case(
+        "12-policy-requires-delegation",
+        receipt_doc=receipt_(authority_block=auth12, delegation=[]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"policy_compliance": "contradicted", "delegation_validity": "contradicted"},
+        },
+        why="the policy requires an attestation that the grant reached the actor, and the receipt "
+            "carries an empty chain: the evidence does not satisfy the rule the receiver applies",
+        keyring=keyring_document((GATE_PK, GATE_SK)),
+        policy_doc=policy(require_delegation_attestation=True),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 13 -- the policy governs authority at acceptance and there is no acceptance.
+    auth13 = authority(state_ref=live_ref)
+    one13 = link(parent_id=auth13["authorization_id"])
+    acceptance_policy = policy(evaluate_authority_at="authority-at-acceptance")
+    auth13b = authority(
+        state_ref=live_ref,
+        policy_block={
+            "policy_id": "policy:example:purchasing/1",
+            "version": "1",
+            "digest": policy_digest(acceptance_policy),
+            "evaluate_authority_at": "authority-at-acceptance",
+        },
+    )
+    one13 = link(parent_id=auth13b["authorization_id"])
+    case(
+        "13-acceptance-instant-missing",
+        receipt_doc=receipt_(authority_block=auth13b, delegation=[one13]),
+        expect={
+            "verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "authorized_execution": "not_established",
+            "dimensions": {"evaluation_time_validity": "not_established", "authority_validity": "not_established"},
+        },
+        why="the rule the receiver holds evaluates authority at acceptance, and the receipt carries "
+            "no acceptance record: the instant is missing, and a verifier that used issuance time "
+            "instead would be answering a different question",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=acceptance_policy,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 14 -- the same bytes under the acceptance rule, with an acceptance record.
+    accepted = receipt_(
+        authority_block=auth13b,
+        delegation=[one13],
+        acceptance={
+            "accepted_at": "2027-05-01T10:30:00Z",
+            "accepted_by": "org:supplier-a",
+            "response_digest": "c" * 64,
+        },
+    )
+    auth14 = auth13b
+    one14 = link(parent_id=auth14["authorization_id"])
+    accepted = receipt_(authority_block=auth14, delegation=[one14],
+                        acceptance={"accepted_at": "2027-05-01T10:30:00Z",
+                                    "accepted_by": "org:supplier-a",
+                                    "response_digest": "c" * 64})
+    late = snapshot(revoked_at="2027-05-01T10:15:00Z", issued_at="2027-05-01T18:00:00Z")
+    auth14 = authority(
+        state_ref=snapshot_ref(late),
+        policy_block={
+            "policy_id": "policy:example:purchasing/1",
+            "version": "1",
+            "digest": policy_digest(acceptance_policy),
+            "evaluate_authority_at": "authority-at-acceptance",
+        },
+    )
+    one14 = link(parent_id=auth14["authorization_id"])
+    accepted = receipt_(authority_block=auth14, delegation=[one14],
+                        acceptance={"accepted_at": "2027-05-01T10:30:00Z",
+                                    "accepted_by": "org:supplier-a",
+                                    "response_digest": "c" * 64})
+    case(
+        "14-revoked-before-acceptance",
+        receipt_doc=accepted,
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"revocation_status": "contradicted", "evaluation_time_validity": "contradicted"},
+        },
+        why="the same evidence EMILIA asks for: withdrawn at 10:15, accepted at 10:30, and the rule "
+            "governs authority at acceptance -- so the order bound without authority",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=acceptance_policy,
+        admission_doc=admission(),
+        state=late,
+        args=BASE_ARGS,
+    )
+
+    # 15 -- the receiver does not accept this authorizer.
+    auth15 = authority(state_ref=live_ref)
+    one15 = link(parent_id=auth15["authorization_id"])
+    case(
+        "15-admission-rejects-authorizer",
+        receipt_doc=receipt_(authority_block=auth15, delegation=[one15]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"receiver_admission": "contradicted"},
+        },
+        why="every evidence question is answered and this receiver's admission policy does not accept "
+            "the authorizer that issued the grant: the receiver's rule is not the sender's claim",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(trusted=[{"authorizer_id": "org:other:authority"}]),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 16 -- parameters that are not the ones the receipt binds.
+    auth16 = authority(state_ref=live_ref)
+    one16 = link(parent_id=auth16["authorization_id"])
+    case(
+        "16-parameters-mismatch",
+        receipt_doc=receipt_(
+            authority_block=auth16,
+            delegation=[one16],
+            parameters={"amount": 400, "resource": "report:2027-q2"},
+            payload=PAYLOAD,
+        ),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"capability_validity": "contradicted"},
+        },
+        why="the parameters carried differ from the payload the receipt commits to: the receipt "
+            "would be checking a different action from the one it names",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 17 -- an amount above the bound the chain narrowed to.
+    auth17 = authority(state_ref=live_ref)
+    tight = link(parent_id=auth17["authorization_id"], scope={"capability": "reports:read", "amount_max": 100})
+    big = {"amount": 400, "resource": "report:2027-q1"}
+    case(
+        "17-amount-exceeds-narrowed-scope",
+        receipt_doc=receipt_(
+            authority_block=auth17,
+            delegation=[tight],
+            parameters=big,
+            payload=sha256_hex(canonical_bytes(big)),
+        ),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"capability_validity": "contradicted", "delegation_validity": "established"},
+        },
+        why="the grant allows 5000, the link narrows it to 100, the action spends 400: the action "
+            "must be checked against the narrowest bound, not the widest",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 18 -- a constraint this verifier cannot evaluate.
+    doc18 = policy(require_delegation_attestation=False)
+    auth18 = authority(
+        state_ref=live_ref,
+        policy_doc=doc18,
+        scope={"capability": "reports:read", "amount_max": 5000, "region_one_of": ["eu", "in"]},
+    )
+    case(
+        "18-scope-constraint-unevaluated",
+        receipt_doc=receipt_(authority_block=auth18, delegation=[], actor=OPS),
+        expect={
+            "verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "authorized_execution": "not_established",
+            "dimensions": {"capability_validity": "not_established"},
+        },
+        why="the grant bounds a region and the action carries no region parameter: the constraint is "
+            "real and cannot be checked, which is a gap and not a pass",
+        keyring=keyring_document((GATE_PK, GATE_SK)),
+        policy_doc=doc18,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 19 -- a direct grant: the principal that was granted authority is the one that acted.
+    doc19 = policy(require_delegation_attestation=False)
+    auth19 = authority(state_ref=live_ref, subject_id=ACTOR, policy_doc=doc19)
+    case(
+        "19-direct-grant",
+        receipt_doc=receipt_(authority_block=auth19, delegation=[]),
+        expect={
+            "verdict": "PASS",
+            "exit": 0,
+            "authorized_execution": "established",
+            "dimensions": {"delegation_validity": "established", "capability_validity": "established"},
+        },
+        why="an empty chain is not a missing one when the grant names the actor as its subject: the "
+            "authority reached the principal that acted without an intermediary",
+        keyring=keyring_document((GATE_PK, GATE_SK)),
+        policy_doc=doc19,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 20 -- a chain longer than the receiver allows.
+    auth20 = authority(state_ref=live_ref)
+    chain = []
+    parent = auth20["authorization_id"]
+    for index in range(3):
+        step = link(parent_id=parent, subject_id=f"org:example:hop{index}" if index < 2 else ACTOR)
+        chain.append(step)
+        parent = step["delegation_id"]
+    case(
+        "20-delegation-too-deep",
+        receipt_doc=receipt_(authority_block=auth20, delegation=chain),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted"},
+        },
+        why="three links where the receiver allows two: the depth limit is a rule, so exceeding it "
+            "is a finding and not a warning",
+        keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
+        policy_doc=policy(max_delegation_depth=2),
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+    # 21 -- the grant is for someone else entirely.
+    doc21 = policy(require_delegation_attestation=False)
+    auth21 = authority(state_ref=live_ref, subject_id="org:example:finance", policy_doc=doc21)
+    case(
+        "21-grant-subject-mismatch",
+        receipt_doc=receipt_(authority_block=auth21, delegation=[]),
+        expect={
+            "verdict": "FAIL",
+            "exit": 1,
+            "authorized_execution": "contradicted",
+            "dimensions": {"delegation_validity": "contradicted"},
+        },
+        why="the grant was issued to org:example:finance and the agent that acted is not it: without "
+            "subject_id this question could not be asked at all",
+        keyring=keyring_document((GATE_PK, GATE_SK)),
+        policy_doc=doc21,
+        admission_doc=admission(),
+        state=live,
+        args=BASE_ARGS,
+    )
+
+
+def write() -> None:
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir(parents=True)
+    for entry in CASES:
+        directory = OUT / entry["name"]
+        directory.mkdir()
+        (directory / "receipt.json").write_text(json.dumps(entry["receipt"], indent=1, sort_keys=True) + "\n")
+        expect = dict(entry["expect"])
+        expect["args"] = list(entry["args"])
+        (directory / "expected.json").write_text(json.dumps(expect, indent=1, sort_keys=True) + "\n")
+        (directory / "why.txt").write_text(entry["why"] + "\n")
+        if entry["keyring"] is not None:
+            (directory / "keyring.json").write_text(json.dumps(entry["keyring"], indent=1, sort_keys=True) + "\n")
+        if entry["policy"] is not None:
+            (directory / "policy.json").write_text(json.dumps(entry["policy"], indent=1, sort_keys=True) + "\n")
+        if entry["admission"] is not None:
+            (directory / "admission.json").write_text(
+                json.dumps(entry["admission"], indent=1, sort_keys=True) + "\n"
+            )
+        if entry["state"] is not None:
+            (directory / "authority-state.json").write_text(
+                json.dumps(entry["state"], indent=1, sort_keys=True) + "\n"
+            )
+        (directory / "gate.pub").write_text(GATE_PK.hex() + "\n")
+        (directory / "receipt.pub").write_text(GATE_PK.hex() + "\n")
+    (OUT / "MANIFEST.json").write_text(
+        json.dumps(
+            {
+                "schema": "nti.vectors/1",
+                "rule_set": "nti.receipt.pq/7",
+                "generator": "tools/vectors/make_authorization_v7_vectors.py",
+                "cases": [
+                    {"name": entry["name"], "verdict": entry["expect"]["verdict"], "why": entry["why"]}
+                    for entry in CASES
+                ],
+            },
+            indent=1,
+            sort_keys=True,
+        )
+        + "\n"
+    )
+    print(f"wrote {len(CASES)} cases to {OUT}")
+
+
+if __name__ == "__main__":
+    build()
+    write()

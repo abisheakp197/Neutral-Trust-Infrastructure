@@ -18,6 +18,15 @@
 import { canonicalBytes, canonicalText } from "./canonical.ts";
 import { DuplicateKeyError, JsonNumber, JsonSyntaxError, isIntegerValue, num, parseStrict, type JsonValue } from "./json-strict.ts";
 import { bytesToHex, hexToBytes, merkleRoot, sha256Hex, verifyInclusion } from "./merkle.ts";
+import {
+  DIMENSIONS,
+  DIMENSIONS_V7,
+  evaluate as evaluateAuthorization,
+  loadKeyring,
+  loadSnapshot,
+  rootFor,
+  type Report as AuthorizationReport,
+} from "./authorization.ts";
 import { PQ_ALGORITHMS, algorithmFor, hexToBytesStrict, signatureVerifies } from "./pqc.ts";
 
 export const VERSION = "0.1.0";
@@ -39,6 +48,7 @@ export const PROFILE_WIMSE = PROFILE_WIMSE_V3;
 export const V4 = "nti.receipt.pq/4";
 export const V5 = "nti.receipt.pq/5";
 export const V6 = "nti.receipt.pq/6";
+export const V7 = "nti.receipt.pq/7";
 export const V3_SCHEMAS = ["nti.receipt.pq/2", "nti.receipt.pq/3"];
 /** A classical profile, so an Ed25519 producer is not relabelled as post-quantum. */
 export const ED25519_V1 = "nti.receipt.ed25519/1";
@@ -157,6 +167,8 @@ export class Checks {
   anchor: Layer | null = null;
   clearing: Layer | null = null;
   notes: string[] = [];
+  authorization: AuthorizationReport | null = null;
+  requireAuthorizedExecution = false;
 
   get integrityVerdict(): string {
     return verdictOf(this.integrity.failures, this.integrity.undecidable);
@@ -471,6 +483,20 @@ interface Options {
   mode?: string;
   trustStore?: Obj;
   state?: Obj;
+  /** The signers this receiver accepts, by key id (`nti.keyring/1`). */
+  keyring?: unknown;
+  /** The policy this receiver applies to a /7 receipt (`nti.policy/1`). */
+  policyDocument?: Obj;
+  /** The receiver's admission requirements (`nti.admission/1`). */
+  admission?: Obj;
+  /** A signed statement about the grant's window and revocation. */
+  snapshotDocument?: unknown;
+  policy?: string;
+  evaluateAt?: string;
+  signerKeyId?: string;
+  expectedPayloadHash?: string;
+  maxDepth?: number;
+  requireAuthorizedExecution?: boolean;
 }
 
 function acceptedStatusSource(trustStore: Obj | undefined, sourceId: JsonValue | undefined): Obj | undefined {
@@ -732,11 +758,147 @@ function checkWimseV3(receipt: Obj, publicKey: Uint8Array, options: Options, che
   checks.clearing = checkClearing(receipt, receipt.anchor, options.state, mode);
 }
 
-function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: Checks): void {
+function finishAuthorization(
+  receipt: Obj,
+  checks: Checks,
+  options: Options,
+  signatureVerdict: string | null,
+): void {
+  const integrity = checks.integrityVerdict;
+  const keyring = options.keyring === undefined ? { keys: {}, problems: [] as string[] } : loadKeyring(options.keyring);
+  for (const problem of keyring.problems) checks.authority.undecidable.push(`keyring: ${problem}`);
+  const keys = keyring.keys;
+  const verifySignature = (alg: string, key: Uint8Array, sigHex: string, message: Uint8Array): boolean =>
+    signatureVerifies(alg, key, sigHex, message);
+  const loaded =
+    options.snapshotDocument === undefined ? null : loadSnapshot(options.snapshotDocument, keys, verifySignature);
+  if (loaded !== null && !loaded.verified) {
+    checks.authority.notes.push(`authority state is not verified and was not read as evidence: ${loaded.why}`);
+  }
+  const snapshot = loaded !== null && loaded.verified ? loaded : null;
+  const authorization = evaluateAuthorization(receipt as never, {
+    integrity,
+    signatureVerdict,
+    keys,
+    verifier: verifySignature,
+    policy: options.policy ?? null,
+    evaluateAt: options.evaluateAt ?? null,
+    snapshot,
+    policyDocument: options.policyDocument ?? null,
+    admission: options.admission ?? null,
+    signerKeyId: options.signerKeyId ?? null,
+    expectedPayloadHash: options.expectedPayloadHash ?? null,
+    maxDepth: options.maxDepth ?? 0,
+  });
+  checks.authorization = authorization;
+  checks.requireAuthorizedExecution =
+    options.requireAuthorizedExecution === true || receipt.schema === V6 || receipt.schema === V7;
+  checks.authority.failures.push(...authorization.failures);
+  if (checks.requireAuthorizedExecution) {
+    if (authorization.authorized_execution === "contradicted") {
+      checks.authority.failures.push("authorized execution was required and is contradicted by this receipt");
+    } else if (authorization.authorized_execution !== "established") {
+      const gaps = authorization.rule_set
+        .filter((name) => authorization.dimensions[name]?.state !== "established")
+        .map((name) => `${name} ${authorization.dimensions[name]?.state ?? "not_established"}`);
+      checks.authority.undecidable.push(
+        "authorized execution was required and is not established: " + gaps.join(", "),
+      );
+    }
+  } else {
+    checks.authority.undecidable.push(...authorization.undecidable);
+  }
+  checks.notes.push(...authorization.notes);
+}
+
+function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: Checks, options: Options = {}): void {
   const schema = receipt.schema;
   const { algorithm, value } = signatureBlock(receipt);
-  if (!admitAlgorithm(algorithm, receipt, checks)) return;
+  if (!admitAlgorithm(algorithm, receipt, checks)) {
+    // The algorithm is refused, and the authorization questions still have
+    // answers: "not checked" is one of them, and it is not the same as "no
+    // receipt". Only the rule sets that ask these questions are answered here.
+    if (schema === V4 || schema === ED25519_V1 || schema === V5 || schema === V6 || schema === V7) {
+      finishAuthorization(receipt, checks, options, null);
+    }
+    return;
+  }
   const body = bodyOf(receipt);
+
+  if (schema === V5 || schema === V6 || schema === V7) {
+    // A receipt that carries an authority object always gets a set of
+    // dimension answers, even when the bytes fail first: "the signature is
+    // forged" and "the signature could not be checked" are different answers,
+    // and a caller reading a null here would have to guess which.
+    const required = ["receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root", "authority"];
+    if (schema === V7) required.push("delegation");
+    const missing = required.filter((key) => !(key in receipt));
+    if (missing.length > 0) {
+      checks.integrity.undecidable.push(`receipt is missing ${missing.join(", ")}`);
+      finishAuthorization(receipt, checks, options, null);
+      return;
+    }
+    if (!isObject(receipt.action) || !isObject(receipt.observed_status) || !isObject(receipt.authority)) {
+      checks.integrity.undecidable.push("action, observed_status or authority is not an object");
+      finishAuthorization(receipt, checks, options, null);
+      return;
+    }
+    if (schema === V7 && !Array.isArray(receipt.delegation)) {
+      checks.integrity.undecidable.push("delegation is not an array");
+      finishAuthorization(receipt, checks, options, null);
+      return;
+    }
+    const absent = V4_ACTION_KEYS.filter((key) => !present((receipt.action as Obj)[key]));
+    if (absent.length > 0) {
+      checks.integrity.undecidable.push(`action is missing ${absent.join(", ")}`);
+      finishAuthorization(receipt, checks, options, null);
+      return;
+    }
+    const status = receipt.observed_status as Obj;
+    const absentStatus = V4_STATUS_KEYS.filter((key) => !(key in status));
+    if (absentStatus.length > 0) {
+      checks.integrity.undecidable.push(`observed_status is missing ${absentStatus.join(", ")}`);
+      finishAuthorization(receipt, checks, options, null);
+      return;
+    }
+    if (receipt.decision !== "Allow" && receipt.decision !== "Deny") {
+      checks.integrity.undecidable.push(`decision is ${canonicalText(receipt.decision ?? null)}, expected Allow or Deny`);
+      finishAuthorization(receipt, checks, options, null);
+      return;
+    }
+    const expected = rootFor(schema, receipt);
+    if (receipt.merkle_root !== expected) {
+      checks.integrity.failures.push(`merkle root is ${canonicalText(receipt.merkle_root ?? null)}, recomputed ${expected}`);
+    }
+    const signatureOk = signatureVerifies(algorithm!, publicKey, value!, body);
+    if (!signatureOk) {
+      checks.integrity.failures.push(`${algorithm} signature does not verify over the receipt body`);
+    }
+    const signatureVerdict = signatureOk ? PASS : FAIL;
+    if (checks.integrity.failures.length > 0) {
+      finishAuthorization(receipt, checks, options, signatureVerdict);
+      return;
+    }
+
+    if (status.reported_mode === "policy_constant") {
+      const empty = ["source_id", "response_digest"].filter((key) => !present(status[key]));
+      if (empty.length > 0) {
+        checks.authority.undecidable.push(
+          `reported_mode is policy_constant but ${empty.join(", ")} is empty: a constant answer that names no source cannot be checked`,
+        );
+      }
+    }
+    if (status.reason_code === "revoked" && status.revoked_at === null) {
+      checks.authority.undecidable.push(
+        "reason_code is revoked but revoked_at is null: when the revocation took effect is not recorded, so a decision taken before it cannot be told from one after",
+      );
+    }
+    const age = freshness(status.recorded_at, receipt.issued_at, maxAge);
+    checks.authority.failures.push(...age.failures);
+    checks.authority.undecidable.push(...age.undecidable);
+    finishAuthorization(receipt, checks, options, signatureVerdict);
+    return;
+  }
 
   if (schema === V4 || schema === ED25519_V1) {
     const missing = ["receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root"].filter(
@@ -795,6 +957,7 @@ function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: 
     const age = freshness(status.recorded_at, receipt.issued_at, maxAge);
     checks.authority.failures.push(...age.failures);
     checks.authority.undecidable.push(...age.undecidable);
+    finishAuthorization(receipt, checks, options, checks.integrity.failures.length > 0 ? FAIL : PASS);
     return;
   }
 
@@ -824,6 +987,7 @@ function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: 
 }
 
 export interface Report {
+  claims: AuthorizationReport | null;
   verdict: string;
   integrity: string;
   authority: string;
@@ -844,7 +1008,7 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
   const requested = options.profile;
 
   if (requested === V4 && declared === undefined) {
-    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks);
+    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks, options);
   } else if (requested && requested !== declared) {
     checks.integrity.undecidable.push(outOfScope(declared, parsed, requested));
   } else if (declared === PROFILE_WIMSE_V1) {
@@ -854,15 +1018,16 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
   } else if (declared === PROFILE_WIMSE_V3) {
     checkWimseV3(parsed, publicKey, options, checks);
   } else if (declared === ED25519_V1) {
-    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks);
+    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks, options);
   } else if (declared !== undefined) {
     checks.integrity.undecidable.push(outOfScope(declared, parsed, requested));
   } else {
-    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks);
+    checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks, options);
   }
 
   const verdict = checks.finalVerdict;
   return {
+    claims: checks.authorization,
     verdict,
     integrity: checks.integrityVerdict,
     authority: checks.authorityVerdict,

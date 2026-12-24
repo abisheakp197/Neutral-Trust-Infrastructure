@@ -8,6 +8,7 @@
 
 import { readFileSync } from "node:fs";
 import { parseStrict } from "./json-strict.ts";
+import { sha256Hex } from "./merkle.ts";
 import { DuplicateKeyError, JsonSyntaxError, EXIT_MALFORMED, EXIT_USAGE, VERSION, verify } from "./verify.ts";
 
 function usage(message?: string): never {
@@ -16,7 +17,12 @@ function usage(message?: string): never {
     "usage: nti-verify <receipt.json> --key <hex|file>\n" +
       "       [--profile nti.wimse.interop/3] [--max-status-age 300]\n" +
       "       [--mode local|high-assurance] [--trust-store file] [--anchor-state file] [--json]\n" +
-    "       [--version]\n",
+      "       [--keyring file] [--authorizer-key hex|file] [--policy-file file]\n" +
+      "       [--admission file] [--authority-state file]\n" +
+      "       [--policy NAME] [--evaluate-at RFC3339] [--signer-key-id sha256:...]\n" +
+      "       [--expected-payload-hash sha256:...] [--max-delegation-depth N]\n" +
+      "       [--require-authorized-execution]\n" +
+      "       [--version]\n",
   );
   process.exit(EXIT_USAGE);
 }
@@ -54,6 +60,17 @@ function main(argv: string[]): number {
   let mode: string | undefined;
   let trustStore: string | undefined;
   let anchorState: string | undefined;
+  let keyring: string | undefined;
+  let authorizerKey: string | undefined;
+  let policyFile: string | undefined;
+  let admission: string | undefined;
+  let authorityState: string | undefined;
+  let policy: string | undefined;
+  let evaluateAt: string | undefined;
+  let signerKeyId: string | undefined;
+  let expectedPayloadHash: string | undefined;
+  let maxDepth: number | undefined;
+  let requireAuthorizedExecution = false;
   let json = false;
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -84,6 +101,40 @@ function main(argv: string[]): number {
       case "--anchor-state":
         anchorState = next();
         break;
+      case "--keyring":
+        keyring = next();
+        break;
+      case "--authorizer-key":
+        authorizerKey = next();
+        break;
+      case "--policy-file":
+        policyFile = next();
+        break;
+      case "--admission":
+        admission = next();
+        break;
+      case "--authority-state":
+        authorityState = next();
+        break;
+      case "--policy":
+        policy = next();
+        break;
+      case "--evaluate-at":
+        evaluateAt = next();
+        break;
+      case "--signer-key-id":
+        signerKeyId = next();
+        break;
+      case "--expected-payload-hash":
+        expectedPayloadHash = next();
+        break;
+      case "--max-delegation-depth":
+        maxDepth = Number(next());
+        if (!Number.isInteger(maxDepth)) usage("--max-delegation-depth needs an integer");
+        break;
+      case "--require-authorized-execution":
+        requireAuthorizedExecution = true;
+        break;
       case "--json":
         json = true;
         break;
@@ -107,6 +158,26 @@ function main(argv: string[]): number {
   const options: Parameters<typeof verify>[2] = { profile, maxStatusAgeSeconds: maxStatusAge, mode };
   if (trustStore) options.trustStore = parseStrict(readJsonFile(trustStore)) as never;
   if (anchorState) options.state = parseStrict(readJsonFile(anchorState)) as never;
+  if (keyring) options.keyring = parseStrict(readJsonFile(keyring));
+  if (authorizerKey) {
+    // One key, given directly, is a keyring with one entry. The id is derived
+    // rather than taken from the caller, so the label always describes the key.
+    const material = readKey(authorizerKey);
+    const id = "sha256:" + sha256Hex(material);
+    options.keyring = {
+      schema: "nti.keyring/1",
+      keys: [{ key_id: id, public_key: Buffer.from(material).toString("hex") }],
+    };
+  }
+  if (policyFile) options.policyDocument = parseStrict(readJsonFile(policyFile)) as never;
+  if (admission) options.admission = parseStrict(readJsonFile(admission)) as never;
+  if (authorityState) options.snapshotDocument = parseStrict(readJsonFile(authorityState));
+  if (policy) options.policy = policy;
+  if (evaluateAt) options.evaluateAt = evaluateAt;
+  if (signerKeyId) options.signerKeyId = signerKeyId;
+  if (expectedPayloadHash) options.expectedPayloadHash = expectedPayloadHash;
+  if (maxDepth !== undefined) options.maxDepth = maxDepth;
+  if (requireAuthorizedExecution) options.requireAuthorizedExecution = true;
 
   try {
     const report = verify(readJsonFile(positional[0]!), readKey(key), options);
@@ -123,6 +194,12 @@ function main(argv: string[]): number {
       for (const failure of report.failures) lines.push(`  failure: ${failure}`);
       for (const unknown of report.undecidable) lines.push(`  undecidable: ${unknown}`);
       for (const note of report.notes) lines.push(`  note: ${note}`);
+      if (report.claims) {
+        lines.push(`  authorized execution: ${report.claims.authorized_execution}`);
+        for (const [name, claim] of Object.entries(report.claims.dimensions)) {
+          if (claim.state !== "established") lines.push(`    ${claim.state.padEnd(15)} ${name}: ${claim.basis}`);
+        }
+      }
       process.stdout.write(lines.join("\n") + "\n");
     }
     return report.exit;

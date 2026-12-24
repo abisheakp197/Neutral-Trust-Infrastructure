@@ -1,0 +1,1 @@
+a signed grant to the ops team, one link narrowing it to the agent that acted, a policy the receiver holds, a bound statement recording no revocation, and an admission policy that accepts this authorizer: every question is answered

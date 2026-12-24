@@ -1,0 +1,1 @@
+an empty chain is not a missing one when the grant names the actor as its subject: the authority reached the principal that acted without an intermediary

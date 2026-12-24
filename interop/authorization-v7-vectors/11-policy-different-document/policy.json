@@ -1,0 +1,10 @@
+{
+ "evaluate_authority_at": "authority-at-execution",
+ "max_delegation_depth": 4,
+ "policy_id": "policy:example:purchasing/2",
+ "require_delegation_attestation": true,
+ "require_revocation_evidence": true,
+ "schema": "nti.policy/1",
+ "unknown_scope_constraint": "report",
+ "version": "1"
+}
