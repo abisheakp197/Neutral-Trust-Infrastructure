@@ -1,23 +1,23 @@
 {
   "version": "0.6.0",
   "distribution": "nti-conformance",
-  "commit": "30c1cf03fcc0fea5496be15597e079981d7fb4b8",
+  "commit": "56a4e7b355b335d34b7057c5d3156bcc236a3dc5",
   "built_from": "packages/nti-conformance",
   "built_on": "2026-12-15",
   "python": "3.13",
   "artifacts": {
     "nti_conformance-0.6.0-py3-none-any.whl": {
-      "sha256": "a687628cc60128046d6b00d872705a92d66e0b00773aa4b7bc658a49b562b8da",
-      "bytes": 36105,
-      "content_sha256": "8858083feae1627f3411b68eaee7f5c1f25469ecc5256274dda667f339c4887e"
+      "sha256": "fccb8bef2b0eee342aa44f029a3a9b7e3b63d7bb7469f339e06f30179aa7758c",
+      "bytes": 36159,
+      "content_sha256": "3275dc3881540a0848d4505a74e71efbb469a3f3b5c45ac45298aa4dc87721e4"
     },
     "nti_conformance-0.6.0.tar.gz": {
-      "sha256": "042368df477e46e4559a9bad8a07015881666597dfeb4304619416dfc0dbbe9d",
-      "bytes": 50952
+      "sha256": "14a579d04a4a8d8504a184cfbc5edb3e4be3850aae70c31e0c94fe2e4e23eb3a",
+      "bytes": 52373
     }
   },
   "how_to_reproduce": [
-    "git worktree add /tmp/build 30c1cf03fcc0fea5496be15597e079981d7fb4b8",
+    "git worktree add /tmp/build 56a4e7b355b335d34b7057c5d3156bcc236a3dc5",
     "cd /tmp/build && python -m build --outdir dist packages/nti-conformance",
     "sha256sum dist/*"
   ],
@@ -32,7 +32,7 @@
   ],
   "note": "The 0.5.1 wheel on PyPI does not correspond to tag v0.5.1: its modules are byte-identical to commit 7ae91d8, four commits after the tag (reports/participant-evaluations/reht/REPRODUCTION.md section 3). A pin named a version without naming a build. 0.6.0 records the commit, the file digests and a digest that a rebuild reproduces, so the pin has something to point at. The 0.5.1 artefacts are not rewritten: a published wheel that does not match its tag is a fact about the past.",
   "test_state": {
-    "packages/nti-conformance": "165 passed",
+    "packages/nti-conformance": "184 passed",
     "packages/nti-neutral": "34 passed",
     "packages/nti-verify-ts": "89 passed, 1 skipped",
     "reports/participant-evaluations": "25 passed",
