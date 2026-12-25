@@ -15,14 +15,17 @@ the honest status board; each package's `LIMITATIONS.md` remains authoritative f
 | Xinghua Zhao — SynomosAI | Yes, with the VATE finding reproduced | `reports/participant-evaluations/deliveries/synomosai/` | VATE verifier exit 0; 7 variant rows (3 accepted); cryptography signature PASS; WIMSE matrix 10/0; `uibc-core` gate PASS while manifest command fails; manifest 9/9 OK | VATE proof bytes still non-unique; no VATE openssl fallback; `uibc-core` verifier not run; full exchange not run | **Yes**, with the nonclaims in `VATE-RECOVERY.md` and `LIMITATIONS.md` |
 | Allan Smeyatsky — VAID | Partly: NTI side measured, VAID side absent | `reports/participant-evaluations/deliveries/vaid/` | `ed25519_receipt.py` exit 0; 3 receipt/raw checks; 4 v7 delegation vectors in Python and TypeScript; manifest OK | No VAID tooling or badge; no VAID chain; no VAID reference vectors/verifier received; replay unaddressed; NTI-side hybrid only, VAID's hybrid not run | **Yes, with a stated reduction**: a mapping and NTI measurement, not a completed bidirectional test |
 | Kashish Kanojia — Creduent | Yes on canonicalisation and boundaries; cross-implementation only on NTI | `reports/participant-evaluations/deliveries/creduent/` | `jcs_boundary.py` exit 0; neutral matrix `gaps`/1; 53 `test_jcs.py` pass; `jcs_crosscheck.py` 15 cases, 0 mismatches; manifest OK | One verifier for the RFC 8785 profile; no Creduent SDK, signed document or verifier received; no VAID; replay not built | **Yes**, with the `gap: 1` stated rather than hidden |
-| Iman — EMILIA | Yes | `reports/participant-evaluations/deliveries/emilia/` | Case A exit 0, Case B exit 1, Case C exit 2; control D1 exit 0, D2 exit 1 (received 10:10, accepted 10:30), D3 exit 2; bundle hashes 7/7 OK after both runs; 17 tests pass; manifest 35/35 OK | No EMILIA product was evaluated; bundle keys and supplier acceptance records are synthetic; control D1-D3 are new NTI tests, not previously delivered Case A/B/C results | **Yes** |
+| Iman — EMILIA | Yes | `reports/participant-evaluations/deliveries/emilia/` | Case A exit 0, Case B exit 1, Case C exit 2; control D1 exit 0, D2 exit 1 (received 10:10, accepted 10:30), D3 exit 2; bundle hashes 7/7 OK after both runs; 17 tests pass; manifest 35/35 OK; Iman reports independently rerunning `6ef2155` with 14 matching hashes and all three results | No EMILIA product was evaluated; bundle keys and supplier acceptance records are synthetic; control D1-D3 are new NTI tests, not previously delivered Case A/B/C results; Iman's rerun predates the `received_at` rebuild, so his 14 hashes are not the current 35-entry manifest | **Yes** |
 | Laura — Firecrawl | Yes, as independent evaluation material | `reports/participant-evaluations/deliveries/firecrawl/` | 49 tests pass; live bundle `PASS` exit 0; synthetic bundle `PASS` exit 0; manifest OK | Firecrawl has not integrated NTI or signed with its own key; no production-integration claim | **Yes**, as material for her engineering team |
 | Njal Gaute Soll — REHT | Yes; digest question answered | `reports/participant-evaluations/deliveries/reht/` | 11-case matrix 11 agree / 0 disagree; 12 tests pass; `recompute.py` 5/5 PASS; current-tree JSON labels `authorization_status: not_established` and `authorization_comparison: skipped`; transcript included; manifest 13/13 OK | The PyPI 0.5.1 wheel still differs from the tag; issue #161 remains open; v3 duplicate redemption acknowledged, not re-tested | **Yes** |
 | Buzz — Hive Life | Yes, with a network prerequisite | `reports/participant-evaluations/deliveries/hive-life/` | All 8 documented commands re-run at their commit; outputs match stored transcripts apart from exit lines and random ports; pins PASS; live `REVERIFY: PASS` | Their repository is not vendored, so the run needs a clone and network | **Yes**, given a clone at `0a9a3b0` |
 
-"Tests run" means commands executed by the maintainer on this tree. It does **not** mean a
-participant ran them. The only independent evaluation on record is Buzz / Hive Life's 2026-12-23
-reproduction at NTI 0.5.0/0.5.1; none of the seven packages has been independently validated.
+"Tests run" means commands executed by the maintainer on this tree unless explicitly labelled as a
+participant report. It does **not** mean a participant ran them. Two participant-reported
+independent reruns are on record: Buzz / Hive Life's 2026-12-23 reproduction at NTI 0.5.0/0.5.1,
+and Iman's rerun of `6ef2155` reported on 2026-12-25 with 14 matching hashes and all three control
+results. Neither was observed by the maintainer, and Iman's rerun predates the `received_at` rebuild;
+none of the seven current packages has been independently validated byte for byte.
 
 ## Dependency and executability inventory
 
@@ -145,7 +148,11 @@ with `FINAL: INCONCLUSIVE`. `sha256sum -c` over the bundle and keys reports ever
 both runs, so the signed evidence is unchanged between the cases. The control D1/D2/D3 commands
 return PASS/0, FAIL/1 and INCONCLUSIVE/2 with the signing receipt and withdrawal fixed and only the
 supplier acceptance record changing. The 17 tests under `reports/participant-evaluations/emilia`
-pass. The manifest verifies 35/35. The earlier false statement
+pass. The manifest verifies 35/35. Iman separately reports that he ran `6ef2155` locally: the 14
+file hashes matched before and after, D1 passed, D2 failed, and D3 was inconclusive with the
+withdrawal time absent. That is participant-reported, not maintainer-observed. It also predates
+the `received_at` rebuild in this tree, so the 14 hashes he checked are not the current 35-entry
+manifest; the current control has fresh keys, acceptance records and hashes. The earlier false statement
 that `--public-key` is mandatory was removed from the receiving guide; the verifier does not
 require it, and the guide now says what is actually needed.
 

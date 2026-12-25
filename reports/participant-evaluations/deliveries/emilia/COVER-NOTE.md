@@ -23,8 +23,10 @@ INCONCLUSIVE/2. That is the "can't tell" case. A timestamp by itself proves when
 signed; it does not prove which rule the company intended, and it does not supply the withdrawal
 time. We do not turn absent evidence into either a pass or a denial.
 
-Thank you for running `6ef2155` and for checking the 14 hashes before and after. Your follow-up is
-now a separate control, D1/D2/D3. The signing receipt and withdrawal record stay fixed; the
+Thank you for running `6ef2155` and for checking the 14 hashes before and after. That run is yours,
+not something we observed, and it applies to the fixture bytes at `6ef2155`; this revision rebuilds
+the control bundles with `received_at`, so the current 35-entry manifest has different hashes. Your
+follow-up is now a separate control, D1/D2/D3. The signing receipt and withdrawal record stay fixed; the
 supplier's own signed acceptance record changes from 10:00 to 10:30. D1 returns PASS/0, D2 FAIL/1,
 and D3 INCONCLUSIVE/2 when the withdrawal time is absent. The acceptance record is verified as a
 supplier-signed statement about this order; that proves the key holder recorded the time, not that

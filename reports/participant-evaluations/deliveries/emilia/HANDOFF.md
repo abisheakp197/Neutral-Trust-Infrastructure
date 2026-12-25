@@ -141,5 +141,7 @@ not an implied signing-time value.
 The maintainer ran the commands on the working tree that was pushed as `14fd657`: A/B/C returned
 PASS/0, FAIL/1, INCONCLUSIVE/2; D1/D2/D3 returned PASS/0, FAIL/1, INCONCLUSIVE/2; the missing record
 returned INCONCLUSIVE/2; the fixed-byte hash set was unchanged across D1/D2; both acceptance
-signatures verified; the EMILIA suite passed 17 tests. These are maintainer-run checks. They are not
-Iman's independent rerun and are not participant confirmation.
+signatures verified; the EMILIA suite passed 17 tests. These are maintainer-run checks. Iman
+reports an independent rerun of `6ef2155` with 14 matching hashes and the three results; that run
+predates this `received_at` rebuild, was not observed by the maintainer, and is not confirmation of
+the current 35-entry fixture set.
