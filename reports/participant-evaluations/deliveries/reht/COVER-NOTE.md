@@ -17,7 +17,7 @@ for a deployment is to supply the authoriser-bound digest; the package shows the
 returning `FAIL`/1 when it is supplied (row 3), with both digests named.
 
 **2. The output now records that the comparison did not happen — in text and JSON on the current
-tree.** Your observation matches `562bbe99`. The current tree is `cb9e02d`; the bare PASS prints:
+tree.** Your observation matches `562bbe99`. The current implementation commit is `14fd657`; the bare PASS prints:
 
 ```
 PASS: nti.wimse.interop/2 decision=Allow
