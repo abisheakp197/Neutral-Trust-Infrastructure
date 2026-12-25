@@ -12,11 +12,12 @@ in its code rather than the one stated in the earlier six-vector fixture.
 ## Read in this order
 
 1. `COVER-NOTE.md` — a draft reply to Njal, point by point, if this package leaves the machine.
-2. `REQUEST.md` — the finding, the three invariants, Njal's 2026-12-24 email, and the digest question.
-3. `EFFECT-DIGEST.md` — **the answer to the digest question**, with the exact cause.
-4. `RUN.md` — five commands, including the JSON regression check.
-5. `EXPECTED_RESULTS.md` — the 11-case matrix, the opt-in warning, the JSON label, and the digest recomputation.
-6. `LIMITATIONS.md` — what stands, what is overtaken, and what a verifier cannot reach.
+2. `HANDOFF.md` — pinned to the pushed commit, with the c2 JSON fields and reproduction commands.
+3. `REQUEST.md` — the finding, the three invariants, Njal's 2026-12-24 email, and the digest question.
+4. `EFFECT-DIGEST.md` — **the answer to the digest question**, with the exact cause.
+5. `RUN.md` — five commands, including the JSON regression check.
+6. `EXPECTED_RESULTS.md` — the 11-case matrix, the opt-in warning, the JSON label, and the digest recomputation.
+7. `LIMITATIONS.md` — what stands, what is overtaken, and what a verifier cannot reach.
 
 ## The two headlines
 

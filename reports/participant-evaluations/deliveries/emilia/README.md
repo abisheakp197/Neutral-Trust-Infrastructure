@@ -14,13 +14,14 @@ after both runs.
 ## Read in this order
 
 1. `COVER-NOTE.md` — a draft note to Iman, if this package leaves the machine.
-2. `REQUEST.md` — her emails, the two cases, the expected results, and what needs separate company
+2. `HANDOFF.md` — pinned to the pushed commit, with the control commands and trust limits.
+3. `REQUEST.md` — her emails, the two cases, the expected results, and what needs separate company
    configuration.
-3. `RUN.md` — six commands, all runnable here.
-4. `EXPECTED_RESULTS.md` — PASS / FAIL / INCONCLUSIVE with machine-readable reports and exit codes.
-5. `RECEIVING-GUIDE.md` — the short guide a receiving organisation needs: keys, rule, instant,
+4. `RUN.md` — six commands, all runnable here.
+5. `EXPECTED_RESULTS.md` — PASS / FAIL / INCONCLUSIVE with machine-readable reports and exit codes.
+6. `RECEIVING-GUIDE.md` — the short guide a receiving organisation needs: keys, rule, instant,
    supplier acceptance evidence, and what to do when evidence is missing.
-6. `LIMITATIONS.md` — the defect this exercise found in our own verifier, and what is not modelled.
+7. `LIMITATIONS.md` — the defect this exercise found in our own verifier, and what is not modelled.
 
 ## The results, briefly
 
