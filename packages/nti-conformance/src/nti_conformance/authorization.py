@@ -709,7 +709,9 @@ class AuthorityState:
     # hold a key for".
     signer_key_id: str | None = None
     # When this statement stops being a description of the present. A statement
-    # with no next_update is read as current whenever it was issued.
+    # that leaves the grant live at the instant must carry this field; an
+    # absent next_update is not a freshness claim. A statement recording a
+    # revocation at or before the instant may omit it.
     next_update: datetime | None = None
 
 

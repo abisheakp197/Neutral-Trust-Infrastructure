@@ -16,7 +16,7 @@
  "trusted_authorizers": [
   {
    "authorizer_id": "org:example:authority",
-   "key_id": "sha256:842ba582d693c574bc68b1ed34e72db4579e33ece1789d45fff29cdd872fe8e3"
+   "key_id": "sha256:60dc9ead9caf5306314b98c99d4228a9d5e24aac68b829e0c9fe1446f408bf87"
   }
  ]
 }

@@ -1,0 +1,1 @@
+the grant committed to one statement's hash, and the authority later published a revocation that cannot carry that hash. A statement that names this grant and is signed by the key the grant calls its authoriser is bound to it too, so the revocation is reachable. Without that second binding a revocation could never be observed after issuance

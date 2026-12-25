@@ -480,7 +480,7 @@ statement:
 | `authorization_id` | optional: the grant this statement is about |
 | `revoked_at` | when the authority withdrew the grant, or `null` |
 | `issued_at` | when the authority said this |
-| `next_update` | optional: when this statement stops describing the present |
+| `next_update` | optional in the schema, but required by a verifier when the statement leaves the grant live at the instant: when this statement stops describing the present |
 | `signature` | `alg`, `key_id`, `value` over the object without `signature` |
 
 A statement is evidence about a grant only when it is all of these:
@@ -494,7 +494,17 @@ A statement is evidence about a grant only when it is all of these:
    `authorization_id`, and it is signed under the `authorizer_key_id` the grant
    names as its own.
 3. **timely**: its `issued_at` is at or after the instant being judged.
-4. **current**: it carries no `next_update`, or the instant is at or before it.
+4. **current**: if the statement leaves the grant live at the instant -- its
+   `revoked_at` is `null`, or later than the instant -- it carries a
+   `next_update` and the instant is at or before it. A statement that records a
+   revocation at or before the instant may omit `next_update`: a withdrawal
+   already observed is not made less true by age.
+
+An absent `next_update` is not a claim of freshness. A statement without it can
+describe a revocation that has already happened, but it cannot establish that no
+revocation happened after it was written. This is a clarification of the
+receiver rule, not a new field: the schema already carries `next_update`, and
+the statement that leaves the grant live is the statement that needs it.
 
 Both bindings are needed and neither replaces the other. A content address binds
 one exact statement, which is strong and frozen: a revocation published after the

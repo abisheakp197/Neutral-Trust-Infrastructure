@@ -1,0 +1,591 @@
+{
+  "schema": "nti.evaluation-cases/1",
+  "pinned_commit": "6ef2155d59ed1d96e917b869b897fb171b67c89e (working tree with uncommitted A2/A7 freshness fix)",
+  "note": "W1-W5 exercise the WIMSE v3 projection. A0-A9 exercise nti.receipt.pq/7 authorization because the WIMSE v3 projection does not carry a delegation, scope or revocation object. Expected values are the values documented in the source fixture or, for A2 and A7, Steven's receiver interpretation. The A2/A7 freshness rule is now part of the draft and both verifiers: a statement that leaves the grant live at the instant must carry next_update at or after it. A2 and A7 therefore return INCONCLUSIVE/2.",
+  "cases": [
+    {
+      "id": "W1",
+      "group": "wimse-v3",
+      "title": "clean anchored receipt, high-assurance",
+      "cwd": "fixtures/wimse-v3",
+      "python_args": [
+        "--receipt",
+        "receipt-v3-clean.json",
+        "--public-key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--anchor-state",
+        "state-empty.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "ts_args": [
+        "receipt-v3-clean.json",
+        "--key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--anchor-state",
+        "state-empty.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "expected": {
+        "final_verdict": "PASS",
+        "exit": 0
+      },
+      "expectation_source": "interop/wimse-v3/cases.json: clean-high-assurance"
+    },
+    {
+      "id": "W2",
+      "group": "wimse-v3",
+      "title": "same jti redeemed twice, different sequence",
+      "cwd": "fixtures/wimse-v3",
+      "python_args": [
+        "--receipt",
+        "receipt-v3-clean.json",
+        "--public-key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--anchor-state",
+        "state-duplicate.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "ts_args": [
+        "receipt-v3-clean.json",
+        "--key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--anchor-state",
+        "state-duplicate.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "expected": {
+        "final_verdict": "FAIL",
+        "exit": 1
+      },
+      "expectation_source": "interop/wimse-v3/cases.json: duplicate-redemption"
+    },
+    {
+      "id": "W3",
+      "group": "wimse-v3",
+      "title": "log showed two heads at one size",
+      "cwd": "fixtures/wimse-v3",
+      "python_args": [
+        "--receipt",
+        "receipt-v3-clean.json",
+        "--public-key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--anchor-state",
+        "state-conflict.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "ts_args": [
+        "receipt-v3-clean.json",
+        "--key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--anchor-state",
+        "state-conflict.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "expected": {
+        "final_verdict": "FAIL",
+        "exit": 1
+      },
+      "expectation_source": "interop/wimse-v3/cases.json: equivocation"
+    },
+    {
+      "id": "W4",
+      "group": "wimse-v3",
+      "title": "inclusion proof does not reach the head",
+      "cwd": "fixtures/wimse-v3",
+      "python_args": [
+        "--receipt",
+        "receipt-v3-bad-inclusion.json",
+        "--public-key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--anchor-state",
+        "state-empty.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "ts_args": [
+        "receipt-v3-bad-inclusion.json",
+        "--key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--anchor-state",
+        "state-empty.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "expected": {
+        "final_verdict": "FAIL",
+        "exit": 1
+      },
+      "expectation_source": "interop/wimse-v3/cases.json: bad-inclusion"
+    },
+    {
+      "id": "W5",
+      "group": "wimse-v3",
+      "title": "offline receipt under high-assurance",
+      "cwd": "fixtures/wimse-v3",
+      "python_args": [
+        "--receipt",
+        "receipt-v3-no-anchor.json",
+        "--public-key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "ts_args": [
+        "receipt-v3-no-anchor.json",
+        "--key",
+        "WIMSE-V3-EX-01.pub",
+        "--trust-store",
+        "trust-store.json",
+        "--mode",
+        "high-assurance"
+      ],
+      "expected": {
+        "final_verdict": "INCONCLUSIVE",
+        "exit": 2
+      },
+      "expectation_source": "interop/wimse-v3/cases.json: no-anchor-high-assurance"
+    },
+    {
+      "id": "A0",
+      "group": "authorization-v7",
+      "title": "positive control: authorized execution established",
+      "cwd": "fixtures/authorization-v7/01-established",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "PASS",
+        "exit": 0
+      },
+      "expectation_source": "interop/authorization-v7-vectors/01-established/expected.json"
+    },
+    {
+      "id": "A1",
+      "group": "authorization-v7",
+      "title": "replay after authorization state changed: current state records revocation",
+      "cwd": "fixtures/authorization-v7/29-revocation-after-issuance",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "FAIL",
+        "exit": 1
+      },
+      "expectation_source": "interop/authorization-v7-vectors/29-revocation-after-issuance/expected.json; Steven: outside revocation evidence is REFUSE"
+    },
+    {
+      "id": "A2",
+      "group": "authorization-v7",
+      "title": "same signed bytes as A1, but only the statement named by the grant is held",
+      "cwd": "fixtures/authorization-v7/29-revocation-after-issuance",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state-referenced.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state-referenced.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "INCONCLUSIVE",
+        "exit": 2
+      },
+      "expectation_source": "Steven: no current-state evidence is NOT EVALUABLE; the supplied statement is the grant's historical no-revocation statement with no next_update, and the later revocation statement is absent"
+    },
+    {
+      "id": "A3",
+      "group": "authorization-v7",
+      "title": "delegation link outlives the grant it was cut from",
+      "cwd": "fixtures/authorization-v7/06-delegation-outlives-parent",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "FAIL",
+        "exit": 1
+      },
+      "expectation_source": "interop/authorization-v7-vectors/06-delegation-outlives-parent/expected.json"
+    },
+    {
+      "id": "A4",
+      "group": "authorization-v7",
+      "title": "delegation was revoked before the evaluated action",
+      "cwd": "fixtures/authorization-v7/08-revoked-before-instant",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "FAIL",
+        "exit": 1
+      },
+      "expectation_source": "interop/authorization-v7-vectors/08-revoked-before-instant/expected.json"
+    },
+    {
+      "id": "A5",
+      "group": "authorization-v7",
+      "title": "producer identity verifies but its scope does not cover the action",
+      "cwd": "fixtures/authorization-v7/02-capability-outside-scope",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "FAIL",
+        "exit": 1
+      },
+      "expectation_source": "interop/authorization-v7-vectors/02-capability-outside-scope/expected.json"
+    },
+    {
+      "id": "A6",
+      "group": "authorization-v7",
+      "title": "no current-state statement supplied: holder unreachable",
+      "cwd": "fixtures/authorization-v7/10-revocation-evidence-missing",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "INCONCLUSIVE",
+        "exit": 2
+      },
+      "expectation_source": "interop/authorization-v7-vectors/10-revocation-evidence-missing/expected.json; Steven: no current-state evidence is NOT EVALUABLE"
+    },
+    {
+      "id": "A7",
+      "group": "authorization-v7",
+      "title": "only the grant's named no-revocation statement is supplied",
+      "cwd": "fixtures/authorization-v7/31-two-statements-latest-wins",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state-0.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state-0.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "INCONCLUSIVE",
+        "exit": 2
+      },
+      "expectation_source": "Steven: evidence restored from before a revocation, with no current-state evidence, is NOT EVALUABLE; authority-state-0.json has no next_update"
+    },
+    {
+      "id": "A8",
+      "group": "authorization-v7",
+      "title": "restored statement plus the later revocation statement",
+      "cwd": "fixtures/authorization-v7/31-two-statements-latest-wins",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state-0.json",
+        "--authority-state",
+        "authority-state-1.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub",
+        "--keyring",
+        "keyring.json",
+        "--policy-file",
+        "policy.json",
+        "--admission",
+        "admission.json",
+        "--authority-state",
+        "authority-state-0.json",
+        "--authority-state",
+        "authority-state-1.json",
+        "--require-authorized-execution",
+        "--signer-key-id",
+        "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
+      ],
+      "expected": {
+        "final_verdict": "FAIL",
+        "exit": 1
+      },
+      "expectation_source": "interop/authorization-v7-vectors/31-two-statements-latest-wins/expected.json; Steven: outside revocation evidence is REFUSE"
+    },
+    {
+      "id": "A9",
+      "group": "authorization-v7",
+      "title": "authentic bytes alone, no receiver configuration",
+      "cwd": "fixtures/authorization-v7/01-established",
+      "python_args": [
+        "--receipt",
+        "receipt.json",
+        "--public-key",
+        "receipt.pub"
+      ],
+      "ts_args": [
+        "receipt.json",
+        "--key",
+        "receipt.pub"
+      ],
+      "expected": {
+        "final_verdict": "INCONCLUSIVE",
+        "exit": 2
+      },
+      "expectation_source": "Steven: authentic bytes alone must not produce a silent PASS; this run supplies no keyring, policy, admission or authority state"
+    }
+  ]
+}

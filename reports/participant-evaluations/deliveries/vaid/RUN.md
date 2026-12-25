@@ -50,7 +50,7 @@ $ for c in 01-established 03-delegation-widens 04-delegation-chain-broken \
     ( cd interop/authorization-v7-vectors/$c && \
       ../../../.venv/bin/python -m nti_conformance.cli --receipt receipt.json \
         --public-key receipt.pub --require-authorized-execution \
-        --signer-key-id sha256:8e66c075780f8195025976eeb17e7233d15d9d0bb9e72625b09fbd1f360a5e93 \
+        --signer-key-id sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf \
         --keyring keyring.json --policy-file policy.json --admission admission.json \
         --authority-state authority-state.json >/dev/null; echo "$c python=$?" )
   done
@@ -60,7 +60,7 @@ $ for c in 01-established 03-delegation-widens 04-delegation-chain-broken \
     ( cd interop/authorization-v7-vectors/$c && \
       node ../../../packages/nti-verify-ts/dist/cli.js receipt.json --key receipt.pub \
         --require-authorized-execution \
-        --signer-key-id sha256:8e66c075780f8195025976eeb17e7233d15d9d0bb9e72625b09fbd1f360a5e93 \
+        --signer-key-id sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf \
         --keyring keyring.json --policy-file policy.json --admission admission.json \
         --authority-state authority-state.json >/dev/null; echo "$c typescript=$?" )
   done

@@ -1,0 +1,1 @@
+nothing independent of the issuer was supplied, so whether the grant was live is not answered; the receipt's own status field is the claim under examination

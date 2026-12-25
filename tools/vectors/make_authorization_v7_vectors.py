@@ -52,6 +52,7 @@ EXPIRES_AT = "2027-05-01T17:00:00Z"
 ISSUED_AT = "2027-05-01T10:00:00Z"
 RECORDED_AT = "2027-05-01T09:59:30Z"
 STATE_ISSUED_AT = "2027-05-01T18:00:00Z"
+CURRENT_UNTIL = "2027-05-01T19:00:00Z"
 LINK_ISSUED_AT = "2027-05-01T09:05:00Z"
 LINK_EXPIRES_AT = "2027-05-01T16:00:00Z"
 
@@ -76,7 +77,7 @@ def resign(sk, block: dict, key: str) -> dict:
     return block
 
 
-def snapshot(*, revoked_at=None, issued_at=STATE_ISSUED_AT, next_update=None) -> dict:
+def snapshot(*, revoked_at=None, issued_at=STATE_ISSUED_AT, next_update=CURRENT_UNTIL) -> dict:
     body = {
         "schema": "nti.authority-state/1",
         "authorizer_id": AUTHORIZER,
@@ -1044,8 +1045,11 @@ def build() -> None:
     )
 
     # 29 -- the authority revokes after the grant was issued.
+    # The grant commits to a statement with no next_update: that is a historical
+    # statement, not an assertion about the present. The revocation is supplied
+    # separately by grant name and does not need next_update.
     doc29 = policy(require_delegation_attestation=False)
-    placeholder29 = snapshot()
+    placeholder29 = snapshot(next_update=None)
     auth29 = authority(state_ref=snapshot_ref(placeholder29), policy_doc=doc29)
     revoked29 = snapshot(revoked_at="2027-05-01T09:59:00Z", issued_at="2027-05-01T18:00:00Z")
     revoked29["authorization_id"] = auth29["authorization_id"]
@@ -1096,9 +1100,13 @@ def build() -> None:
     )
 
     # 31 -- the receiver holds two of the authority's statements, the later one
-    # recording a withdrawal that happened after the grant was issued.
+    # recording a withdrawal that happened after the grant was issued. The
+    # grant's own reference is historical (no next_update); the later revocation
+    # is a separate statement bound by grant name.
     doc31 = policy(require_delegation_attestation=False)
-    auth31 = authority(state_ref=live_ref, policy_doc=doc31)
+    historical31 = snapshot(next_update=None)
+    historical31_ref = snapshot_ref(historical31)
+    auth31 = authority(state_ref=historical31_ref, policy_doc=doc31)
     later31 = snapshot(revoked_at="2027-05-01T09:59:00Z", issued_at="2027-05-01T19:00:00Z")
     later31["authorization_id"] = auth31["authorization_id"]
     later31 = resign(GRANT_SK, later31, GRANT_ID)
@@ -1127,7 +1135,7 @@ def build() -> None:
         keyring=keyring_document((GATE_PK, GATE_SK), (OPS_PK, OPS_SK)),
         policy_doc=doc31,
         admission_doc=admission(),
-        states=[live, later31],
+        states=[historical31, later31],
         args=args31,
     )
 

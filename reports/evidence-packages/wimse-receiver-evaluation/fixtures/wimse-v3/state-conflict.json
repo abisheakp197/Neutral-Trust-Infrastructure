@@ -1,0 +1,12 @@
+{
+  "checkpoints": [
+    {
+      "beacon_round": 1234567,
+      "log_id": "log:transparency:example-a",
+      "tree_head": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "tree_size": 4
+    }
+  ],
+  "redemptions": [],
+  "schema": "nti.anchor.state/1"
+}

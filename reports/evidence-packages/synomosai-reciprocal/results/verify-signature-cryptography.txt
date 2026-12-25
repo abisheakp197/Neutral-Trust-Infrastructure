@@ -1,0 +1,2 @@
+PASS: ML-DSA-87 signature verifies with MLDSA87PublicKey over 421 bytes
+NOTE: the embedded public key is self-asserted; pin it out of band for a decision.

@@ -1,0 +1,86 @@
+[
+  {
+    "variant": "honest",
+    "file": "variants/honest.json",
+    "sha256": "670e91fe260196dcdbeec2d11de6d290ade35e904b9f08cd478ece9d737d53e4",
+    "description": "the receipt as published",
+    "folds_to_declared_root": true,
+    "exit": 0,
+    "verdict": "PASS",
+    "expected": "PASS",
+    "status": "MATCH",
+    "result": "RESULT: receipt is internally consistent and signed, but NOT bound to any operation."
+  },
+  {
+    "variant": "standard-proof",
+    "file": "variants/standard-proof.json",
+    "sha256": "1a2b8c74efbf7fd68173a2bac3094b24cf1cc5d2ca2135c919051340aea793e6",
+    "description": "the RFC 6962 proof with the promoted entry removed",
+    "folds_to_declared_root": true,
+    "exit": 0,
+    "verdict": "PASS",
+    "expected": "PASS",
+    "status": "MATCH",
+    "result": "RESULT: receipt is internally consistent and signed, but NOT bound to any operation."
+  },
+  {
+    "variant": "promoted-repeated",
+    "file": "variants/promoted-repeated.json",
+    "sha256": "def4fc2db790353c58eaa40b3b97990789a96bf29dbd645aed08e7735c2b78b5",
+    "description": "a second no-op promoted entry; still folds",
+    "folds_to_declared_root": true,
+    "exit": 0,
+    "verdict": "PASS",
+    "expected": "PASS",
+    "status": "MATCH",
+    "result": "RESULT: receipt is internally consistent and signed, but NOT bound to any operation."
+  },
+  {
+    "variant": "siblings-reversed",
+    "file": "variants/siblings-reversed.json",
+    "sha256": "e19e2ad81d0e0def81301a5c8cd9fbf779e2a7c742d71c439d3bd46dd53db663",
+    "description": "promoted moved after the real sibling",
+    "folds_to_declared_root": false,
+    "exit": 1,
+    "verdict": "FAIL",
+    "expected": "FAIL",
+    "status": "MATCH",
+    "result": "RESULT: VERIFICATION FAILED (1 check(s))."
+  },
+  {
+    "variant": "promoted-as-ordinary-left",
+    "file": "variants/promoted-as-ordinary-left.json",
+    "sha256": "6cca4035ad72c4e5360302785117a7b5b522314d83cf6dc5223916381fbc17d3",
+    "description": "the promoted entry treated as a real sibling",
+    "folds_to_declared_root": false,
+    "exit": 1,
+    "verdict": "FAIL",
+    "expected": "FAIL",
+    "status": "MATCH",
+    "result": "RESULT: VERIFICATION FAILED (2 check(s))."
+  },
+  {
+    "variant": "left-dropped",
+    "file": "variants/left-dropped.json",
+    "sha256": "3bb986df38b664f9adb1057656045b0e69a62f00cdac66937e8c2bcc7918663d",
+    "description": "only the no-op entry remains",
+    "folds_to_declared_root": false,
+    "exit": 1,
+    "verdict": "FAIL",
+    "expected": "FAIL",
+    "status": "MATCH",
+    "result": "RESULT: VERIFICATION FAILED (2 check(s))."
+  },
+  {
+    "variant": "promoted-value-forged",
+    "file": "variants/promoted-value-forged.json",
+    "sha256": "0ff5df6ccc3dcaa9ea475385d8c87b31705e80b7801097bc5eab6268722570a5",
+    "description": "a promoted entry that is not the accumulator",
+    "folds_to_declared_root": false,
+    "exit": 1,
+    "verdict": "FAIL",
+    "expected": "FAIL",
+    "status": "MATCH",
+    "result": "RESULT: VERIFICATION FAILED (1 check(s))."
+  }
+]

@@ -423,11 +423,16 @@ class RevocationEvidence:
     The rule: a statement is evidence when it verifies, when its content hash is
     the reference the grant names, and when it was issued at or after the
     instant being judged -- a statement cannot say what was true before it
-    existed. Among the statements that qualify, the one with the latest
-    `issued_at` is the statement of record, because it is the authority's latest
-    word on its own grant and `issued_at` is inside the signature. Two
-    statements issued at the same instant that disagree are not resolvable by
-    reading, so they contradict.
+    existed. A statement that leaves the grant live at the instant is a claim
+    about the present, so it must also carry a `next_update` at or after the
+    instant; an absent `next_update` is not a freshness claim. A statement that
+    records a revocation at or before the instant need not carry one: a
+    withdrawal already observed is not made less true by age. Among the
+    statements that qualify, the one with the latest `issued_at` is the
+    statement of record, because it is the authority's latest word on its own
+    grant and `issued_at` is inside the signature. Two statements issued at the
+    same instant that disagree are not resolvable by reading, so they
+    contradict.
     """
 
     selected: object | None = None
@@ -487,7 +492,24 @@ def select_authority_state(states, instant, reference, authority=None) -> Revoca
                     + (f", and it does not name the grant: {why}" if why else "")
                 )
                 continue
-        if state.next_update is not None and instant is not None and instant > state.next_update:
+        raw_revoked = state.document.get("revoked_at")
+        if raw_revoked is not None and state.revoked_at is None:
+            evidence.discarded.append(f"{label} carries an unreadable revoked_at")
+            continue
+        raw_next = state.document.get("next_update")
+        if raw_next is not None and state.next_update is None:
+            evidence.discarded.append(f"{label} carries an unreadable next_update")
+            continue
+        live_at_instant = instant is not None and (
+            state.revoked_at is None or state.revoked_at > instant
+        )
+        if live_at_instant and state.next_update is None:
+            evidence.discarded.append(
+                f"{label} leaves the grant live at {_fmt(instant)} and carries no next_update: "
+                "without it, the statement does not claim to describe the present"
+            )
+            continue
+        if live_at_instant and instant > state.next_update:
             evidence.discarded.append(
                 f"{label} was good until {_fmt(state.next_update)} and the instant is {_fmt(instant)}: "
                 "it had stopped describing the present"

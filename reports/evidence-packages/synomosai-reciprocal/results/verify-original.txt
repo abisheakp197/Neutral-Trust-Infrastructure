@@ -1,0 +1,23 @@
+== 1. Schema ==
+   OK   : required fields present
+   OK   : algorithm is ML-DSA-87
+   OK   : authoritative identifiers present  receipt_id, recovery.attempt_id, recovery.idempotency_key
+== 2. Action payload binding ==
+   OK   : action_payload_sha256 matches action_payload  ed93f6175b8d0430
+== 3. Merkle root over the delegation chain ==
+   OK   : delegation_chain_root recomputed  b8eaad91f6911a30
+== 4. Merkle inclusion proof ==
+   OK   : leaf_sha256 matches the record at leaf_index  index 2
+   OK   : proof folds to merkle_proof.root_sha256  b8eaad91f6911a30
+   OK   : proof root equals delegation_chain_root
+== 5. ML-DSA-87 signature ==
+   OK   : signature is tagged ML-DSA-87  4627 bytes
+   WARN : using the embedded public key  self-asserted; pin it out of band for a real decision
+   OK   : ML-DSA-87 signature verifies over the signing payload  binds identifiers + DID + delegation root + payload digest + time
+
+RESULT: receipt is internally consistent and signed, but NOT bound to any operation.
+        No --expect-* was supplied, so a validly signed receipt for a different
+        attempt or a different operation passes exactly the same way.
+        Pass --expect-attempt-id / --expect-operation / --expect-payload-sha256
+        to bind it to the attempt you performed, or --strict to refuse this state.
+NOTE:   this proves NTI signed the action. It does NOT prove the action took effect.

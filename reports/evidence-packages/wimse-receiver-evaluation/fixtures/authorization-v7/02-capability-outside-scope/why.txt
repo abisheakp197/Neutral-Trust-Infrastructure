@@ -1,0 +1,1 @@
+the grant covers reports:read and the receipt acts on transfers:write: the scope is evidence, and reading it is the difference between a receipt and a claim

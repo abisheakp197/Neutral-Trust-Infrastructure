@@ -82,7 +82,7 @@ The three failures say why, and the messages are the substance of the boundary:
 | :--- | :--- |
 | `03-delegation-widens` | `delegation[0]: the child grants ['transfers:write'], which the parent does not grant` |
 | `04-delegation-chain-broken` | `delegation[0] is issued by 'org:other:ops' and the link above it delegated to 'org:example:ops': the chain is not continuous` |
-| `24-link-key-belongs-to-another-principal` | `delegation[0] is issued by 'org:example:ops' and signed under 'sha256:ed37…4c6d', which this receiver's keyring registers to 'org:example:elsewhere': the key does not belong to the principal the link names` |
+| `24-link-key-belongs-to-another-principal` | `delegation[0] is issued by 'org:example:ops' and signed under 'sha256:34f9…654a', which this receiver's keyring registers to 'org:example:elsewhere': the key does not belong to the principal the link names` |
 
 **What this establishes:** NTI enforces attenuation, chain continuity and key-to-principal binding
 on its own scope algebra, in both implementations.

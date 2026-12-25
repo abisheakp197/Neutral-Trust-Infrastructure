@@ -58,6 +58,7 @@ EXPIRES_AT = "2027-05-01T17:00:00Z"
 ISSUED_AT = "2027-05-01T10:00:00Z"
 RECORDED_AT = "2027-05-01T09:59:30Z"
 STATE_ISSUED_AT = "2027-05-01T18:00:00Z"
+STATE_NEXT_UPDATE = "2027-05-01T19:00:00Z"
 LINK_ISSUED_AT = "2027-05-01T09:05:00Z"
 LINK_EXPIRES_AT = "2027-05-01T16:00:00Z"
 
@@ -102,7 +103,7 @@ def policy_doc(**overrides) -> dict:
     return document
 
 
-def snapshot(revoked_at=None, issued_at=STATE_ISSUED_AT, authorization_id=None, next_update=None) -> dict:
+def snapshot(revoked_at=None, issued_at=STATE_ISSUED_AT, authorization_id=None, next_update=STATE_NEXT_UPDATE) -> dict:
     block = {
         "schema": "nti.authority-state/1",
         "authorizer_id": AUTHORIZER,
@@ -501,6 +502,71 @@ def test_the_issuers_own_status_field_cannot_answer_the_revocation_question() ->
     report = evaluate(document, state=None)
     assert state_of(report, "revocation_status") == authz.NOT_ESTABLISHED
     assert state_of(report, "evaluation_time_validity") == authz.NOT_ESTABLISHED
+
+
+def test_a_referenced_statement_without_next_update_is_not_current_evidence() -> None:
+    """The grant's exact referenced statement can be replayed forever without one."""
+    historical = snapshot(next_update=None)
+    policy = policy_doc(require_delegation_attestation=False)
+    authority = grant(state=historical, subject=ACTOR, policy=policy)
+    report = evaluate(receipt(authority, []), state=historical, policy=policy)
+    assert state_of(report, "revocation_status") == authz.NOT_ESTABLISHED
+    assert "no next_update" in report.claims["revocation_status"].basis
+    assert report.authorized_execution == authz.NOT_ESTABLISHED
+
+
+def test_a_current_statement_with_next_update_establishes_a_live_grant() -> None:
+    """Explicit freshness is what turns a no-revocation statement into current evidence."""
+    live = snapshot()
+    authority = grant(state=live)
+    report = evaluate(receipt(authority, []), state=live)
+    assert state_of(report, "revocation_status") == authz.ESTABLISHED
+    assert "records no revocation" in report.claims["revocation_status"].basis
+
+
+def test_an_explicit_revocation_does_not_need_next_update() -> None:
+    """A withdrawal already observed is not made less true by the absence of a freshness bound."""
+    revoked = snapshot(revoked_at=RECORDED_AT, next_update=None)
+    authority = grant(state=revoked)
+    report = evaluate(receipt(authority, []), state=revoked)
+    assert state_of(report, "revocation_status") == authz.CONTRADICTED
+
+
+def test_missing_authority_state_is_not_established() -> None:
+    live = snapshot()
+    policy = policy_doc(require_delegation_attestation=False)
+    authority = grant(state=live, subject=ACTOR, policy=policy)
+    report = evaluate(receipt(authority, []), state=None, policy=policy)
+    assert state_of(report, "revocation_status") == authz.NOT_ESTABLISHED
+    assert report.authorized_execution == authz.NOT_ESTABLISHED
+
+
+def test_a_statement_that_does_not_match_the_reference_is_not_evidence() -> None:
+    live = snapshot()
+    other = snapshot(issued_at="2027-05-01T19:00:00Z")
+    authority = grant(state=live)
+    report = evaluate(receipt(authority, []), state=other)
+    assert state_of(report, "revocation_status") == authz.NOT_ESTABLISHED
+
+
+def test_an_unreadable_next_update_is_not_current_evidence() -> None:
+    document = snapshot()
+    document["next_update"] = "not-a-time"
+    document = sign(GRANT_SK, document)
+    authority = grant(state=document)
+    report = evaluate(receipt(authority, []), state=document)
+    assert state_of(report, "revocation_status") == authz.NOT_ESTABLISHED
+    assert "unreadable next_update" in report.claims["revocation_status"].basis
+
+
+def test_an_unreadable_revocation_time_is_not_no_revocation() -> None:
+    document = snapshot()
+    document["revoked_at"] = "not-a-time"
+    document = sign(GRANT_SK, document)
+    authority = grant(state=document)
+    report = evaluate(receipt(authority, []), state=document)
+    assert state_of(report, "revocation_status") == authz.NOT_ESTABLISHED
+    assert "unreadable revoked_at" in report.claims["revocation_status"].basis
 
 
 def test_withdrawal_at_the_instant_is_a_contradiction() -> None:

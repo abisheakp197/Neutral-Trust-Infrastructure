@@ -90,7 +90,7 @@ export interface Snapshot {
   why: string;
   /** Which key signed it: a statement signed by someone else is not this authority's word. */
   signerKeyId: string | null;
-  /** When it stops describing the present. Absent means "read as current". */
+  /** When it stops describing the present. Absent is not a freshness claim. */
   nextUpdate: Date | null;
 }
 
@@ -718,10 +718,14 @@ export function rootFor(schema: string, receipt: Record<string, unknown>): strin
  *
  * The same rule the Python evaluator applies, written separately: a statement
  * is evidence when it verifies, hashes to the reference the grant names, and
- * was issued at or after the instant being judged. Among those, the latest
- * `issued_at` speaks, because it is the authority's latest signed word on its
- * own grant. Two that share an instant and disagree cannot be ordered, so they
- * contradict rather than being resolved by argument order.
+ * was issued at or after the instant being judged. A statement that leaves the
+ * grant live at the instant is a claim about the present, so it must also carry
+ * a `next_update` at or after the instant; absent is not a freshness claim. A
+ * statement recording a revocation at or before the instant may omit it.
+ * Among those, the latest `issued_at` speaks, because it is the authority's
+ * latest signed word on its own grant. Two that share an instant and disagree
+ * cannot be ordered, so they contradict rather than being resolved by argument
+ * order.
  */
 export interface RevocationEvidence {
   selected: Snapshot | null;
@@ -786,7 +790,25 @@ function selectAuthorityStates(
         return;
       }
     }
-    if (state.nextUpdate !== null && instant !== null && instant.getTime() > state.nextUpdate.getTime()) {
+    const rawRevoked = state.document.revoked_at;
+    if (rawRevoked !== null && rawRevoked !== undefined && state.revokedAt === null) {
+      discarded.push(`${label} carries an unreadable revoked_at`);
+      return;
+    }
+    const rawNext = state.document.next_update;
+    if (rawNext !== null && rawNext !== undefined && state.nextUpdate === null) {
+      discarded.push(`${label} carries an unreadable next_update`);
+      return;
+    }
+    const liveAtInstant =
+      instant !== null && (state.revokedAt === null || state.revokedAt.getTime() > instant.getTime());
+    if (liveAtInstant && state.nextUpdate === null) {
+      discarded.push(
+        `${label} leaves the grant live at ${fmt(instant)} and carries no next_update: without it, the statement does not claim to describe the present`,
+      );
+      return;
+    }
+    if (liveAtInstant && instant.getTime() > state.nextUpdate!.getTime()) {
       discarded.push(
         `${label} was good until ${fmt(state.nextUpdate)} and the instant is ${fmt(instant)}: it had stopped describing the present`,
       );

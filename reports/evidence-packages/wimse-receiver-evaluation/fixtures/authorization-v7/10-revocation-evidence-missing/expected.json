@@ -1,0 +1,19 @@
+{
+ "args": [
+  "--require-authorized-execution",
+  "--signer-key-id",
+  "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+  "--keyring",
+  "keyring.json",
+  "--policy-file",
+  "policy.json",
+  "--admission",
+  "admission.json"
+ ],
+ "authorized_execution": "not_established",
+ "dimensions": {
+  "revocation_status": "not_established"
+ },
+ "exit": 2,
+ "verdict": "INCONCLUSIVE"
+}
