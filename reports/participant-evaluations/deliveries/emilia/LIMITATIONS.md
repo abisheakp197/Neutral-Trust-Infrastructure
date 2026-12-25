@@ -12,9 +12,10 @@ than the receipt's own issued_at 2027-02-10T10:30:00Z. The gate allowed an actio
 shows was no longer authorised
 ```
 
-The transcript in `../../emilia/transcripts/conformance-acceptance.txt` predates that change and is
-left as recorded, because rewriting a transcript to match today's output is how a demonstration
-stops being evidence. Re-running it today reproduces the same FAIL, with the message above.
+The transcript in `../../emilia/transcripts/conformance-acceptance.txt` is the current FAIL and is
+replayed by `test_emilia.py`, so it cannot drift from the verifier's words. The earlier PASS output
+from 0.5.1 is described here rather than kept as a transcript, because that binary is not what this
+checkout runs.
 
 ## What is not modelled
 
@@ -26,6 +27,12 @@ stops being evidence. Re-running it today reproduces the same FAIL, with the mes
   two rules is the same arithmetic and would be a better demonstration.
 - **Timing skew.** All instants are exact strings. No clock, no tolerance window, no
   `not_before`/`not_after` handling beyond string comparison of UTC timestamps.
+- **Supplier acceptance as evidence.** The control's acceptance record is signed by a synthetic
+  supplier key. Verification proves that the key holder signed that statement, not that the
+  supplier is honest, that the order was delivered, or that the clock is right. Binding the key to
+  the supplier organisation is a receiver decision outside this bundle.
+- **The control is new NTI work.** D1/D2/D3 are not part of the Case A/B/C result in the
+  existing package; they answer her follow-up and are labelled separately for that reason.
 - **California-style retention or audit requirements.** Out of scope; this is an evidence exercise.
 
 ## Non-claims

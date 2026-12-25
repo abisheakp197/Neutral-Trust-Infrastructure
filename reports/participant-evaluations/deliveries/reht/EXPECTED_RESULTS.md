@@ -49,6 +49,31 @@ PASS: nti.wimse.interop/2 decision=Allow
 So the bare `PASS` is qualified in the same output. Whether a reader's tooling keeps that line is a
 different question, and it is the one their Invariant 2 is really about.
 
+### The machine-readable form of row 2
+
+The JSON report now carries the same distinction, so a consumer that never prints the text
+fallback cannot read `final_verdict: PASS` as proof that authorization was checked:
+
+```json
+{
+ "integrity_verdict": "PASS",
+ "authority_verdict": "PASS",
+ "final_verdict": "PASS",
+ "authorization_status": "not_established",
+ "authorization_comparison": "skipped",
+ "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
+ "requires_authorized_execution": false,
+ "claims": {
+  "authorized_execution": "not_established"
+ }
+}
+```
+
+`authorization_status` is the claim label, not the integrity verdict. `authorization_comparison:
+skipped` means no authoriser-bound reference was supplied and the receipt carries none; it is not a
+statement that the bytes failed. The same fields are emitted by both Python and TypeScript. A
+regression test runs this exact fixture with `--json` in both implementations.
+
 ## 3. The authorisation question, asked directly
 
 Abridged: the per-dimension `not_established` block below `authorized execution:` and the closing

@@ -23,10 +23,18 @@ A rule that says "authority is required" is incomplete. It has to say *at which 
 | :--- | :--- | :--- |
 | `evaluate_authority_at: gates.signing.issued_at` | was authority live when the order was signed? | A → PASS |
 | `evaluate_authority_at: gates.acceptance.issued_at` | was authority live when the order arrived? | B → FAIL |
+| `evaluate_authority_at: supplier.acceptance.accepted_at` | what time did the supplier record acceptance? | D1/D2 → PASS/FAIL |
 
 The instant is chosen by the receiver, not by the producer, and it is not in the signed bytes — which
 is why the same evidence gives two answers. That is not ambiguity in the evidence; it is two
 different questions asked of the same evidence, and both answers are correct.
+
+For the acceptance-instant control, the instant is not taken from `receipt-signing.json`. It comes
+from a separate `nti.emilia.supplier-acceptance/1` record selected with `--acceptance`. The record is
+signed by `bundles-control/keys/supplier.pub`, names the order id and digest, and carries
+`accepted_at`. `evaluate.py` verifies that signature and the order binding before using the time.
+If the record is absent, unsigned, or names a different order, the answer is `INCONCLUSIVE`, not a
+guess from the signing timestamp.
 
 ## 3. When the authority evidence is missing
 
@@ -36,6 +44,8 @@ different questions asked of the same evidence, and both answers are correct.
 | The authority statement entirely | `INCONCLUSIVE` | ask for the grant |
 | The authority signature | `FAIL` | the grant is not attributable; do not accept |
 | The order's coverage by the grant | `FAIL` (the `authorised_effect` layer) | the grant does not cover this effect |
+| The supplier acceptance record | `INCONCLUSIVE` | ask the supplier for the signed acceptance record |
+| The supplier acceptance signature or order binding | `INCONCLUSIVE` | the record is not attributable to this order; do not substitute the signing time |
 
 The distinction between the first two rows and the last two is the whole point: **missing evidence
 is not false evidence**. Reporting absence as failure is an accusation; reporting absence as success

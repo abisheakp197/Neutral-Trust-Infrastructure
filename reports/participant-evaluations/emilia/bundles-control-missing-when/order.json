@@ -1,0 +1,17 @@
+{
+ "amount": 4820,
+ "buyer": "org:emilia-example",
+ "currency": "EUR",
+ "lines": [
+  {
+   "qty": 40,
+   "sku": "VALVE-40"
+  },
+  {
+   "qty": 120,
+   "sku": "GASKET-12"
+  }
+ ],
+ "order_id": "PO-2027-0210-0001",
+ "supplier": "org:supplier-a"
+}

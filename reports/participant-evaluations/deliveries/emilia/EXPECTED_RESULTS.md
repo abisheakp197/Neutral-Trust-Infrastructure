@@ -78,7 +78,58 @@ absorbed.
 when; a receiver that answers `FAIL` is asserting something it was not told, and a receiver that
 answers `PASS` is ignoring the withdrawal. Exit code 2.
 
-## 4. Exit codes
+## 4. Control D — supplier acceptance time changes, everything else stays fixed
+
+This is the new NTI test added after Iman's feedback. It uses `bundles-control/`: one signing
+receipt, one withdrawal record, and two supplier-signed acceptance records. `RUN.md` step 5 runs
+all three rows. The signing receipt and withdrawal bytes are identical across D1 and D2; only
+`--acceptance` changes.
+
+| Row | Acceptance record | Instant | Verdict | Exit |
+| :--- | :--- | :--- | :--- | :--- |
+| D1 | `acceptance-1000.json` | 2027-02-10T10:00:00Z | **PASS** | 0 |
+| D2 | `acceptance-1030.json` | 2027-02-10T10:30:00Z | **FAIL** | 1 |
+| D3 | `acceptance-1030.json`, withdrawal time absent | 2027-02-10T10:30:00Z | **INCONCLUSIVE** | 2 |
+
+Abridged JSON for D1:
+
+```json
+{
+ "policy_id": "policy:emilia:authority-at-supplier-acceptance/1",
+ "instant": "2027-02-10T10:00:00Z",
+ "layers": {
+  "acceptance_signature": "PASS",
+  "acceptance_order": "PASS",
+  "conformance": "PASS",
+  "authority_signature": "PASS",
+  "authorization_id": "PASS",
+  "authorised_effect": "PASS",
+  "revocation_signature": "PASS",
+  "policy": "PASS"
+ },
+ "final_verdict": "PASS",
+ "exit_code": 0
+}
+```
+
+D2 has the same layers except `instant` is 10:30 and `policy`/`final_verdict` are `FAIL`/1. D3 has
+`policy`/`final_verdict` `INCONCLUSIVE`/2 because the withdrawal statement does not say when it took
+effect. This is a **new NTI test**, not a replacement for Iman's Case A/B/C bytes.
+
+### Where the acceptance time comes from
+
+`acceptance-1000.json` and `acceptance-1030.json` are `nti.emilia.supplier-acceptance/1` records.
+Each carries the order id, the order digest, the supplier id, `accepted_at`, and the signing
+receipt id, signed by `bundles-control/keys/supplier.pub` with ML-DSA-87. `evaluate.py` checks that
+signature and that the record names this order before it uses `accepted_at`.
+
+That signature establishes only that the holder of the supplier key recorded that statement. It
+does not establish that the order was physically delivered, that the supplier's clock is correct,
+or that the key belongs to the organisation called `org:supplier-a`; the last is an out-of-band
+receiver decision. A timestamp supplied by the supplier is evidence of the supplier's recorded
+acceptance time, not proof of the event.
+
+## 5. Exit codes
 
 | Case | Verdict | Exit |
 | :--- | :--- | :--- |
@@ -87,10 +138,12 @@ answers `PASS` is ignoring the withdrawal. Exit code 2.
 | C | INCONCLUSIVE | 2 |
 | no `--policy` | refusal | 64 |
 
-## 5. What each verdict licenses
+## 6. What each verdict licenses
 
 | Verdict | The receiver may say | The receiver may not say |
 | :--- | :--- | :--- |
 | PASS (A) | "under our rule, authority at signing is established on this evidence" | "the order was authorised when it arrived" |
 | FAIL (B) | "under our rule, authority at acceptance is contradicted by the evidence" | "the employee was not authorised at signing" |
 | INCONCLUSIVE (C) | "we cannot tell; we need the effective time" | "denied" |
+| PASS (D1) | "under our rule, the supplier recorded acceptance before the withdrawal" | "the supplier trustworthily accepted at 10:00" |
+| FAIL (D2) | "under our rule, the supplier-recorded acceptance is after the withdrawal" | "the employee was unauthorised when signing" |

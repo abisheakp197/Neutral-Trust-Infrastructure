@@ -39,3 +39,40 @@ def test_the_recorded_output_is_what_the_verifier_prints(case: dict) -> None:
     assert completed.returncode == observed["exit"], "exit code changed"
     assert completed.stdout == observed["stdout"], "the printed report changed"
     assert completed.stderr.strip() == observed["stderr"], "stderr changed"
+
+
+def test_json_records_that_the_authorization_comparison_was_skipped() -> None:
+    """A top-level PASS is not a claim that the effect was authorised.
+
+    The c2 fixture carries no authority object and the caller supplies no
+    authoriser-bound digest. The current-tree JSON must say both that authorized
+    execution is not established and that the effect comparison was skipped.
+    """
+    receipt = HERE / "inputs/njal-c2-signed-over-mutation.json"
+    key = ROOT / "interop/external/njal-2026-12/vectors/keys/NJAL-EX-01.pub"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "nti_conformance.cli",
+            "--receipt",
+            str(receipt),
+            "--public-key",
+            str(key),
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(completed.stdout)
+    assert report["final_verdict"] == "PASS"
+    assert report["integrity_verdict"] == "PASS"
+    assert report["authority_verdict"] == "PASS"
+    assert report["claims"]["authorized_execution"] == "not_established"
+    assert report["authorization_status"] == "not_established"
+    assert report["authorization_comparison"] == "skipped"
+    assert "no authority object" in report["authorization_comparison_basis"]
+    assert report["requires_authorized_execution"] is False

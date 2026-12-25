@@ -19,13 +19,20 @@ $ .venv/bin/python -m nti_conformance.cli \
     --require-authorized-execution
 # expected: INCONCLUSIVE, exit 2
 
-# 3. The digest recomputation
+# 3. The same case without the flag, as JSON: PASS is not an authorisation claim
+$ .venv/bin/python -m nti_conformance.cli \
+    --receipt $R/inputs/njal-c2-signed-over-mutation.json \
+    --public-key interop/external/njal-2026-12/vectors/keys/NJAL-EX-01.pub --json
+# expected: final_verdict PASS, authorization_status not_established,
+#           authorization_comparison skipped, requires_authorized_execution false
+
+# 4. The digest recomputation
 $ .venv/bin/python reports/participant-evaluations/deliveries/reht/recompute.py
 # expected: five PASS lines; observed_effect_digest == rule B, and rule A does not reproduce it
 
-# 4. The tests that keep the matrix honest
+# 5. The tests that keep the matrix honest
 $ .venv/bin/python -m pytest $R -q
-# expected: 11 passed
+# expected: 12 passed
 ```
 
 ## Notes on step 2

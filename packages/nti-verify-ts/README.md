@@ -107,6 +107,9 @@ response is not evidence by itself. A failed fetch is an evidence gap, not a
 usage error.
 
 `src/cli.ts` is the `bin` entry, so an installed copy answers to `nti-verify`.
+The `--json` report carries `authorization_status`, `authorization_comparison` and
+`authorization_comparison_basis` beside `claims`, matching the Python verifier. A skipped
+comparison is explicit: it is not an authorization claim.
 
 | Exit | Meaning |
 |---|---|

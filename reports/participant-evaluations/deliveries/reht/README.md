@@ -14,8 +14,8 @@ in its code rather than the one stated in the earlier six-vector fixture.
 1. `COVER-NOTE.md` — a draft reply to Njal, point by point, if this package leaves the machine.
 2. `REQUEST.md` — the finding, the three invariants, Njal's 2026-12-24 email, and the digest question.
 3. `EFFECT-DIGEST.md` — **the answer to the digest question**, with the exact cause.
-4. `RUN.md` — four commands.
-5. `EXPECTED_RESULTS.md` — the 11-case matrix, the opt-in warning, and the digest recomputation.
+4. `RUN.md` — five commands, including the JSON regression check.
+5. `EXPECTED_RESULTS.md` — the 11-case matrix, the opt-in warning, the JSON label, and the digest recomputation.
 6. `LIMITATIONS.md` — what stands, what is overtaken, and what a verifier cannot reach.
 
 ## The two headlines

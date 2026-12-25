@@ -68,6 +68,14 @@ INCONCLUSIVE: nti.wimse.interop/2 decision=Allow
 consumer written against 0.4.0 reads the same fields it did before.
 `evidence_verdict` is kept as an alias for `final_verdict`.
 
+When the claims block is present, the JSON also carries `authorization_status`
+(`established`, `contradicted` or `not_established`) and `authorization_comparison`
+(`matched`, `failed` or `skipped`). `skipped` means no authoriser-bound effect
+reference was available, so a top-level `PASS` must not be read as proof that the
+effect was authorised. `authorization_comparison_basis` says why, and
+`requires_authorized_execution` records whether the caller asked for the stricter
+question.
+
 A definite failure outranks an unknown inside a layer, so a receipt that is both
 edited and missing a field is reported FAIL with the missing field still listed.
 

@@ -1,0 +1,10 @@
+{
+ "schema": "nti.emilia.authority-rule/1",
+ "policy_id": "policy:emilia:authority-at-supplier-acceptance/1",
+ "statement": "Authority must hold at the supplier's recorded acceptance. The acceptance instant is read from the supplier-signed acceptance record, not from the signing receipt and not from a clock. Changing that record changes only the instant; the signing receipt and the withdrawal record stay fixed.",
+ "evaluate_authority_at": "supplier.acceptance.accepted_at",
+ "on_authority_withdrawn_before_instant": "FAIL",
+ "on_withdrawal_time_unknown": "INCONCLUSIVE",
+ "on_authority_expired_before_instant": "FAIL",
+ "on_no_authority_reference": "INCONCLUSIVE"
+}

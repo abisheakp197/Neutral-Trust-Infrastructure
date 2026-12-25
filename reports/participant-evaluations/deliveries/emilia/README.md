@@ -16,10 +16,10 @@ after both runs.
 1. `COVER-NOTE.md` — a draft note to Iman, if this package leaves the machine.
 2. `REQUEST.md` — her emails, the two cases, the expected results, and what needs separate company
    configuration.
-3. `RUN.md` — five commands, all runnable here.
+3. `RUN.md` — six commands, all runnable here.
 4. `EXPECTED_RESULTS.md` — PASS / FAIL / INCONCLUSIVE with machine-readable reports and exit codes.
 5. `RECEIVING-GUIDE.md` — the short guide a receiving organisation needs: keys, rule, instant,
-   and what to do when the authority evidence is missing.
+   supplier acceptance evidence, and what to do when evidence is missing.
 6. `LIMITATIONS.md` — the defect this exercise found in our own verifier, and what is not modelled.
 
 ## The results, briefly
@@ -32,3 +32,20 @@ after both runs.
 
 Case C is the one that matters for a receiving organisation: when the evidence does not say *when*
 authority was lost, the honest answer is "cannot establish", not "denied" and not "allowed".
+
+## The control added after your feedback
+
+Iman's follow-up asked for the same signing receipt and withdrawal record, with the supplier
+acceptance time supplied separately. The new `bundles-control/` fixture does that: the signing
+receipt and withdrawal are fixed, and two supplier-signed acceptance records carry 10:00 and 10:30.
+Both use `policy/authority-at-supplier-acceptance.json`; only `--acceptance` changes.
+
+| Control | Supplier acceptance | Verdict | Exit |
+| :--- | :--- | :--- | :--- |
+| D1 | 10:00, before withdrawal | **PASS** | 0 |
+| D2 | 10:30, after withdrawal | **FAIL** | 1 |
+| D3 | 10:30, withdrawal time missing | **INCONCLUSIVE** | 2 |
+
+D1/D2 are a **new NTI test**, not part of the Case A/B/C results in the existing Case A/B/C package. The
+acceptance time is evidence from the supplier-signed record; it is not trusted merely because it is
+a timestamp. `RECEIVING-GUIDE.md` §2 explains the source and the boundary.

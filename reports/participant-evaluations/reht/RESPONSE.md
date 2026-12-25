@@ -117,7 +117,13 @@ right.
 
 Results are in `results-source-0.6.0.json` beside the 0.5.1 run.
 
-## Re-run against the current tree (2026-12-15)
+## Re-run against the current tree (2026-12-24)
+
+The result file's label previously said `2026-12-15`. The available evidence in this repository
+puts the run on 2026-12-24: `results-a5513c1.json` was included in commit `28041ba` at
+2026-12-24T15:10:47Z, and `EXPECTED_RESULTS.md` records the same date. The old date conflicts with
+both records, so it is treated as a transcription typo and corrected here and in the JSON label.
+No other date is inferred.
 
 The matrix still holds: **11 agree, 0 disagree**, `nti-conformance 0.6.0`, results in
 `results-a5513c1.json`. It is beside `results-source-0.6.0.json` because

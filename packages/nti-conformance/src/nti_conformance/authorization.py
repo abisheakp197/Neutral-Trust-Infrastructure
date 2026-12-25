@@ -167,6 +167,42 @@ class Report:
         return payload
 
 
+def comparison_status(receipt: dict, expected_payload_hash: str | None) -> tuple[str, str]:
+    """Whether the receipt's effect was compared with an authoriser-bound reference.
+
+    This is the machine-readable companion to the text warning. It is deliberately
+    separate from the verdict: a receipt can be intact and attributable while the
+    comparison that would establish authorised execution never happened.
+    """
+    action = receipt.get("action") if isinstance(receipt.get("action"), dict) else {}
+    payload = action.get("payload_hash")
+    authority = receipt.get("authority") if isinstance(receipt.get("authority"), dict) else {}
+    approved = authority.get("approved_effect_digest")
+    if not isinstance(payload, str) or not payload:
+        return "skipped", "the receipt carries no action.payload_hash, so no effect can be compared"
+
+    if expected_payload_hash is not None:
+        expected = (
+            expected_payload_hash[7:]
+            if isinstance(expected_payload_hash, str) and expected_payload_hash.startswith("sha256:")
+            else expected_payload_hash
+        )
+        if expected == payload:
+            return "matched", "the caller's authoriser-bound effect digest equals action.payload_hash"
+        return "failed", f"the caller authorised {expected!r}, but action.payload_hash is {payload!r}"
+
+    if isinstance(approved, str) and approved:
+        if approved == payload:
+            return "matched", "authority.approved_effect_digest equals action.payload_hash"
+        return "failed", (
+            f"authority.approved_effect_digest is {approved!r}, but action.payload_hash is {payload!r}"
+        )
+
+    return "skipped", (
+        "no authoriser-bound effect digest was supplied and the receipt carries no authority object"
+    )
+
+
 def parse_instant(value) -> datetime | None:
     if not isinstance(value, str):
         return None

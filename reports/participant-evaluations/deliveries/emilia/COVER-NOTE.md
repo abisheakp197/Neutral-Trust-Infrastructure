@@ -23,6 +23,13 @@ INCONCLUSIVE/2. That is the "can't tell" case. A timestamp by itself proves when
 signed; it does not prove which rule the company intended, and it does not supply the withdrawal
 time. We do not turn absent evidence into either a pass or a denial.
 
+Your follow-up is now a separate control, D1/D2/D3. The signing receipt and withdrawal record stay
+fixed; the supplier's own signed acceptance record changes from 10:00 to 10:30. D1 returns PASS/0,
+D2 FAIL/1, and D3 INCONCLUSIVE/2 when the withdrawal time is absent. The acceptance record is
+verified as a supplier-signed statement about this order; that proves the key holder recorded the
+time, not that delivery happened or that the clock is right. The new control is labelled as a new
+NTI test, separate from the Case A/B/C results in the existing Case A/B/C package.
+
 What the receiver brings: the gate's key, the company authorizer's key, one policy file, and an
 out-of-band decision that those keys belong to those organisations. `RECEIVING-GUIDE.md` lists the
 four inputs and what each missing one does.

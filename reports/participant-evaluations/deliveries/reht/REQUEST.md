@@ -45,7 +45,7 @@ execution, and that a PASS issued without the comparison should say so.
 | Effect-digest recomputation | **Yes, with a qualification**: every published value recomputes from file bytes; the canonical-effect rule stated in the six-vector fixture reproduces `595fed…` but not the observer values | `EFFECT-DIGEST.md` |
 | Reciprocal test of their vectors | **Yes** — their bytes, vendored with provenance | `FIXTURES.md` |
 | `--expected-payload-hash` when supplied | **Yes** — mismatch is FAIL/1 with both digests; malformed is INCONCLUSIVE/2 | `EXPECTED_RESULTS.md` §1 |
-| Opt-in default and what a bare PASS says | **Yes, and qualified in the current output** — see `COVER-NOTE.md` §2; their observation matches `562bbe99`, not current `28041ba` | `EXPECTED_RESULTS.md` §2 |
+| Opt-in default and what a bare PASS says | **Yes, and qualified in the current output** — see `COVER-NOTE.md` §2; their observation matches `562bbe99`, not the current tree | `EXPECTED_RESULTS.md` §2 |
 | 0.5.1 wheel lacks the flag | **Yes** — 6 agree / 5 disagree; five refusals are exit 64 | `FIXTURES.md`, `REPRODUCTION.md` |
 | Duplicate redemption in v3 with anchor state | **Acknowledged; not re-tested in this package** | not covered |
 

@@ -52,9 +52,16 @@ the first to pass and the second to fail. If all the receiver gets is a timestam
 | Expected machine-readable reports | **Yes** | `EXPECTED_RESULTS.md` §2 |
 | Explanation of the evaluation instant | **Yes** | `RECEIVING-GUIDE.md` §2 |
 | Explanation of missing authority evidence | **Yes**, as Case C | `RECEIVING-GUIDE.md` §3 |
+| Control with fixed signing receipt and withdrawal, changing acceptance time | **Yes**, new NTI test D1/D2/D3 | `EXPECTED_RESULTS.md` §4 |
+| Supplier acceptance time source and trust boundary | **Yes** | `RECEIVING-GUIDE.md` §2, `EXPECTED_RESULTS.md` §4 |
 | Receiving-side guide | **Yes** | `RECEIVING-GUIDE.md` |
 
 ## What is not modelled
+
+The D1/D2/D3 control is a new NTI test built from the same timeline, not part of the
+Case A/B/C result in the existing package. The supplier acceptance record is synthetic and signed
+with a throwaway key. It is
+evidence of what the key holder recorded, not proof of delivery or of the supplier's clock.
 
 Nothing about EMILIA's product. The order, the parties and the keys are synthetic; the directory
 says so in each file. This is a demonstration of a receiving rule over a receipt shape, not an

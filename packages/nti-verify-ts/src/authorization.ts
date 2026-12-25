@@ -133,6 +133,46 @@ const obj = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+
+/** Whether an effect comparison against an authoriser-bound reference happened. */
+export function comparisonStatus(
+  receipt: Record<string, unknown>,
+  expectedPayloadHash?: string | null,
+): { status: string; basis: string } {
+  const action = obj(receipt.action);
+  const payload = text(action.payload_hash);
+  const authority = obj(receipt.authority);
+  const approved = text(authority.approved_effect_digest);
+  if (payload === undefined || payload === "") {
+    return { status: "skipped", basis: "the receipt carries no action.payload_hash, so no effect can be compared" };
+  }
+  if (expectedPayloadHash !== undefined && expectedPayloadHash !== null) {
+    const expected = expectedPayloadHash.startsWith("sha256:") ? expectedPayloadHash.slice(7) : expectedPayloadHash;
+    if (expected === payload) {
+      return {
+        status: "matched",
+        basis: "the caller's authoriser-bound effect digest equals action.payload_hash",
+      };
+    }
+    return {
+      status: "failed",
+      basis: `the caller authorised ${JSON.stringify(expected)}, but action.payload_hash is ${JSON.stringify(payload)}`,
+    };
+  }
+  if (approved !== undefined && approved !== "") {
+    if (approved === payload) {
+      return { status: "matched", basis: "authority.approved_effect_digest equals action.payload_hash" };
+    }
+    return {
+      status: "failed",
+      basis: `authority.approved_effect_digest is ${JSON.stringify(approved)}, but action.payload_hash is ${JSON.stringify(payload)}`,
+    };
+  }
+  return {
+    status: "skipped",
+    basis: "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
+  };
+}
 const show = (value: unknown): string => (value === undefined ? "null" : canonicalText(value as never));
 /**
  * A JSON number, however the caller's parser handed it over.
@@ -1624,14 +1664,15 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
     // there, an unverified statement is never read as evidence. The two rule
     // sets are kept as published rather than quietly made to agree.
     const snapshot = inputs.snapshot ?? null;
-    if (snapshot === null && Object.keys(status).length === 0) {
+    const evidenceStatus = obj(receipt.observed_status);
+    if (snapshot === null && Object.keys(evidenceStatus).length === 0) {
       set(
         "evaluation_time_validity",
         NOT_ESTABLISHED,
         "the receipt carries no status block and no signed authority-state snapshot was supplied, so whether the authority was live at the instant is not answered",
         [`instant=${fmt(resolved.instant)}`],
       );
-    } else if (snapshot === null && status.reason_code === "revoked") {
+    } else if (snapshot === null && evidenceStatus.reason_code === "revoked") {
       set(
         "evaluation_time_validity",
         NOT_ESTABLISHED,
@@ -1640,7 +1681,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
       );
     } else {
       const source = snapshot === null ? "the receipt's own status field" : "signed authority-state snapshot";
-      const revokedAt = snapshot === null ? parseInstant(status.revoked_at) : snapshot.revokedAt;
+      const revokedAt = snapshot === null ? parseInstant(evidenceStatus.revoked_at) : snapshot.revokedAt;
       if (revokedAt === null) {
         set("evaluation_time_validity", ESTABLISHED, `no revocation is recorded in ${source}`, [
           `instant=${fmt(resolved.instant)}`,

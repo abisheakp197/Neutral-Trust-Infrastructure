@@ -25,6 +25,7 @@ import {
   loadKeyring,
   loadSnapshot,
   rootFor,
+  comparisonStatus,
   type Report as AuthorizationReport,
 } from "./authorization.ts";
 import { PQ_ALGORITHMS, algorithmFor, hexToBytesStrict, signatureVerifies } from "./pqc.ts";
@@ -327,7 +328,7 @@ function outOfScope(declared: string | undefined, receipt: Obj, requested: strin
   return `unrecognised profile ${declared}: refusing to fall back to base rules`;
 }
 
-function checkWimseV1(receipt: Obj, publicKey: Uint8Array, checks: Checks): void {
+function checkWimseV1(receipt: Obj, publicKey: Uint8Array, checks: Checks, options: Options = {}): void {
   checks.notes.push(
     `${PROFILE_WIMSE_V1} predates the status-provenance requirement: it carries no ` +
       `source_version and no signing_key_id. ${PROFILE_WIMSE_V2} requires both`,
@@ -375,18 +376,30 @@ function checkWimseV1(receipt: Obj, publicKey: Uint8Array, checks: Checks): void
   }
   if (checks.integrity.failures.length > 0) return;
   const count = num(arrivals)!;
-  if (count > 0) return;
+  if (count > 0) {
+    finishAuthorization(receipt, checks, options, PASS);
+    return;
+  }
   if (observation.submission_sealed === true) {
     checks.authority.failures.push("zero arrivals over a sealed submission: non-arrival is established");
+    finishAuthorization(receipt, checks, options, PASS);
     return;
   }
   checks.authority.undecidable.push(
     "zero arrivals but the submission is not sealed: the observation covers only up to " +
       `${canonicalText(observation.observed_through ?? null)}, so non-arrival is not established`,
   );
+  finishAuthorization(receipt, checks, options, PASS);
 }
 
-function checkWimseV2Plus(receipt: Obj, publicKey: Uint8Array, maxAge: number, profile: string, checks: Checks): void {
+function checkWimseV2Plus(
+  receipt: Obj,
+  publicKey: Uint8Array,
+  maxAge: number,
+  profile: string,
+  checks: Checks,
+  options: Options = {},
+): void {
   const { algorithm, value } = signatureBlock(receipt);
   if (!admitAlgorithm(algorithm, receipt, checks)) return;
   const topLevel = profile === PROFILE_WIMSE_V3 ? WIMSE_V3_TOP_LEVEL : WIMSE_V2_TOP_LEVEL;
@@ -437,7 +450,10 @@ function checkWimseV2Plus(receipt: Obj, publicKey: Uint8Array, maxAge: number, p
   if (declaredKey !== actualKey) {
     checks.integrity.failures.push(`signing_key_id is ${canonicalText(declaredKey ?? null)}, but the key supplied is ${actualKey}`);
   }
-  if (checks.integrity.failures.length > 0) return;
+  if (checks.integrity.failures.length > 0) {
+    finishAuthorization(receipt, checks, options, FAIL);
+    return;
+  }
 
   const absentAuthority = WIMSE_V2_AUTHORITY_OBSERVATION.filter((key) => !(key in observation));
   if (absentAuthority.length > 0) {
@@ -466,15 +482,20 @@ function checkWimseV2Plus(receipt: Obj, publicKey: Uint8Array, maxAge: number, p
   checks.authority.undecidable.push(...age.undecidable);
 
   const count = num(arrivals)!;
-  if (count > 0) return;
+  if (count > 0) {
+    finishAuthorization(receipt, checks, options, PASS);
+    return;
+  }
   if (observation.submission_sealed === true) {
     checks.authority.failures.push("zero arrivals over a sealed submission: non-arrival is established");
+    finishAuthorization(receipt, checks, options, PASS);
     return;
   }
   checks.authority.undecidable.push(
     "zero arrivals but the submission is not sealed: the observation covers only up to " +
       `${canonicalText(observation.observed_through ?? null)}, so non-arrival is not established`,
   );
+  finishAuthorization(receipt, checks, options, PASS);
 }
 
 interface Options {
@@ -755,7 +776,7 @@ function checkWimseV3(receipt: Obj, publicKey: Uint8Array, options: Options, che
       }
     }
   }
-  checkWimseV2Plus(receipt, publicKey, effectiveAge, PROFILE_WIMSE_V3, checks);
+  checkWimseV2Plus(receipt, publicKey, effectiveAge, PROFILE_WIMSE_V3, checks, options);
   checks.authority.undecidable.push(...policyNotes);
 
   checks.anchor = checkAnchor(receipt, receipt.anchor, trustStore, options.state, mode);
@@ -1013,6 +1034,10 @@ export interface Report {
   notes: string[];
   exit: number;
   profile: string | null;
+  authorization_status: string | null;
+  authorization_comparison: string;
+  authorization_comparison_basis: string;
+  requires_authorized_execution: boolean;
 }
 
 export function verify(receiptText: string, publicKey: Uint8Array, options: Options = {}): Report {
@@ -1027,9 +1052,9 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
   } else if (requested && requested !== declared) {
     checks.integrity.undecidable.push(outOfScope(declared, parsed, requested));
   } else if (declared === PROFILE_WIMSE_V1) {
-    checkWimseV1(parsed, publicKey, checks);
+    checkWimseV1(parsed, publicKey, checks, options);
   } else if (declared === PROFILE_WIMSE_V2) {
-    checkWimseV2Plus(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, PROFILE_WIMSE_V2, checks);
+    checkWimseV2Plus(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, PROFILE_WIMSE_V2, checks, options);
   } else if (declared === PROFILE_WIMSE_V3) {
     checkWimseV3(parsed, publicKey, options, checks);
   } else if (declared === ED25519_V1) {
@@ -1041,6 +1066,7 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
   }
 
   const verdict = checks.finalVerdict;
+  const comparison = comparisonStatus(parsed, options.expectedPayloadHash ?? null);
   return {
     claims: checks.authorization,
     verdict,
@@ -1053,6 +1079,10 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
     notes: [...checks.notes, ...checks.integrity.notes, ...checks.authority.notes, ...(checks.anchor?.notes ?? []), ...(checks.clearing?.notes ?? [])],
     exit: exitFor(verdict),
     profile: declared ?? null,
+    authorization_status: checks.authorization?.authorized_execution ?? null,
+    authorization_comparison: comparison.status,
+    authorization_comparison_basis: comparison.basis,
+    requires_authorized_execution: checks.requireAuthorizedExecution,
   };
 }
 

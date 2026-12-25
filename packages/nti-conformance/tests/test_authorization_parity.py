@@ -118,6 +118,12 @@ def test_both_implementations_agree(case: Path, capsys) -> None:
         f"{case.name}: python {py['claims']['authorized_execution']}, "
         f"node {node['claims']['authorized_execution']}"
     )
+    assert node["authorization_status"] == py["authorization_status"], (
+        f"{case.name}: python {py['authorization_status']}, node {node['authorization_status']}"
+    )
+    assert node["authorization_comparison"] == py["authorization_comparison"], (
+        f"{case.name}: python {py['authorization_comparison']}, node {node['authorization_comparison']}"
+    )
 
     py_dims = py["claims"]["dimensions"]
     node_dims = node["claims"]["dimensions"]

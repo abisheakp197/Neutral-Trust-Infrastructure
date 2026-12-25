@@ -5,6 +5,10 @@ One order, one timeline, two decision points. The company's authorization rule i
 policy/*.json and is supplied to evaluate.py as a separate input.
 
     python reports/participant-evaluations/emilia/build.py --force
+    python reports/participant-evaluations/emilia/build.py --variant control --force
+
+The control variant keeps the signing receipt and withdrawal fixed and writes two
+supplier-signed acceptance records, at 10:00 and 10:30.
 
 Private keys are generated per build and never written. The committed bundle is
 therefore not reproducible byte for byte; it is verifiable byte for byte, which
@@ -30,6 +34,8 @@ from ube_foundation import PqcKeyPair  # noqa: E402
 
 BUNDLE = HERE / "bundles"
 MISSING_WHEN = HERE / "bundles-missing-when"
+CONTROL = HERE / "bundles-control"
+CONTROL_MISSING = HERE / "bundles-control-missing-when"
 
 ORDER = {
     "order_id": "PO-2027-0210-0001",
@@ -58,10 +64,22 @@ def write(path: pathlib.Path, value) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--force", action="store_true", help="overwrite the committed bundle")
-    parser.add_argument("--variant", choices=("complete", "missing-when"), default="complete",
-                        help="missing-when drops the withdrawal time from the statement and from the status read")
+    parser.add_argument(
+        "--variant",
+        choices=("complete", "missing-when", "control", "control-missing-when"),
+        default="complete",
+        help="missing-when drops the withdrawal time; control adds supplier acceptance records at 10:00 and 10:30",
+    )
     args = parser.parse_args()
-    bundle = MISSING_WHEN if args.variant == "missing-when" else BUNDLE
+    control = args.variant.startswith("control")
+    if args.variant == "missing-when":
+        bundle = MISSING_WHEN
+    elif args.variant == "control":
+        bundle = CONTROL
+    elif args.variant == "control-missing-when":
+        bundle = CONTROL_MISSING
+    else:
+        bundle = BUNDLE
     if bundle.exists() and any(bundle.iterdir()) and not args.force:
         print(f"refusing: {bundle} is not empty; pass --force to rebuild")
         return 64
@@ -106,8 +124,7 @@ def main() -> int:
         )
 
     signing = receipt(RECEIPT_SIGNING, SIGNED_AT, "2027-02-10T09:58:00Z", "active", None)
-    withdrawn = None if args.variant == "missing-when" else REVOKED_AT
-    acceptance = receipt(RECEIPT_ACCEPTANCE, ACCEPTED_AT, "2027-02-10T10:29:00Z", "revoked", withdrawn)
+    withdrawn = None if args.variant in ("missing-when", "control-missing-when") else REVOKED_AT
 
     revocation = {
         "schema": "nti.emilia.revocation/1",
@@ -115,23 +132,63 @@ def main() -> int:
         "revoked_by": "org:emilia-example:authority",
         "reason": "employee left the company; purchasing rights withdrawn",
     }
-    if args.variant == "complete":
+    if withdrawn is not None:
         revocation["revoked_at"] = REVOKED_AT
     revocation["signature"] = {
         "alg": company.algorithm,
         "value": company.sign(nti_receipt.canonical_bytes(revocation)),
     }
+
+    supplier_key = None
+    if control:
+        supplier_key = PqcKeyPair()
+        supplier = nti_algorithms.signer(supplier_key)
+
+        def acceptance_record(accepted_at: str) -> dict:
+            record = {
+                "schema": "nti.emilia.supplier-acceptance/1",
+                "order_id": ORDER["order_id"],
+                "order_digest": effect,
+                "supplier_id": ORDER["supplier"],
+                "accepted_at": accepted_at,
+                "signing_receipt_id": RECEIPT_SIGNING,
+                "note": "synthetic supplier acceptance record; the key is supplier-controlled",
+            }
+            record["signature"] = {
+                "alg": supplier.algorithm,
+                "value": supplier.sign(nti_receipt.canonical_bytes(record)),
+            }
+            return record
+
+        early_acceptance = acceptance_record(SIGNED_AT)
+        late_acceptance = acceptance_record(ACCEPTED_AT)
+
+    else:
+        acceptance = receipt(RECEIPT_ACCEPTANCE, ACCEPTED_AT, "2027-02-10T10:29:00Z", "revoked", withdrawn)
+
     if bundle.exists():
         shutil.rmtree(bundle)
     (bundle / "keys").mkdir(parents=True)
-    digests = {
-        "order.json": write(bundle / "order.json", ORDER),
-        "authority.json": write(bundle / "authority.json", authority),
-        "receipt-signing.json": write(bundle / "receipt-signing.json", signing),
-        "receipt-acceptance.json": write(bundle / "receipt-acceptance.json", acceptance),
-        "revocation.json": write(bundle / "revocation.json", revocation),
-    }
-    for name, key in (("company.pub", company_key), ("gate.pub", gate_key)):
+    if control:
+        digests = {
+            "order.json": write(bundle / "order.json", ORDER),
+            "authority.json": write(bundle / "authority.json", authority),
+            "receipt-signing.json": write(bundle / "receipt-signing.json", signing),
+            "acceptance-1000.json": write(bundle / "acceptance-1000.json", early_acceptance),
+            "acceptance-1030.json": write(bundle / "acceptance-1030.json", late_acceptance),
+            "revocation.json": write(bundle / "revocation.json", revocation),
+        }
+        key_pairs = (("company.pub", company_key), ("gate.pub", gate_key), ("supplier.pub", supplier_key))
+    else:
+        digests = {
+            "order.json": write(bundle / "order.json", ORDER),
+            "authority.json": write(bundle / "authority.json", authority),
+            "receipt-signing.json": write(bundle / "receipt-signing.json", signing),
+            "receipt-acceptance.json": write(bundle / "receipt-acceptance.json", acceptance),
+            "revocation.json": write(bundle / "revocation.json", revocation),
+        }
+        key_pairs = (("company.pub", company_key), ("gate.pub", gate_key))
+    for name, key in key_pairs:
         hexkey = key.public_key_hex() if hasattr(key, "public_key_hex") else key.public_key().hex()
         (bundle / "keys" / name).write_text(hexkey + "\n", encoding="utf-8")
         digests[f"keys/{name}"] = hashlib.sha256((hexkey + "\n").encode()).hexdigest()

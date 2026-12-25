@@ -78,8 +78,8 @@ Every command below was executed on this tree. Exit codes in brackets.
 | `reht/run_matrix.py` | 11 agree, 0 disagree [0] |
 | `nti_conformance.cli --require-authorized-execution` on c2 | INCONCLUSIVE [2] |
 | `reht/recompute.py` | rule B matches in 2 of 2 cases [0] |
-| `pytest reports/participant-evaluations/reht` | 11 passed [0] |
-| `sha256sum -c MANIFEST.sha256` in all seven packages | 51 files, all OK |
+| `pytest reports/participant-evaluations/reht` | 12 passed [0] |
+| `sha256sum -c MANIFEST.sha256` in all seven packages | 103 files, all OK |
 
 ## 5. Cold-start instructions
 

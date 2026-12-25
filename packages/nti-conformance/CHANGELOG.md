@@ -17,7 +17,10 @@ than patch, and every affected report now carries the correction.
   received `PASS`; that test asserted the defect and now asserts the fix.
 - **`PASS` says what it is not.** Every verdict now carries a `NOT-AN-AUTHORIZATION-CLAIM` line and
   the eight authorization dimensions, so a reader cannot take a byte-integrity verdict for an
-  authorization answer.
+  authorization answer. The JSON form also carries `authorization_status` and
+  `authorization_comparison` (`matched`, `failed`, `skipped`), so a consumer that reads only
+  `--json` sees that an absent authoriser-bound reference skipped the comparison rather than
+  inferring authorization from `final_verdict: PASS`.
 - **Ed25519 is in the verifier.** `--alg Ed25519` verifies, and a receipt under the new classical
   profile `nti.receipt.ed25519/1` passes. The library could always mint one; the verifier could not
   check one, which made "NTI supports Ed25519" true of one component and false of the other.

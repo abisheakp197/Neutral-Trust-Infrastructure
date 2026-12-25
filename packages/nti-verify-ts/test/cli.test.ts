@@ -16,6 +16,8 @@ const CLI = resolve(HERE, "../src/cli.ts");
 const ROOT = resolve(HERE, "../../..");
 const FIXTURES = join(ROOT, "packages/nti-conformance/tests/fixtures");
 const KEY = join(FIXTURES, "WIMSE-EX-01.pub");
+const REHT = join(ROOT, "reports/participant-evaluations/reht");
+const REHT_KEY = join(ROOT, "interop/external/njal-2026-12/vectors/keys/NJAL-EX-01.pub");
 
 function run(args: string[]): { status: number; stdout: string; stderr: string } {
   try {
@@ -76,4 +78,33 @@ test("--json prints a report a program can read", () => {
 test("a key that is neither a file nor hex is a usage error", () => {
   const result = run([join(FIXTURES, "WIMSE-EX-01-execution-observed.json"), "--key", "not-a-key"]);
   assert.equal(result.status, 64);
+});
+
+
+test("--json records that the authorization comparison was skipped", () => {
+  const result = run([
+    join(REHT, "inputs/njal-c2-signed-over-mutation.json"),
+    "--key",
+    REHT_KEY,
+    "--json",
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout) as {
+    verdict: string;
+    integrity: string;
+    authority: string;
+    authorization_status: string | null;
+    authorization_comparison: string;
+    authorization_comparison_basis: string;
+    requires_authorized_execution: boolean;
+    claims: { authorized_execution: string } | null;
+  };
+  assert.equal(report.verdict, "PASS");
+  assert.equal(report.integrity, "PASS");
+  assert.equal(report.authority, "PASS");
+  assert.equal(report.claims?.authorized_execution, "not_established");
+  assert.equal(report.authorization_status, "not_established");
+  assert.equal(report.authorization_comparison, "skipped");
+  assert.match(report.authorization_comparison_basis, /no authority object/);
+  assert.equal(report.requires_authorized_execution, false);
 });

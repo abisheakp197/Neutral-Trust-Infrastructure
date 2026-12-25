@@ -11,6 +11,8 @@ Two layers, kept apart on purpose:
 
     python evaluate.py --policy policy/authority-at-signing.json
     python evaluate.py --policy policy/authority-at-acceptance.json [--bundle DIR] [--json]
+    python evaluate.py --policy policy/authority-at-supplier-acceptance.json \
+        --bundle bundles-control --acceptance acceptance-1000.json
 
 Exit 0 PASS, 1 FAIL, 2 INCONCLUSIVE, 64 usage. A refusal to guess is 64, not 2.
 """
@@ -39,6 +41,8 @@ INSTANTS = {
     "gates.signing.issued_at": ("receipt-signing.json", "issued_at"),
     "gates.acceptance.issued_at": ("receipt-acceptance.json", "issued_at"),
 }
+ACCEPTANCE_RULE = "supplier.acceptance.accepted_at"
+RECEIPT_NAMES = ("receipt-signing.json", "receipt-acceptance.json")
 
 
 def canonical(value) -> bytes:
@@ -82,13 +86,15 @@ def run_conformance(receipt: pathlib.Path, public_key: pathlib.Path) -> dict:
     }
 
 
-def evaluate(bundle: pathlib.Path, policy: dict) -> dict:
+def evaluate(bundle: pathlib.Path, policy: dict, acceptance_name: str | None = None) -> dict:
+    bundle = bundle.resolve()
     findings: list[str] = []
     layers: dict[str, str] = {}
+    acceptance = None
 
-    rule_instant = INSTANTS.get(policy.get("evaluate_authority_at", ""))
-    if rule_instant is None:
-        raise SystemExit(f"policy names an instant this harness cannot locate: {policy.get('evaluate_authority_at')!r}")
+    rule_name = policy.get("evaluate_authority_at", "")
+    if rule_name != ACCEPTANCE_RULE and rule_name not in INSTANTS:
+        raise SystemExit(f"policy names an instant this harness cannot locate: {rule_name!r}")
 
     gate_key = (bundle / "keys" / "gate.pub").read_text().strip()
     company_key = (bundle / "keys" / "company.pub").read_text().strip()
@@ -96,11 +102,66 @@ def evaluate(bundle: pathlib.Path, policy: dict) -> dict:
     order = load(bundle / "order.json")
     order_digest = hashlib.sha256(canonical(order)).hexdigest()
 
-    receipts = {name: load(bundle / name) for name in ("receipt-signing.json", "receipt-acceptance.json")}
+    receipts = {
+        name: load(bundle / name)
+        for name in RECEIPT_NAMES
+        if (bundle / name).exists()
+    }
     conformance = {}
-    for name, receipt in receipts.items():
+    for name in receipts:
         conformance[name] = run_conformance(bundle / name, bundle / "keys" / "gate.pub")
-    governing_name, instant_field = rule_instant
+
+    if rule_name == ACCEPTANCE_RULE:
+        # The acceptance instant comes from a supplier-signed record, not from
+        # the signing receipt and not from a verifier guess. The signing receipt
+        # and the withdrawal record stay fixed; only this record changes.
+        acceptance_name = acceptance_name or "acceptance.json"
+        acceptance_path = bundle / acceptance_name
+        if not acceptance_path.exists():
+            findings.append(f"supplier acceptance record {acceptance_name} is missing")
+            return _result(
+                bundle, policy, layers, INCONCLUSIVE, findings, conformance, order_digest, None,
+                {"record": acceptance_name, "signature": "not_established", "order": "not_established"},
+            )
+        acceptance = load(acceptance_path)
+        supplier_key_path = bundle / "keys" / "supplier.pub"
+        supplier_ok = False
+        if not supplier_key_path.exists():
+            findings.append("supplier.pub is missing, so the acceptance record cannot be attributed")
+        else:
+            supplier_ok = verify_signature(acceptance, supplier_key_path.read_text().strip())
+        order_ok = (
+            acceptance.get("order_id") == order.get("order_id")
+            and acceptance.get("order_digest") == order_digest
+        )
+        layers["acceptance_signature"] = PASS if supplier_ok else FAIL
+        layers["acceptance_order"] = PASS if order_ok else FAIL
+        if not supplier_ok:
+            findings.append("supplier acceptance record does not carry a valid signature by the supplier key")
+        if not order_ok:
+            findings.append("supplier acceptance record does not name this order's id and digest")
+        if not supplier_ok or not order_ok:
+            return _result(
+                bundle, policy, layers, INCONCLUSIVE, findings, conformance, order_digest, None,
+                {
+                    "record": acceptance_name,
+                    "signature": layers["acceptance_signature"],
+                    "order": layers["acceptance_order"],
+                    "accepted_at": acceptance.get("accepted_at"),
+                    "supplier_id": acceptance.get("supplier_id"),
+                },
+            )
+        instant = acceptance.get("accepted_at")
+        governing_name = "receipt-signing.json"
+    else:
+        governing_name, instant_field = INSTANTS[rule_name]
+        governing_instant = receipts[governing_name].get(instant_field) if governing_name in receipts else None
+        instant = governing_instant
+
+    if governing_name not in receipts:
+        findings.append(f"governing receipt {governing_name} is missing")
+        return _result(bundle, policy, layers, INCONCLUSIVE, findings, conformance, order_digest, instant, acceptance)
+
     # Conformance is attributed to the receipt the rule governs. Both receipts
     # are reported, and any non-PASS answer on either is a finding, but only the
     # governed one can decide the answer: the other is evidence for the same
@@ -122,12 +183,11 @@ def evaluate(bundle: pathlib.Path, policy: dict) -> dict:
             )
 
     governing = receipts[governing_name]
-    instant = governing.get(instant_field)
     layers["instant"] = instant
 
     authority = governing.get("authority")
     if not isinstance(authority, dict):
-        return _result(bundle, policy, layers, INCONCLUSIVE, ["receipt carries no authority object"], conformance, order_digest, instant)
+        return _result(bundle, policy, layers, INCONCLUSIVE, ["receipt carries no authority object"], conformance, order_digest, instant, acceptance)
 
     company_ok = verify_signature(authority, company_key)
     id_ok = authority.get("authorization_id") == nti_receipt.authority_id(authority)
@@ -171,11 +231,11 @@ def evaluate(bundle: pathlib.Path, policy: dict) -> dict:
 
     layers["policy"] = policy_verdict
     final = max(layers["conformance"], policy_verdict, key=SEVERITY.__getitem__)
-    return _result(bundle, policy, layers, final, findings, conformance, order_digest, instant)
+    return _result(bundle, policy, layers, final, findings, conformance, order_digest, instant, acceptance)
 
 
-def _result(bundle, policy, layers, final, findings, conformance, order_digest, instant) -> dict:
-    return {
+def _result(bundle, policy, layers, final, findings, conformance, order_digest, instant, acceptance=None) -> dict:
+    result = {
         "bundle": str(bundle.resolve().relative_to(ROOT)),
         "policy_id": policy.get("policy_id"),
         "evaluate_authority_at": policy.get("evaluate_authority_at"),
@@ -187,6 +247,9 @@ def _result(bundle, policy, layers, final, findings, conformance, order_digest, 
         "final_verdict": final,
         "exit_code": EXIT[final],
     }
+    if acceptance is not None:
+        result["acceptance"] = acceptance
+    return result
 
 
 class Parser(argparse.ArgumentParser):
@@ -202,6 +265,11 @@ def main() -> int:
     parser = Parser()
     parser.add_argument("--policy", required=True)
     parser.add_argument("--bundle", default=str(HERE / "bundles"))
+    parser.add_argument(
+        "--acceptance",
+        default=None,
+        help="supplier acceptance record inside --bundle",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
@@ -213,7 +281,7 @@ def main() -> int:
         print("refusing: the policy does not name the instant it governs; this harness will not infer one from timestamps", file=sys.stderr)
         return 64
 
-    result = evaluate(pathlib.Path(args.bundle), policy)
+    result = evaluate(pathlib.Path(args.bundle), policy, args.acceptance)
     if args.json:
         print(json.dumps(result, indent=1))
     else:

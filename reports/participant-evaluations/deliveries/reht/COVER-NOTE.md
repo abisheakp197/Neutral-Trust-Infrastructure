@@ -16,7 +16,7 @@ receipt still returns `PASS`/0. That is the behaviour in `EXPECTED_RESULTS.md` �
 for a deployment is to supply the authoriser-bound digest; the package shows the same receipt
 returning `FAIL`/1 when it is supplied (row 3), with both digests named.
 
-**2. The output now records that the comparison did not happen — on current `28041ba`.** Your
+**2. The output now records that the comparison did not happen — on the current tree.** Your
 observation matches `562bbe99`. On the current tree the bare PASS prints:
 
 ```
@@ -55,11 +55,13 @@ Your result on it stands as yours; the package's matrix is the eleven cases in `
 §1. I would rather say that than borrow your result.
 
 The effect-digest question is answered separately in `EFFECT-DIGEST.md`: the published observer
-values are file-byte digests, while the six-vector value is a canonical-effect digest. Both
-recompute, under the rules beside them; the names, not the arithmetic, were the discrepancy.
+values are file-byte digests, while the six-vector value is a canonical-effect digest. These are
+two different preimage rules, not merely two names for the same arithmetic: the observer preimages
+include `receiver_id` and `note`, while the six-vector preimage is the canonical effect object.
+Both recompute, but only under the rule beside each value.
 
 Commands and hashes are in `RUN.md` and `FIXTURES.md`. If any of the above does not reproduce on
-`562bbe99` or on current `28041ba`, send the command and the output; that is more useful than
+`562bbe99` or on the current tree, send the command and the output; that is more useful than
 agreeing in prose.
 
 Abisheak

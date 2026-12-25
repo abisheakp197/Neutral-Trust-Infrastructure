@@ -42,7 +42,8 @@ $ .venv/bin/python $FC/verify_bundle.py --bundle $FC/sample-bundle
 $ cd packages/nti-verify-ts && npm install && cd -
 $ NTI_PYTHON_VERIFIER="$PWD/.venv/bin/python -m nti_conformance.cli" \
     npm --prefix packages/nti-verify-ts test
-# expected: 90 pass, 0 fail (1 skip without NTI_PYTHON_VERIFIER)
+# expected: 103 pass, 0 fail, 0 skip with NTI_PYTHON_VERIFIER set
+# without it: 102 pass, 1 skip (the live Python comparison is skipped)
 ```
 
 The TypeScript test on its own is a parity check run by the same maintainer, not third-party

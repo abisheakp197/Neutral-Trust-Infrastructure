@@ -122,6 +122,30 @@ EXIT=2
 INCONCLUSIVE fails closed. A supplier that proceeds on INCONCLUSIVE has decided to accept the
 risk knowingly; it has not received an answer.
 
+## Control for Iman's follow-up
+
+`bundles-control/` keeps the 10:00 signing receipt and the 10:15 withdrawal fixed and adds two
+supplier-signed acceptance records: 10:00 and 10:30. `policy/authority-at-supplier-acceptance.json`
+reads `supplier.acceptance.accepted_at`; `evaluate.py --acceptance <record>` selects which signed
+record supplies it. D1 returns PASS/0, D2 FAIL/1, and the same control with the withdrawal time
+removed returns INCONCLUSIVE/2. This is a new NTI test, separate from the Case A/B/C bytes Iman
+already confirmed.
+
+```console
+$ .venv/bin/python reports/participant-evaluations/emilia/evaluate.py \
+    --policy reports/participant-evaluations/emilia/policy/authority-at-supplier-acceptance.json \
+    --bundle reports/participant-evaluations/emilia/bundles-control \
+    --acceptance acceptance-1000.json
+$ .venv/bin/python reports/participant-evaluations/emilia/evaluate.py \
+    --policy reports/participant-evaluations/emilia/policy/authority-at-supplier-acceptance.json \
+    --bundle reports/participant-evaluations/emilia/bundles-control \
+    --acceptance acceptance-1030.json
+```
+
+The signature on the acceptance record proves only that the supplier key holder signed that
+statement. It does not prove delivery, the supplier's clock, or that the key belongs to the named
+supplier; those are receiver decisions outside the bundle.
+
 ## Receiver configuration
 
 A receiver of these artefacts needs four inputs, and only the first is a file it can be handed:
@@ -153,26 +177,26 @@ Established by `nti-conformance` over these bytes:
 
 ```console
 $ .venv/bin/python -m nti_conformance.cli --receipt reports/participant-evaluations/emilia/bundles/receipt-acceptance.json --public-key reports/participant-evaluations/emilia/bundles/keys/gate.pub
-PASS: nti.receipt.pq/5 decision=Allow
+FAIL: nti.receipt.pq/5 decision=Allow
   integrity: PASS
-  authority: PASS
-EXIT=0
+  authority: FAIL
+    FAIL decision Allow contradicts the receipt's own status: revoked at 2027-02-10T10:15:00Z, no later than the receipt's own issued_at 2027-02-10T10:30:00Z
+EXIT=1
 ```
 
 That is the receipt whose own `observed_status` says `reason_code: "revoked"`,
 `revoked_at: "2027-02-10T10:15:00Z"`, while its `decision` is `Allow`. The released verifier
-(0.5.1) and current `main` both return PASS, because:
-
-- it has **no input for an evaluation instant**, and no notion of a company rule; and
-- it does **not compare the status it carries with the decision it carries** — a receipt may
-  say "revoked" and "Allow" in the same signed body and nothing objects.
+(0.5.1) returned PASS on it; the current tree returns FAIL because it now compares the decision
+with the status the same signed body carries. The verifier still has **no input for an evaluation
+instant** and no notion of a company rule, so the timestamp choice remains a policy-layer question.
+The current verifier's answer is a contradiction inside one receipt, not the Case B answer.
 
 So the FAIL in Case B comes from the policy layer applied to verified evidence, not from the
 verifier. That layer is `evaluate.py` in this directory: a harness, written for this exercise,
 whose rules are in `policy/`. It is not part of `nti-conformance` and it changes no NTI
-semantics. Anyone re-deriving the Case B verdict would have to apply the same rule; anyone
-reading only the verifier's PASS would get the opposite answer. `test_emilia.py` asserts this
-behaviour so it stays visible if the verifier changes.
+semantics. Anyone re-deriving the Case B verdict would have to apply the same rule. `test_emilia.py`
+asserts both the current verifier answer and the policy answer so they stay visible if either
+changes.
 
 The gap this leaves, stated plainly: NTI as released gives a receiver no way to say "evaluate
 this authority at instant T" inside the verifier. That is a design question for the protocol
@@ -184,6 +208,8 @@ exercise should fix by editing the verifier and calling it done.
 ```console
 $ .venv/bin/python reports/participant-evaluations/emilia/build.py --force
 $ .venv/bin/python reports/participant-evaluations/emilia/build.py --variant missing-when --force
+$ .venv/bin/python reports/participant-evaluations/emilia/build.py --variant control --force
+$ .venv/bin/python reports/participant-evaluations/emilia/build.py --variant control-missing-when --force
 ```
 
 Keys are generated per build and never written, so a rebuild produces different signatures and
@@ -194,10 +220,12 @@ from; `bundles/MANIFEST.sha256` pins them.
 
 | Path | What it is |
 | --- | --- |
-| `build.py` | builds both bundles; refuses to overwrite without `--force` |
+| `build.py` | builds all four bundles; refuses to overwrite without `--force` |
 | `evaluate.py` | conformance layer + policy layer; exit 0/1/2, usage 64 |
-| `test_emilia.py` | 8 tests, including the limitation above and the two refusals |
+| `test_emilia.py` | 17 tests, including the control, the limitation above and the refusals |
 | `policy/*.json` | the company rule, as explicit input |
 | `bundles/` | complete evidence: applied `--force` on 2026-12-24, ML-DSA-87 keys `keys/*.pub` |
 | `bundles-missing-when/` | same case, withdrawal time dropped |
-| `transcripts/*.txt` | the runs above, verbatim |
+| `bundles-control/` | fixed signing/withdrawal, supplier acceptance records at 10:00 and 10:30 |
+| `bundles-control-missing-when/` | the control with the withdrawal time dropped |
+| `transcripts/*.txt` | the runs above, verbatim and replayed by `test_emilia.py` |

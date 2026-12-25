@@ -24,8 +24,14 @@ are gone. None of the eleven matrix rows moved, because none of the fixtures is 
 
 ## 4. Open items
 
+- **Issue #161 is still open.** The current source makes the authoriser-bound reference available
+  and labels a missing comparison, but the reference remains opt-in. A receipt with no authority
+  object still returns `PASS` unless the caller asks for more or supplies a reference. This package
+  does not close the issue and does not claim the released verifier has the current-source behavior.
 - **The PyPI wheel is still not the tagged code.** A published artefact cannot be rewritten; the fix
   is a new release. Until then, anyone pinning `0.5.1` gets a different verifier than the repository.
+- **Duplicate redemption was not re-tested.** The v3 duplicate-redemption result is REHT's
+  observation and is preserved as theirs; this package does not claim it was reproduced or fixed.
 - **Their observer run is not adjudicated.** The digest question is answered in `EFFECT-DIGEST.md`;
   what the digest *should* cover is their design decision.
 - **No claim about their implementation.** We did not run it. Their bytes are the input; their code

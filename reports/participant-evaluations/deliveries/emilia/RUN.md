@@ -26,7 +26,17 @@ $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-acceptance.j
 $ sha256sum -c /tmp/before.sha256
 # expected: every line "OK". Neither run writes to the bundle.
 
-# 5. The machine-readable report
+# 5. Control D1/D2 — fixed signing receipt and withdrawal, supplier acceptance time changes.
+#    D1 expects PASS/0; D2 expects FAIL/1.
+$ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-supplier-acceptance.json \
+    --bundle $EM/bundles-control --acceptance acceptance-1000.json
+$ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-supplier-acceptance.json \
+    --bundle $EM/bundles-control --acceptance acceptance-1030.json
+#    D3 — the withdrawal time is missing in the control bundle. Expected INCONCLUSIVE/2.
+$ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-supplier-acceptance.json \
+    --bundle $EM/bundles-control-missing-when --acceptance acceptance-1030.json
+
+# 6. The machine-readable report
 $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-acceptance.json --json
 ```
 
@@ -41,4 +51,6 @@ would silently answer the question the exercise exists to ask.
 
 `RECEIVING-GUIDE.md` §1 lists the four inputs. In short: `bundles/keys/gate.pub` and
 `bundles/keys/company.pub` for signature checks, one `policy/*.json` for the decision, and an
-out-of-band decision about whether those keys belong to the organisations they claim.
+out-of-band decision about whether those keys belong to the organisations they claim. The control
+also needs `bundles-control/keys/supplier.pub`, and the acceptance record is selected explicitly
+with `--acceptance`; there is no default acceptance time.

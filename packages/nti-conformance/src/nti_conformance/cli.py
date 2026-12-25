@@ -1081,6 +1081,10 @@ def report(
         claims = getattr(checks, "authorization", None)
         if claims is not None:
             payload["claims"] = claims.as_dict()
+            comparison, comparison_basis = authz.comparison_status(receipt, expected_payload_hash)
+            payload["authorization_status"] = claims.authorized_execution
+            payload["authorization_comparison"] = comparison
+            payload["authorization_comparison_basis"] = comparison_basis
             payload["requires_authorized_execution"] = checks.require_authorized_execution
             payload["signature_quantum_safe"] = QUANTUM_SAFE.get(
                 ((receipt.get("signature") or {}).get("alg")), None

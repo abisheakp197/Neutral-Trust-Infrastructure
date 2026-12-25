@@ -24,10 +24,12 @@ def run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, *args], capture_output=True, text=True, cwd=HERE)
 
 
-def evaluate(policy: str, bundle: str | None = None) -> tuple[str, int]:
+def evaluate(policy: str, bundle: str | None = None, acceptance: str | None = None) -> tuple[str, int]:
     args = ["evaluate.py", "--policy", policy, "--json"]
     if bundle:
         args += ["--bundle", bundle]
+    if acceptance:
+        args += ["--acceptance", acceptance]
     completed = run(*args)
     verdict = json.loads(completed.stdout)["final_verdict"] if completed.stdout.strip() else ""
     return verdict, completed.returncode
@@ -154,3 +156,43 @@ def test_each_transcript_is_what_the_command_prints_today(path):
     actual = (completed.stdout + completed.stderr).rstrip("\n")
     actual += f'\n$ echo "EXIT=$?"\nEXIT={completed.returncode}'
     assert actual == recorded, f"{path.name} no longer matches the code"
+
+
+def test_supplier_acceptance_time_control_changes_only_the_acceptance_record():
+    """Iman's control: fixed signing receipt and withdrawal, two acceptance times."""
+    policy = "policy/authority-at-supplier-acceptance.json"
+    assert evaluate(policy, "bundles-control", "acceptance-1000.json") == ("PASS", 0)
+    assert evaluate(policy, "bundles-control", "acceptance-1030.json") == ("FAIL", 1)
+    assert evaluate(policy, "bundles-control-missing-when", "acceptance-1030.json") == ("INCONCLUSIVE", 2)
+
+
+def test_control_keeps_the_signing_receipt_and_withdrawal_bytes_fixed():
+    """Both acceptance runs read the same signed evidence for everything else."""
+    bundle = HERE / "bundles-control"
+    fixed = ("order.json", "authority.json", "receipt-signing.json", "revocation.json", "keys/company.pub", "keys/gate.pub", "keys/supplier.pub")
+    before = {name: hashlib.sha256((bundle / name).read_bytes()).hexdigest() for name in fixed}
+    early = json.loads(run("evaluate.py", "--policy", "policy/authority-at-supplier-acceptance.json",
+                           "--bundle", "bundles-control", "--acceptance", "acceptance-1000.json", "--json").stdout)
+    late = json.loads(run("evaluate.py", "--policy", "policy/authority-at-supplier-acceptance.json",
+                          "--bundle", "bundles-control", "--acceptance", "acceptance-1030.json", "--json").stdout)
+    assert early["instant"] == "2027-02-10T10:00:00Z"
+    assert late["instant"] == "2027-02-10T10:30:00Z"
+    assert early["layers"]["acceptance_signature"] == "PASS"
+    assert late["layers"]["acceptance_signature"] == "PASS"
+    after = {name: hashlib.sha256((bundle / name).read_bytes()).hexdigest() for name in fixed}
+    assert before == after
+    early_record = json.loads((bundle / "acceptance-1000.json").read_text())
+    late_record = json.loads((bundle / "acceptance-1030.json").read_text())
+    assert "supplier" in early_record["signature"]["alg"].lower() or early_record["signature"]["alg"] == "ML-DSA-87"
+    assert early_record["supplier_id"] == late_record["supplier_id"] == "org:supplier-a"
+    assert early_record["order_digest"] == late_record["order_digest"]
+    assert early_record["accepted_at"] != late_record["accepted_at"]
+
+
+def test_control_without_a_supplier_acceptance_record_does_not_guess_the_signing_time():
+    """No acceptance record means no acceptance instant; the signing time is not a substitute."""
+    assert evaluate(
+        "policy/authority-at-supplier-acceptance.json",
+        "bundles-control",
+        "no-such-acceptance.json",
+    ) == ("INCONCLUSIVE", 2)
