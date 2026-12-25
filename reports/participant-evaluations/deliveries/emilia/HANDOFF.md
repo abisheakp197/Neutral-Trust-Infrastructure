@@ -7,7 +7,7 @@ EMILIA package, not a statement that Iman has rerun or agreed with it.
 
 - Repository: `https://github.com/abisheakp197/Neutral-Trust-Infrastructure`
 - Branch: `main`
-- Implementation and package commit: `cb9e02d76133031a9f860059e7758a4e85118bc2`
+- Implementation and package commit: `14fd65715f9d097875766d639a0e24f44ee68277`
 - Commit date: 2026-12-25
 - The commit is on `origin/main`. A clean checkout is enough; no private NTI infrastructure is
   needed for the commands below.
@@ -23,8 +23,10 @@ returns INCONCLUSIVE. Those bytes are unchanged by this correction.
 The new control keeps the 10:00 signing receipt and 10:15 withdrawal fixed, and adds two
 supplier-signed acceptance records. Only the record selected by `--acceptance` changes:
 
-- `bundles-control/acceptance-1000.json` records acceptance at 10:00.
-- `bundles-control/acceptance-1030.json` records acceptance at 10:30.
+- `bundles-control/acceptance-1000.json` records receipt at 09:55 and acceptance at 10:00.
+- `bundles-control/acceptance-1030.json` records receipt at 10:10 and acceptance at 10:30. The
+  order therefore arrived before the 10:15 withdrawal and was accepted after it, the queue case
+  Iman described.
 - `bundles-control-missing-when/` is the same control with the withdrawal's effective time absent.
 
 This is a **new NTI test**, not a result Iman previously confirmed and not a replacement for the
@@ -58,7 +60,7 @@ used.
 ```console
 $ git clone https://github.com/abisheakp197/Neutral-Trust-Infrastructure
 $ cd Neutral-Trust-Infrastructure
-$ git checkout --detach cb9e02d76133031a9f860059e7758a4e85118bc2
+$ git checkout --detach 14fd65715f9d097875766d639a0e24f44ee68277
 $ python3 -m venv .venv
 $ .venv/bin/pip install -e packages/nti-conformance pytest
 ```
@@ -109,15 +111,17 @@ $ sha256sum -c MANIFEST.sha256
 | A | signing, 10:00 | original bundle | **PASS** | 0 |
 | B | acceptance, 10:30 | original bundle | **FAIL** | 1 |
 | C | acceptance, 10:30, withdrawal time missing | original bundle | **INCONCLUSIVE** | 2 |
-| D1 | supplier acceptance | `acceptance-1000.json` at 10:00 | **PASS** | 0 |
-| D2 | supplier acceptance | `acceptance-1030.json` at 10:30 | **FAIL** | 1 |
-| D3 | supplier acceptance, withdrawal time missing | `acceptance-1030.json` at 10:30 | **INCONCLUSIVE** | 2 |
+| D1 | supplier acceptance | `acceptance-1000.json`, received 09:55, accepted 10:00 | **PASS** | 0 |
+| D2 | supplier acceptance | `acceptance-1030.json`, received 10:10, accepted 10:30 | **FAIL** | 1 |
+| D3 | supplier acceptance, withdrawal time missing | `acceptance-1030.json`, received 10:10, accepted 10:30 | **INCONCLUSIVE** | 2 |
 | Missing record | supplier acceptance | no file | **INCONCLUSIVE** | 2 |
 
 D1/D2 must leave `order.json`, `authority.json`, `receipt-signing.json`, `revocation.json` and the
-three public keys byte-identical. The acceptance-layer signature check must print `PASS` for both
-D1 and D2. The JSON report exposes `instant`, `layers`, `acceptance` and `final_verdict`; a missing
-record reports `acceptance.signature: not_established` and no acceptance instant.
+three public keys byte-identical. The acceptance-layer signature and timing checks must print `PASS`
+for both D1 and D2. The D2 record puts receipt at 10:10 and acceptance at 10:30, with the 10:15
+withdrawal between them. The JSON report exposes `instant`, `layers`, `acceptance` and
+`final_verdict`; a missing record reports `acceptance.signature: not_established` and no acceptance
+instant.
 
 ## What the receiver establishes, and what it does not
 
@@ -134,7 +138,7 @@ not an implied signing-time value.
 
 ## Verification performed here
 
-The maintainer ran the commands on the working tree that was pushed as `cb9e02d`: A/B/C returned
+The maintainer ran the commands on the working tree that was pushed as `14fd657`: A/B/C returned
 PASS/0, FAIL/1, INCONCLUSIVE/2; D1/D2/D3 returned PASS/0, FAIL/1, INCONCLUSIVE/2; the missing record
 returned INCONCLUSIVE/2; the fixed-byte hash set was unchanged across D1/D2; both acceptance
 signatures verified; the EMILIA suite passed 17 tests. These are maintainer-run checks. They are not

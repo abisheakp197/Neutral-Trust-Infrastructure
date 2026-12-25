@@ -7,7 +7,7 @@ it does not claim that Njål has rerun or agreed with the new output.
 
 - Repository: `https://github.com/abisheakp197/Neutral-Trust-Infrastructure`
 - Branch: `main`
-- Implementation and package commit: `cb9e02d76133031a9f860059e7758a4e85118bc2`
+- Implementation and package commit: `14fd65715f9d097875766d639a0e24f44ee68277`
 - Commit date: 2026-12-25
 - The commit is on `origin/main`. Their fixture bytes are vendored, so the reproduction does not
   need REHT's repository or network access.
@@ -21,7 +21,7 @@ observer digest is the SHA-256 of the case file's own bytes, while the six-vecto
 `595fed…` reproduces under the canonical-effect rule. Those results are REHT's findings or preserved
 measurements; this handoff does not relabel them as NTI's independent validation.
 
-**New in `cb9e02d`.** The JSON report now states whether an authoriser-bound comparison happened.
+**New in `14fd657`.** The JSON report now states whether an authoriser-bound comparison happened.
 On the c2 fixture it says the comparison was skipped, because no authoriser-bound digest was
 supplied and the receipt carries no authority object. The receipt still returns PASS/0 without the
 opt-in flag. With `--require-authorized-execution` it returns INCONCLUSIVE/2. The new fields are
@@ -50,7 +50,7 @@ All paths are relative to the repository root.
 | `reports/participant-evaluations/reht/results-a5513c1.json` | current-tree result: 11 agree / 0 disagree |
 | `reports/participant-evaluations/reht/results-published-0.5.1.json` | PyPI 0.5.1 result: 6 agree / 5 disagree |
 | `reports/participant-evaluations/reht/results-source-0.6.0.json` | 0.6.0 source result |
-| `reports/participant-evaluations/deliveries/reht/MANIFEST.sha256` | 12 fixture and script entries |
+| `reports/participant-evaluations/deliveries/reht/MANIFEST.sha256` | 13 fixture, script and transcript entries |
 | `interop/external/njal-2026-12/vectors/keys/NJAL-EX-01.pub` | the key the c2 gate signed with |
 
 The c2 fixture SHA-256 is
@@ -61,7 +61,7 @@ The c2 fixture SHA-256 is
 ```console
 $ git clone https://github.com/abisheakp197/Neutral-Trust-Infrastructure
 $ cd Neutral-Trust-Infrastructure
-$ git checkout --detach cb9e02d76133031a9f860059e7758a4e85118bc2
+$ git checkout --detach 14fd65715f9d097875766d639a0e24f44ee68277
 $ python3 -m venv .venv
 $ .venv/bin/pip install -e packages/nti-conformance pytest
 ```
@@ -87,6 +87,11 @@ $ .venv/bin/python -m nti_conformance.cli \
 
 # digest recomputation
 $ .venv/bin/python $R/recompute.py
+
+# exact machine-readable c2 run (recorded in transcripts/c2-json.txt)
+$ .venv/bin/python -m nti_conformance.cli \
+    --receipt $R/inputs/njal-c2-signed-over-mutation.json \
+    --public-key interop/external/njal-2026-12/vectors/keys/NJAL-EX-01.pub --json
 
 # package regression tests
 $ .venv/bin/python -m pytest $R -q
@@ -142,11 +147,11 @@ conflicted with both, so it was treated as a transcription error. No other date 
 
 ## Verification performed here
 
-The maintainer ran the commands on the working tree that was pushed as `cb9e02d`: the matrix
+The maintainer ran the commands on the working tree that was pushed as `14fd657`: the matrix
 reported 11 agree / 0 disagree; c2 without the flag was PASS/0 with
 `authorization_status: not_established` and `authorization_comparison: skipped`; c2 with the flag
 was INCONCLUSIVE/2; `recompute.py` printed five PASS lines; the REHT suite passed 12 tests; the
-delivery manifest verified 12/12. The Python and TypeScript new fields and every claim dimension
+delivery manifest verified 13/13. The Python and TypeScript new fields and every claim dimension
 state matched on c2. The full claim objects are not byte-identical: the implementations quote evidence strings differently (for
 example `alg=ML-DSA-87` versus `alg="ML-DSA-87"`), and Python's `claims.policy` is `null` where
 TypeScript names its default rule `authority-at-signing`. These are pre-existing representation

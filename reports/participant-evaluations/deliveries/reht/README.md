@@ -17,7 +17,8 @@ in its code rather than the one stated in the earlier six-vector fixture.
 4. `EFFECT-DIGEST.md` — **the answer to the digest question**, with the exact cause.
 5. `RUN.md` — five commands, including the JSON regression check.
 6. `EXPECTED_RESULTS.md` — the 11-case matrix, the opt-in warning, the JSON label, and the digest recomputation.
-7. `LIMITATIONS.md` — what stands, what is overtaken, and what a verifier cannot reach.
+7. `transcripts/c2-json.txt` — the exact current-tree `--json` run for c2.
+8. `LIMITATIONS.md` — what stands, what is overtaken, and what a verifier cannot reach.
 
 ## The two headlines
 
