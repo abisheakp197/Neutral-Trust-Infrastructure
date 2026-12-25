@@ -146,6 +146,9 @@ The maintainer ran the commands on the working tree that was pushed as `cb9e02d`
 reported 11 agree / 0 disagree; c2 without the flag was PASS/0 with
 `authorization_status: not_established` and `authorization_comparison: skipped`; c2 with the flag
 was INCONCLUSIVE/2; `recompute.py` printed five PASS lines; the REHT suite passed 12 tests; the
-delivery manifest verified 12/12. The Python and TypeScript new fields and all claim dimensions
-matched on c2. These are maintainer-run checks, not Njål's independent rerun and not participant
-confirmation.
+delivery manifest verified 12/12. The Python and TypeScript new fields and every claim dimension
+state matched on c2. The full claim objects are not byte-identical: the implementations quote evidence strings differently (for
+example `alg=ML-DSA-87` versus `alg="ML-DSA-87"`), and Python's `claims.policy` is `null` where
+TypeScript names its default rule `authority-at-signing`. These are pre-existing representation
+differences, outside the authorization fields changed here. These are maintainer-run checks, not
+Njål's independent rerun and not participant confirmation.
