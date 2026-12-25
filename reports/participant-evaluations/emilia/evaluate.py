@@ -134,24 +134,34 @@ def evaluate(bundle: pathlib.Path, policy: dict, acceptance_name: str | None = N
             acceptance.get("order_id") == order.get("order_id")
             and acceptance.get("order_digest") == order_digest
         )
+        instant = acceptance.get("accepted_at")
+        received_at = acceptance.get("received_at")
+        timing_ok = (
+            received_at is None
+            or (isinstance(received_at, str) and isinstance(instant, str) and received_at <= instant)
+        )
         layers["acceptance_signature"] = PASS if supplier_ok else FAIL
         layers["acceptance_order"] = PASS if order_ok else FAIL
+        layers["acceptance_timing"] = PASS if timing_ok else FAIL
         if not supplier_ok:
             findings.append("supplier acceptance record does not carry a valid signature by the supplier key")
         if not order_ok:
             findings.append("supplier acceptance record does not name this order's id and digest")
-        if not supplier_ok or not order_ok:
+        if not timing_ok:
+            findings.append("supplier acceptance record was received after it was accepted")
+        if not supplier_ok or not order_ok or not timing_ok:
             return _result(
                 bundle, policy, layers, INCONCLUSIVE, findings, conformance, order_digest, None,
                 {
                     "record": acceptance_name,
                     "signature": layers["acceptance_signature"],
                     "order": layers["acceptance_order"],
-                    "accepted_at": acceptance.get("accepted_at"),
+                    "timing": layers["acceptance_timing"],
+                    "received_at": received_at,
+                    "accepted_at": instant,
                     "supplier_id": acceptance.get("supplier_id"),
                 },
             )
-        instant = acceptance.get("accepted_at")
         governing_name = "receipt-signing.json"
     else:
         governing_name, instant_field = INSTANTS[rule_name]

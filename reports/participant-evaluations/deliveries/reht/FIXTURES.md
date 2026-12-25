@@ -18,14 +18,15 @@ All REHT bytes are vendored, so the reproduction does not need their repository.
 | `../../reht/results-a5513c1.json` | the current-tree result, 11 agree / 0 disagree |
 | `../../reht/results-published-0.5.1.json` | the same matrix against the PyPI wheel: 6 agree / 5 disagree |
 | `../../reht/results-source-0.6.0.json` | the 0.6.0 source run |
+| `transcripts/c2-json.txt` | exact current-tree `--json` run for c2, including the skipped-comparison fields |
 
 ```console
 $ cd reports/participant-evaluations/deliveries/reht
 $ sha256sum -c MANIFEST.sha256
 ```
 
-`MANIFEST.sha256` covers the vendored inputs, including their two observer case files, so the
-digest question can be checked from the manifest alone.
+`MANIFEST.sha256` covers the vendored inputs, including their two observer case files, and the c2
+JSON transcript, so the digest question and the JSON surface can be checked from the manifest alone.
 
 ## The source-vs-tag distinction
 

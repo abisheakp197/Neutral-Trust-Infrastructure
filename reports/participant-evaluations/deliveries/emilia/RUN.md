@@ -32,6 +32,8 @@ $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-supplier-acc
     --bundle $EM/bundles-control --acceptance acceptance-1000.json
 $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-supplier-acceptance.json \
     --bundle $EM/bundles-control --acceptance acceptance-1030.json
+#    The 10:30 record models receipt at 10:10 and acceptance at 10:30; the 10:15
+#    withdrawal sits between the two events.
 #    D3 — the withdrawal time is missing in the control bundle. Expected INCONCLUSIVE/2.
 $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-supplier-acceptance.json \
     --bundle $EM/bundles-control-missing-when --acceptance acceptance-1030.json

@@ -179,13 +179,18 @@ def test_control_keeps_the_signing_receipt_and_withdrawal_bytes_fixed():
     assert late["instant"] == "2027-02-10T10:30:00Z"
     assert early["layers"]["acceptance_signature"] == "PASS"
     assert late["layers"]["acceptance_signature"] == "PASS"
+    assert early["layers"]["acceptance_timing"] == "PASS"
+    assert late["layers"]["acceptance_timing"] == "PASS"
     after = {name: hashlib.sha256((bundle / name).read_bytes()).hexdigest() for name in fixed}
     assert before == after
     early_record = json.loads((bundle / "acceptance-1000.json").read_text())
     late_record = json.loads((bundle / "acceptance-1030.json").read_text())
-    assert "supplier" in early_record["signature"]["alg"].lower() or early_record["signature"]["alg"] == "ML-DSA-87"
+    assert early_record["signature"]["alg"] == "ML-DSA-87"
     assert early_record["supplier_id"] == late_record["supplier_id"] == "org:supplier-a"
     assert early_record["order_digest"] == late_record["order_digest"]
+    assert early_record["received_at"] == "2027-02-10T09:55:00Z"
+    assert late_record["received_at"] == "2027-02-10T10:10:00Z"
+    assert late_record["received_at"] < "2027-02-10T10:15:00Z" < late_record["accepted_at"]
     assert early_record["accepted_at"] != late_record["accepted_at"]
 
 

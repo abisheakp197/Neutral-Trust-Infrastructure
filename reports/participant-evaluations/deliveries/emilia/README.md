@@ -39,6 +39,8 @@ authority was lost, the honest answer is "cannot establish", not "denied" and no
 Iman's follow-up asked for the same signing receipt and withdrawal record, with the supplier
 acceptance time supplied separately. The new `bundles-control/` fixture does that: the signing
 receipt and withdrawal are fixed, and two supplier-signed acceptance records carry 10:00 and 10:30.
+The later record also says the order was received at 10:10, so it sat in the supplier queue while
+the 10:15 withdrawal happened.
 Both use `policy/authority-at-supplier-acceptance.json`; only `--acceptance` changes.
 
 | Control | Supplier acceptance | Verdict | Exit |

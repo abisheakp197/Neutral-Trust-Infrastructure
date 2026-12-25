@@ -90,7 +90,7 @@ note would change the digest. The name understates what the value covers.
 | Can the six-vector value be recomputed by rule A? | **Yes** — `595fed…`, verified |
 | Does this affect the #161 finding? | **No.** The finding is about signed receipts; these cases are evidence about the digest rule only |
 | Is this a defect in REHT's implementation? | **Not a claim we can make.** Two of their artifacts state different rules. Which one to change is theirs to decide |
-| Is `observed_effect_digest` a misleading name? | **Yes, narrowly.** It covers the transport as well as the effect. That is a naming observation, not a security finding |
+| Is `observed_effect_digest` a misleading name? | **Yes.** Its preimage covers `receiver_id` and `note` as well as the effect, not just the effect under another name. That is a naming and preimage observation, not a security finding |
 
 Any one of these would prevent the confusion, and each is a documentation change:
 

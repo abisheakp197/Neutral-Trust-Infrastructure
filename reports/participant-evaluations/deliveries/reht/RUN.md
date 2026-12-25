@@ -25,6 +25,7 @@ $ .venv/bin/python -m nti_conformance.cli \
     --public-key interop/external/njal-2026-12/vectors/keys/NJAL-EX-01.pub --json
 # expected: final_verdict PASS, authorization_status not_established,
 #           authorization_comparison skipped, requires_authorized_execution false
+# A recorded run is in transcripts/c2-json.txt.
 
 # 4. The digest recomputation
 $ .venv/bin/python reports/participant-evaluations/deliveries/reht/recompute.py

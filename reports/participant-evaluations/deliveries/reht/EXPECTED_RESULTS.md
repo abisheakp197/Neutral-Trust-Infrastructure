@@ -71,8 +71,15 @@ fallback cannot read `final_verdict: PASS` as proof that authorization was check
 
 `authorization_status` is the claim label, not the integrity verdict. `authorization_comparison:
 skipped` means no authoriser-bound reference was supplied and the receipt carries none; it is not a
-statement that the bytes failed. The same fields are emitted by both Python and TypeScript. A
-regression test runs this exact fixture with `--json` in both implementations.
+statement that the bytes failed. The same new fields are emitted by both Python and TypeScript; the
+full claim objects are not byte-identical because the implementations quote evidence strings
+differently and label the default policy differently. A regression test runs this exact fixture
+with `--json` in both implementations.
+
+The exact current-tree run, including the command and exit status, is recorded in
+`transcripts/c2-json.txt`. It is the machine-readable answer to the JSON surface Njål identified,
+and it still shows `PASS`/0: the label is how a consumer knows the comparison was skipped, not a
+change to the top-line verdict.
 
 ## 3. The authorisation question, asked directly
 

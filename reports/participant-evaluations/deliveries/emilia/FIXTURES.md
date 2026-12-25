@@ -12,7 +12,7 @@
 | `../../emilia/policy/authority-at-signing.json` | the rule for Case A |
 | `../../emilia/policy/authority-at-acceptance.json` | the rule for Case B and Case C |
 | `../../emilia/bundles-missing-when/` | the same timeline with the withdrawal's effective time removed — Case C |
-| `../../emilia/bundles-control/` | **new NTI control**: fixed signing receipt and withdrawal, supplier-signed acceptance records at 10:00 and 10:30 |
+| `../../emilia/bundles-control/` | **new NTI control**: fixed signing receipt and withdrawal; supplier-signed acceptance records with `received_at`/`accepted_at` 09:55/10:00 and 10:10/10:30 |
 | `../../emilia/bundles-control-missing-when/` | the control with the withdrawal's effective time removed |
 | `../../emilia/policy/authority-at-supplier-acceptance.json` | the rule for the control; the instant comes from `supplier.acceptance.accepted_at` |
 | `../../emilia/build.py` | regenerates all four bundles; `--variant control` and `--variant control-missing-when` build the control fixtures |

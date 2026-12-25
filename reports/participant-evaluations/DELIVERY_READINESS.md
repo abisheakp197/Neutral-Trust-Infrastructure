@@ -1,6 +1,6 @@
 # Delivery readiness — seven participant packages
 
-Prepared 2026-12-24 from the working tree in `/workspace/project`. Every package command that could
+Prepared 2026-12-25 from the working tree in `/workspace/project`. Every package command that could
 run in this environment was executed on this tree; the clean-clone install lines and the cases
 needing a participant's own tooling or service are listed as exceptions below. Nothing has been
 sent, published, tagged, pushed or committed.
@@ -15,9 +15,9 @@ the honest status board; each package's `LIMITATIONS.md` remains authoritative f
 | Xinghua Zhao — SynomosAI | Yes, with the VATE finding reproduced | `reports/participant-evaluations/deliveries/synomosai/` | VATE verifier exit 0; 7 variant rows (3 accepted); cryptography signature PASS; WIMSE matrix 10/0; `uibc-core` gate PASS while manifest command fails; manifest 9/9 OK | VATE proof bytes still non-unique; no VATE openssl fallback; `uibc-core` verifier not run; full exchange not run | **Yes**, with the nonclaims in `VATE-RECOVERY.md` and `LIMITATIONS.md` |
 | Allan Smeyatsky — VAID | Partly: NTI side measured, VAID side absent | `reports/participant-evaluations/deliveries/vaid/` | `ed25519_receipt.py` exit 0; 3 receipt/raw checks; 4 v7 delegation vectors in Python and TypeScript; manifest OK | No VAID tooling or badge; no VAID chain; no VAID reference vectors/verifier received; replay unaddressed; NTI-side hybrid only, VAID's hybrid not run | **Yes, with a stated reduction**: a mapping and NTI measurement, not a completed bidirectional test |
 | Kashish Kanojia — Creduent | Yes on canonicalisation and boundaries; cross-implementation only on NTI | `reports/participant-evaluations/deliveries/creduent/` | `jcs_boundary.py` exit 0; neutral matrix `gaps`/1; 53 `test_jcs.py` pass; `jcs_crosscheck.py` 15 cases, 0 mismatches; manifest OK | One verifier for the RFC 8785 profile; no Creduent SDK, signed document or verifier received; no VAID; replay not built | **Yes**, with the `gap: 1` stated rather than hidden |
-| Iman — EMILIA | Yes | `reports/participant-evaluations/deliveries/emilia/` | Case A exit 0, Case B exit 1, Case C exit 2; control D1 exit 0, D2 exit 1, D3 exit 2; bundle hashes 7/7 OK after both runs; 17 tests pass; manifest 35/35 OK | No EMILIA product was evaluated; bundle keys and supplier acceptance records are synthetic; control D1-D3 are new NTI tests, not previously delivered Case A/B/C results | **Yes** |
+| Iman — EMILIA | Yes | `reports/participant-evaluations/deliveries/emilia/` | Case A exit 0, Case B exit 1, Case C exit 2; control D1 exit 0, D2 exit 1 (received 10:10, accepted 10:30), D3 exit 2; bundle hashes 7/7 OK after both runs; 17 tests pass; manifest 35/35 OK | No EMILIA product was evaluated; bundle keys and supplier acceptance records are synthetic; control D1-D3 are new NTI tests, not previously delivered Case A/B/C results | **Yes** |
 | Laura — Firecrawl | Yes, as independent evaluation material | `reports/participant-evaluations/deliveries/firecrawl/` | 49 tests pass; live bundle `PASS` exit 0; synthetic bundle `PASS` exit 0; manifest OK | Firecrawl has not integrated NTI or signed with its own key; no production-integration claim | **Yes**, as material for her engineering team |
-| Njal Gaute Soll — REHT | Yes; digest question answered | `reports/participant-evaluations/deliveries/reht/` | 11-case matrix 11 agree / 0 disagree; 12 tests pass; `recompute.py` 5/5 PASS; JSON labels `authorization_status: not_established` and `authorization_comparison: skipped`; manifest OK | The PyPI 0.5.1 wheel still differs from the tag; issue #161 remains open; v3 duplicate redemption acknowledged, not re-tested | **Yes** |
+| Njal Gaute Soll — REHT | Yes; digest question answered | `reports/participant-evaluations/deliveries/reht/` | 11-case matrix 11 agree / 0 disagree; 12 tests pass; `recompute.py` 5/5 PASS; current-tree JSON labels `authorization_status: not_established` and `authorization_comparison: skipped`; transcript included; manifest 13/13 OK | The PyPI 0.5.1 wheel still differs from the tag; issue #161 remains open; v3 duplicate redemption acknowledged, not re-tested | **Yes** |
 | Buzz — Hive Life | Yes, with a network prerequisite | `reports/participant-evaluations/deliveries/hive-life/` | All 8 documented commands re-run at their commit; outputs match stored transcripts apart from exit lines and random ports; pins PASS; live `REVERIFY: PASS` | Their repository is not vendored, so the run needs a clone and network | **Yes**, given a clone at `0a9a3b0` |
 
 "Tests run" means commands executed by the maintainer on this tree. It does **not** mean a
@@ -194,7 +194,7 @@ manifest over the vendored inputs and the canonical recomputation script.
 prints the three-case table, the four published values and five PASS lines shown in
 `EXPECTED_RESULTS.md` §4: the observer's `47264b3c…` is the SHA-256 of the case file's own bytes,
 while the six-vector fixture's `595fed…` reproduces under the canonical-effect rule. The manifest
-verifies 12/12. A defect was found here: the delivery-local `recompute.py` had drifted into a
+verifies 13/13, including the current-tree c2 JSON transcript. A defect was found here: the delivery-local `recompute.py` had drifted into a
 different two-case script whose output did not match the package. It now delegates to the canonical
 implementation at `reports/participant-evaluations/reht/recompute.py`, and the documented output is
 what actually prints. On the current tree, the bare-PASS output prints `authorized execution:
@@ -262,9 +262,9 @@ not the ones the package hoped for.
 | EMILIA | Case A; Case B; Case C; control D1/D2/D3; bundle hash before/after A and B; package tests | 0 PASS; 1 FAIL; 2 INCONCLUSIVE; 0/1/2; 7/7 OK; 17 passed |
 | Firecrawl | package tests; live bundle; synthetic bundle; four tamper walkthroughs | 49 passed; 0 PASS; 0 PASS; 1/1/1/1 (all correctly refused) |
 | Firecrawl | TypeScript suite with `NTI_PYTHON_VERIFIER` | 103 pass, 0 fail, 0 skip |
-| REHT | 11-case matrix; c2 authorisation question and JSON labels; digest recomputation; package tests | 11 agree / 0 disagree; 2 INCONCLUSIVE; `authorization_comparison: skipped`; five PASS lines; 12 passed |
+| REHT | 11-case matrix; c2 authorisation question and current-tree JSON transcript; digest recomputation; package tests | 11 agree / 0 disagree; 2 INCONCLUSIVE; `authorization_comparison: skipped`; five PASS lines; 12 passed |
 | Hive Life | local transcript checks; fresh clone at `0a9a3b0`, all eight commands | 0; 0 for `verify-pins`, self-test, observed, ablation, mediation, verdict, reverify and digest |
-| All seven | `sha256sum -c MANIFEST.sha256` | every listed file OK; 9/5/4/35/30/12/8 files by package |
+| All seven | `sha256sum -c MANIFEST.sha256` | every listed file OK; 9/5/4/35/30/13/8 files by package (104 total) |
 
 Not executed because the tool or service is absent: any command against VAID's own tooling, any
 Creduent SDK command, any EMILIA product command, a Firecrawl provider key or live re-fetch, and a

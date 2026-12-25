@@ -8,7 +8,9 @@ policy/*.json and is supplied to evaluate.py as a separate input.
     python reports/participant-evaluations/emilia/build.py --variant control --force
 
 The control variant keeps the signing receipt and withdrawal fixed and writes two
-supplier-signed acceptance records, at 10:00 and 10:30.
+supplier-signed acceptance records, at 10:00 and 10:30. The later record also
+models an order received at 10:10 and accepted at 10:30, so receipt and
+acceptance fall on opposite sides of the 10:15 withdrawal.
 
 Private keys are generated per build and never written. The committed bundle is
 therefore not reproducible byte for byte; it is verifiable byte for byte, which
@@ -144,12 +146,13 @@ def main() -> int:
         supplier_key = PqcKeyPair()
         supplier = nti_algorithms.signer(supplier_key)
 
-        def acceptance_record(accepted_at: str) -> dict:
+        def acceptance_record(accepted_at: str, received_at: str) -> dict:
             record = {
                 "schema": "nti.emilia.supplier-acceptance/1",
                 "order_id": ORDER["order_id"],
                 "order_digest": effect,
                 "supplier_id": ORDER["supplier"],
+                "received_at": received_at,
                 "accepted_at": accepted_at,
                 "signing_receipt_id": RECEIPT_SIGNING,
                 "note": "synthetic supplier acceptance record; the key is supplier-controlled",
@@ -160,8 +163,8 @@ def main() -> int:
             }
             return record
 
-        early_acceptance = acceptance_record(SIGNED_AT)
-        late_acceptance = acceptance_record(ACCEPTED_AT)
+        early_acceptance = acceptance_record(SIGNED_AT, "2027-02-10T09:55:00Z")
+        late_acceptance = acceptance_record(ACCEPTED_AT, "2027-02-10T10:10:00Z")
 
     else:
         acceptance = receipt(RECEIPT_ACCEPTANCE, ACCEPTED_AT, "2027-02-10T10:29:00Z", "revoked", withdrawn)

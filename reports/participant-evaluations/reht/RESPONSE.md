@@ -152,3 +152,33 @@ PASS — is now true only of the invocation that does not ask the question. When
 verifier will not say PASS about a receipt that never names an authoriser. That is your Invariant 2
 conceded in the only way a verifier can concede it: the reference is still opt-in, but the opt-in
 now exists, is one flag, and prints the dimensions standing between the receipt and the claim.
+
+## Postscript 2026-12-25 — the JSON surface
+
+Your 2026-12-25 letter is right that the earlier package demonstrated the skipped comparison
+only in the text output. The current source now records it in JSON as well. The exact current-tree
+run is `deliveries/reht/transcripts/c2-json.txt`; its top-level fields are:
+
+```
+final_verdict: PASS
+exit_code: 0
+authorization_status: not_established
+authorization_comparison: skipped
+authorization_comparison_basis: no authoriser-bound effect digest was supplied and the receipt
+  carries no authority object
+requires_authorized_execution: false
+```
+
+That answers the specific surface you identified without changing the top-line verdict: the default
+invocation remains PASS/0, the comparison remains opt-in, and issue #161 remains open. The
+`--require-authorized-execution` invocation is still INCONCLUSIVE/2. The released `0.5.1` wheel does
+not have these fields or the flag; this is current source only.
+
+The `2026-12-15` label you flagged was a transcription error. The recorded evidence places the run
+on 2026-12-24 (`results-a5513c1.json` was included in `28041ba` at 2026-12-24T15:10:47Z), and the
+label is corrected in `results-a5513c1.json`. The history was not rewritten.
+
+On the digest point, the summary is now the precise one: the two values have different preimages,
+not merely different names. The observer value includes `receiver_id` and `note`; the six-vector
+value is the canonical effect object. The observer's so-called authorizer-bound value is a file
+hash, not a canonical digest of the authorised effect.

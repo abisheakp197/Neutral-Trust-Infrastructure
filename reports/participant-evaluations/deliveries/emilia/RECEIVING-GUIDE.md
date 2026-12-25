@@ -31,10 +31,17 @@ different questions asked of the same evidence, and both answers are correct.
 
 For the acceptance-instant control, the instant is not taken from `receipt-signing.json`. It comes
 from a separate `nti.emilia.supplier-acceptance/1` record selected with `--acceptance`. The record is
-signed by `bundles-control/keys/supplier.pub`, names the order id and digest, and carries
-`accepted_at`. `evaluate.py` verifies that signature and the order binding before using the time.
-If the record is absent, unsigned, or names a different order, the answer is `INCONCLUSIVE`, not a
+signed by `bundles-control/keys/supplier.pub`, names the order id and digest, and carries both
+`received_at` and `accepted_at`. `evaluate.py` verifies that signature, the order binding, and that
+`received_at <= accepted_at` before using the acceptance time. If the record is absent, unsigned,
+names a different order, or records acceptance before receipt, the answer is `INCONCLUSIVE`, not a
 guess from the signing timestamp.
+
+The D2 record is the queue case: `received_at: 10:10`, `accepted_at: 10:30`, withdrawal at 10:15.
+The receiver can see that the order arrived before the withdrawal and was accepted after it. The
+policy deliberately uses the supplier-recorded acceptance time, not the arrival time; a company that
+wants to evaluate authority at arrival must say so in its own rule and supply evidence for that
+instant.
 
 ## 3. When the authority evidence is missing
 

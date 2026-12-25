@@ -85,6 +85,10 @@ receipt, one withdrawal record, and two supplier-signed acceptance records. `RUN
 all three rows. The signing receipt and withdrawal bytes are identical across D1 and D2; only
 `--acceptance` changes.
 
+The later record models the queue Iman described: the supplier received the order at 10:10 but
+accepted it at 10:30. The withdrawal is at 10:15, so receipt and acceptance fall on opposite sides.
+The policy uses the supplier record's `accepted_at`; `received_at` is checked only for ordering.
+
 | Row | Acceptance record | Instant | Verdict | Exit |
 | :--- | :--- | :--- | :--- | :--- |
 | D1 | `acceptance-1000.json` | 2027-02-10T10:00:00Z | **PASS** | 0 |
@@ -100,6 +104,7 @@ Abridged JSON for D1:
  "layers": {
   "acceptance_signature": "PASS",
   "acceptance_order": "PASS",
+  "acceptance_timing": "PASS",
   "conformance": "PASS",
   "authority_signature": "PASS",
   "authorization_id": "PASS",
@@ -112,16 +117,20 @@ Abridged JSON for D1:
 }
 ```
 
-D2 has the same layers except `instant` is 10:30 and `policy`/`final_verdict` are `FAIL`/1. D3 has
+D2 has the same layers except `instant` is 10:30 and `policy`/`final_verdict` are `FAIL`/1. Its
+acceptance record has `received_at: 10:10` and `accepted_at: 10:30`; `acceptance_timing` remains
+PASS because the recorded arrival precedes the recorded acceptance. The policy answer is still FAIL
+because the withdrawal at 10:15 precedes the selected acceptance instant. D3 has
 `policy`/`final_verdict` `INCONCLUSIVE`/2 because the withdrawal statement does not say when it took
 effect. This is a **new NTI test**, not a replacement for Iman's Case A/B/C bytes.
 
 ### Where the acceptance time comes from
 
 `acceptance-1000.json` and `acceptance-1030.json` are `nti.emilia.supplier-acceptance/1` records.
-Each carries the order id, the order digest, the supplier id, `accepted_at`, and the signing
-receipt id, signed by `bundles-control/keys/supplier.pub` with ML-DSA-87. `evaluate.py` checks that
-signature and that the record names this order before it uses `accepted_at`.
+Each carries the order id, the order digest, the supplier id, `received_at`, `accepted_at`, and the
+signing receipt id, signed by `bundles-control/keys/supplier.pub` with ML-DSA-87. `evaluate.py`
+checks that signature, that the record names this order, and that `received_at <= accepted_at`
+before it uses `accepted_at`.
 
 That signature establishes only that the holder of the supplier key recorded that statement. It
 does not establish that the order was physically delivered, that the supplier's clock is correct,
