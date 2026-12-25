@@ -1,9 +1,8 @@
 # Delivery report — WIMSE receiver and SynomosAI reciprocal packages
 
 Prepared 2026-12-24. The A2/A7 fix is on `main` in
-`b186f60f1e77e57d39c926bc16c52e151f4d9cff`; the live-lookup change is the
-follow-up commit on `main`. Nothing in this report has been sent, published or
-tagged.
+`b186f60f1e77e57d39c926bc16c52e151f4d9cff`; the live-lookup change is `3d3d6e3`.
+Nothing in this report has been sent, published or tagged.
 
 ## 1. Files created
 
@@ -56,7 +55,7 @@ bytes while supplying only that no-revocation statement, without a
 | Repository | `https://github.com/abisheakp197/Neutral-Trust-Infrastructure` |
 | Base commit | `6ef2155d59ed1d96e917b869b897fb171b67c89e` |
 | A2/A7 fix | `b186f60f1e77e57d39c926bc16c52e151f4d9cff` on `main` |
-| Live lookup | the follow-up commit after `b186f60` on `main`; adds `--authority-state-url` to both verifiers |
+| Live lookup | `3d3d6e3` on `main`; adds `--authority-state-url` to both verifiers |
 | Python verifier | `nti-conformance` 0.6.0 |
 | TypeScript verifier | `nti-verify` 0.1.0 |
 | Python | CPython 3.13.15 |
@@ -70,14 +69,13 @@ bytes while supplying only that no-revocation statement, without a
 
 The package is pinned to the commits above. A recipient cannot reproduce the
 A2/A7 verdicts from `6ef2155` alone: that commit contains the old rule. Check out
-`b186f60` or later on `main`; the live-lookup commands need the follow-up
-commit.
+`b186f60` or later on `main`; the live-lookup commands need `3d3d6e3`.
 
 ## 3. Checksums
 
 | Package | Manifest | SHA-256 of manifest | Files covered |
 | :--- | :--- | :--- | :--- |
-| WIMSE receiver | `reports/evidence-packages/wimse-receiver-evaluation/MANIFEST.sha256` | `cb63eb6f3b9379316e07b64c95c39b6904026ab849a381e212a8e26078801e14` | 85 |
+| WIMSE receiver | `reports/evidence-packages/wimse-receiver-evaluation/MANIFEST.sha256` | `5ebded4a7fe336a87a4ec6c1c64d103c4a5e5af08413eb9d2d75e457ea6854f8` | 85 |
 | SynomosAI reciprocal | `reports/evidence-packages/synomosai-reciprocal/MANIFEST.sha256` | `ed2365ed177f3ad137d84bedb2dbb7b916ac111c66ce2d963238f35c96824a3a` | 21 |
 
 Both manifests verify with:
@@ -185,7 +183,7 @@ schema, because `nti-verify-ts` does not implement that schema.
 
 ## 5. Missing evidence and residual limits
 
-1. **A2/A7 — fixed in `b186f60`; live lookup added in the follow-up commit.**
+1. **A2/A7 — fixed in `b186f60`; live lookup added in `3d3d6e3`.**
    The defect was a shared rule: a no-revocation statement with no `next_update`
    was read as current. The draft now clarifies that a statement leaving the
    grant live at the instant must carry `next_update`; a statement recording a
@@ -241,7 +239,7 @@ like to ask for a short slot to have it evaluated independently.
 
 The package is prepared in the repository at
 `reports/evidence-packages/wimse-receiver-evaluation/`. The A2/A7 fix is on
-`main` in `b186f60`; the live-lookup change is the follow-up commit on `main`.
+`main` in `b186f60`; the live-lookup change is `3d3d6e3`.
 
 It contains the exact receipt bytes, the receiver trust inputs, Python and
 TypeScript commands, SHA-256 checksums, and a case table with expected and

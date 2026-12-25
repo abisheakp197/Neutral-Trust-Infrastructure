@@ -106,7 +106,7 @@ both implementations.
 | Repository | `https://github.com/abisheakp197/Neutral-Trust-Infrastructure` |
 | Base commit | `6ef2155d59ed1d96e917b869b897fb171b67c89e` |
 | A2/A7 fix | `b186f60f1e77e57d39c926bc16c52e151f4d9cff` on `main` |
-| Live lookup | the follow-up commit after `b186f60` on `main`; it adds `--authority-state-url` to both verifiers |
+| Live lookup | `3d3d6e3` on `main`; it adds `--authority-state-url` to both verifiers |
 | Python verifier | `nti-conformance` 0.6.0, `python -m nti_conformance.cli` |
 | TypeScript verifier | `nti-verify` 0.1.0, `node packages/nti-verify-ts/src/cli.ts` |
 | Python used here | CPython 3.13.15 |

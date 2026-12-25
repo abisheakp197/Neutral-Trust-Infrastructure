@@ -1,6 +1,6 @@
 {
   "schema": "nti.evaluation-results/1",
-  "pinned_commit": "b186f60f1e77e57d39c926bc16c52e151f4d9cff (A2/A7 fix; live lookup in the follow-up commit)",
+  "pinned_commit": "b186f60f1e77e57d39c926bc16c52e151f4d9cff (A2/A7 fix; live lookup in 3d3d6e3)",
   "package": "wimse-receiver-evaluation",
   "python": {
     "W1": {

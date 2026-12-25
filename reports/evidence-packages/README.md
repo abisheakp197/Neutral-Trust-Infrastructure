@@ -20,4 +20,4 @@ stated in `wimse-receiver-evaluation/LIMITATIONS.md`.
 
 No email has been sent and nothing has been published or tagged. The A2/A7 fix
 is on `main` in `b186f60f1e77e57d39c926bc16c52e151f4d9cff`; the live-lookup
-change is the follow-up commit on `main`.
+change is `3d3d6e3`.

@@ -1,6 +1,6 @@
 {
   "schema": "nti.evaluation-cases/1",
-  "pinned_commit": "b186f60f1e77e57d39c926bc16c52e151f4d9cff (A2/A7 fix; live lookup in the follow-up commit)",
+  "pinned_commit": "b186f60f1e77e57d39c926bc16c52e151f4d9cff (A2/A7 fix; live lookup in 3d3d6e3)",
   "note": "W1-W5 exercise the WIMSE v3 projection. A0-A9 exercise nti.receipt.pq/7 authorization because the WIMSE v3 projection does not carry a delegation, scope or revocation object. Expected values are the values documented in the source fixture or, for A2 and A7, Steven's receiver interpretation. The A2/A7 freshness rule is now part of the draft and both verifiers: a statement that leaves the grant live at the instant must carry next_update at or after it. A2 and A7 therefore return INCONCLUSIVE/2.",
   "cases": [
     {

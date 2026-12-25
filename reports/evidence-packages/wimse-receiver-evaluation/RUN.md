@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- A checkout of `main` that contains `b186f60f1e77e57d39c926bc16c52e151f4d9cff` and the follow-up live-lookup commit. The A2/A7 fix and refreshed `interop/authorization-v7-vectors/` are in `b186f60`; the live URL option is in the later commit. Use the tree that contains both.
+- A checkout of `main` that contains `b186f60f1e77e57d39c926bc16c52e151f4d9cff` and `3d3d6e3`. The A2/A7 fix and refreshed `interop/authorization-v7-vectors/` are in `b186f60`; the live URL option is in `3d3d6e3`.
 - Python 3.9 or newer. This package was executed with CPython 3.13.15.
 - `nti-conformance` 0.6.0, with `dilithium-py` and `cryptography`.
 - Node 22 or newer for the TypeScript verifier. This package was executed with
