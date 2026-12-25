@@ -850,6 +850,7 @@ def evaluate_v7(
     report.time["authority_state"] = {
         "supplied": evidence.considered,
         "selected_issued_at": evidence.selected_issued_at,
+        "selected_source": getattr(statement, "source", None),
         "conflict": evidence.conflict,
         "not_evidence": evidence.discarded,
     }
@@ -884,6 +885,7 @@ def evaluate_v7(
         report.time["authority_state"] = {
             "supplied": evidence.considered,
             "selected_issued_at": evidence.selected_issued_at,
+            "selected_source": getattr(statement, "source", None),
             "conflict": evidence.conflict,
             "not_evidence": evidence.discarded,
         }

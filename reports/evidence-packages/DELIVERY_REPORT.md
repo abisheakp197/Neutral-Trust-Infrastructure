@@ -1,7 +1,9 @@
 # Delivery report — WIMSE receiver and SynomosAI reciprocal packages
 
-Prepared 2026-12-24. Nothing in this report has been sent, committed, pushed or
-published.
+Prepared 2026-12-24. The A2/A7 fix is on `main` in
+`b186f60f1e77e57d39c926bc16c52e151f4d9cff`; the live-lookup change is the
+follow-up commit on `main`. Nothing in this report has been sent, published or
+tagged.
 
 ## 1. Files created
 
@@ -16,7 +18,7 @@ published.
 | `reports/evidence-packages/wimse-receiver-evaluation/TRUST.md` | Receiver configuration and required external inputs. |
 | `reports/evidence-packages/wimse-receiver-evaluation/RUN.md` | Prerequisites and exact commands. |
 | `reports/evidence-packages/wimse-receiver-evaluation/EXPECTED_RESULTS.md` | Expected/actual table and case notes. |
-| `reports/evidence-packages/wimse-receiver-evaluation/LIMITATIONS.md` | Unresolved cases and nonclaims. |
+| `reports/evidence-packages/wimse-receiver-evaluation/LIMITATIONS.md` | Residual limits and nonclaims. |
 | `reports/evidence-packages/wimse-receiver-evaluation/cases.json` | Machine-readable case definitions. |
 | `reports/evidence-packages/wimse-receiver-evaluation/run_cases.py` | Runs Python and TypeScript on all cases. |
 | `reports/evidence-packages/wimse-receiver-evaluation/fixtures/` | Pinned WIMSE v3 receipts, keys, states, policy, and the selected v7 case directories. |
@@ -36,7 +38,7 @@ published.
 | `reports/evidence-packages/synomosai-reciprocal/results/` | Verifier transcript, signature transcript and variant JSON. |
 | `reports/evidence-packages/synomosai-reciprocal/MANIFEST.sha256` | Checksums for 21 files. |
 
-Unrelated working-tree change: `NTI_独立评估_20261224.html` was already untracked before this task. It was left untouched. Tracked files are now modified by the A2/A7 correction: the draft, both verifier implementations, the v7 vector fixtures, and the TypeScript build output. The only untracked paths are the new `reports/evidence-packages/` directory and that HTML file. Nothing has been committed or pushed.
+Unrelated working-tree change: `NTI_独立评估_20261224.html` was already untracked before this task. It was left untouched and was not committed. The A2/A7 correction is committed in `b186f60`; the live-lookup code and this package update are in the follow-up commit on `main`.
 
 The WIMSE package copies selected canonical inputs; it does not change them.
 The copies were compared with their source files by `diff`. The only added file
@@ -53,7 +55,8 @@ bytes while supplying only that no-revocation statement, without a
 | :--- | :--- |
 | Repository | `https://github.com/abisheakp197/Neutral-Trust-Infrastructure` |
 | Base commit | `6ef2155d59ed1d96e917b869b897fb171b67c89e` |
-| Working tree | The A2/A7 freshness fix, regenerated v7 vectors, rebuilt TypeScript `dist/` and package files are uncommitted on `main`, based on `6ef2155`. No commit was made. |
+| A2/A7 fix | `b186f60f1e77e57d39c926bc16c52e151f4d9cff` on `main` |
+| Live lookup | the follow-up commit after `b186f60` on `main`; adds `--authority-state-url` to both verifiers |
 | Python verifier | `nti-conformance` 0.6.0 |
 | TypeScript verifier | `nti-verify` 0.1.0 |
 | Python | CPython 3.13.15 |
@@ -65,16 +68,16 @@ bytes while supplying only that no-revocation statement, without a
 | Source of v7 cases | `interop/authorization-v7-vectors/` |
 | Source of VATE receipt | `conformance/vate-recovery/` |
 
-The package is pinned to the base commit plus the uncommitted working tree. A
-recipient cannot reproduce the A2/A7 verdicts from `6ef2155` alone: that commit
-contains the old rule. Reproduce from this working tree, or from the later commit
-that carries the fix once it is made.
+The package is pinned to the commits above. A recipient cannot reproduce the
+A2/A7 verdicts from `6ef2155` alone: that commit contains the old rule. Check out
+`b186f60` or later on `main`; the live-lookup commands need the follow-up
+commit.
 
 ## 3. Checksums
 
 | Package | Manifest | SHA-256 of manifest | Files covered |
 | :--- | :--- | :--- | :--- |
-| WIMSE receiver | `reports/evidence-packages/wimse-receiver-evaluation/MANIFEST.sha256` | `b51180a356d787926b08d662cbfca0ea713b48df352c71f720ed2ce8c3df75e5` | 85 |
+| WIMSE receiver | `reports/evidence-packages/wimse-receiver-evaluation/MANIFEST.sha256` | `cb63eb6f3b9379316e07b64c95c39b6904026ab849a381e212a8e26078801e14` | 85 |
 | SynomosAI reciprocal | `reports/evidence-packages/synomosai-reciprocal/MANIFEST.sha256` | `ed2365ed177f3ad137d84bedb2dbb7b916ac111c66ce2d963238f35c96824a3a` | 21 |
 
 Both manifests verify with:
@@ -121,9 +124,13 @@ Result:
 - Runner exit code: `0`.
 
 The additional Python tests in `packages/nti-conformance/tests` also pass
-(335 tests), including the new freshness regressions. The TypeScript suite
-passes (97 tests, one skipped when no Python verifier is on PATH), including a
-new `test/authorization-v7.test.ts`.
+(343 tests), including the freshness regressions and eight live-lookup tests.
+The TypeScript suite passes (102 tests; the parity test is skipped when no
+Python verifier is on PATH, and with `NTI_PYTHON_VERIFIER` set the run is
+102/102 with no skips), including `test/authorization-v7.test.ts` and
+`test/authority-state-lookup.test.ts`. The documented local HTTP commands were
+executed for both verifiers: Python and TypeScript each returned PASS/0 and
+recorded the URL as the selected statement's source.
 
 Measured results:
 
@@ -178,14 +185,17 @@ schema, because `nti-verify-ts` does not implement that schema.
 
 ## 5. Missing evidence and residual limits
 
-1. **A2/A7 — fixed in the working tree.** The defect was a shared rule: a
-   no-revocation statement with no `next_update` was read as current. The draft
-   now clarifies that a statement leaving the grant live at the instant must
-   carry `next_update`; a statement recording a revocation at or before the
-   instant may omit it. Both Python and TypeScript now return INCONCLUSIVE/2
-   when the receiver holds only the historical no-revocation statement, and A0
-   still returns PASS/0 with a current statement. Residual: the receiver still
-   supplies the state, and `next_update` bounds it; no live lookup is performed.
+1. **A2/A7 — fixed in `b186f60`; live lookup added in the follow-up commit.**
+   The defect was a shared rule: a no-revocation statement with no `next_update`
+   was read as current. The draft now clarifies that a statement leaving the
+   grant live at the instant must carry `next_update`; a statement recording a
+   revocation at or before the instant may omit it. Both Python and TypeScript
+   now return INCONCLUSIVE/2 when the receiver holds only the historical
+   no-revocation statement, and A0 still returns PASS/0 with a current
+   statement. The CLIs now accept `--authority-state-url`; the fetched object
+   goes through the same signature, binding, timeliness and freshness checks.
+   Residual: one fetch is not an append-only proof, and `next_update` still
+   bounds it. This does not establish that no later statement exists.
 2. **A3 is not a literal expiry-at-receipt case.** It proves that a delegation
    link cannot outlive its parent grant. No fixture tests a link that expires
    between issuance and arrival. A4 covers revocation before the action.
@@ -205,14 +215,14 @@ schema, because `nti-verify-ts` does not implement that schema.
 
 | Person | Request | Package | Tests run | Missing / unresolved | Ready to send |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Larry | Pinned, checksummed, reproducible receiver evaluation with exact bytes, expected verdicts, verifier commit, trust configuration and a case table | `reports/evidence-packages/wimse-receiver-evaluation/` | 15 cases, Python and TypeScript; 15 match, 0 mismatches; manifest regenerated | A3 is lifetime not literal expiry; no third-party run; fix is uncommitted | **Yes as an evaluation package**, with the base commit and uncommitted working tree stated. This report does not establish that a separate Larry-specific case list exists in the repository; none was found. |
-| Steven | Four authorization scenarios with the stated receiver interpretations | Same | A0–A9, both verifiers; A2/A7 now INCONCLUSIVE/2 | A3 is partial; WIMSE v3 itself does not implement authorization; no live lookup | **Yes as an evaluation package.** It answers the scenarios it can and states the residual offline-freshness limit. It is not a completed conformance result and must not be described as one. |
+| Larry | Pinned, checksummed, reproducible receiver evaluation with exact bytes, expected verdicts, verifier commit, trust configuration and a case table | `reports/evidence-packages/wimse-receiver-evaluation/` | 15 cases, Python and TypeScript; 15 match, 0 mismatches; manifest regenerated; live HTTP lookup PASS/0 in both | A3 is lifetime not literal expiry; no third-party run; a single fetch is not an append-only proof | **Yes as an evaluation package**, with the commits stated. This report does not establish that a separate Larry-specific case list exists in the repository; none was found. |
+| Steven | Four authorization scenarios with the stated receiver interpretations | Same | A0–A9, both verifiers; A2/A7 now INCONCLUSIVE/2; live lookup PASS/0 | A3 is partial; WIMSE v3 itself does not implement authorization; one fetch is not an append-only proof | **Yes as an evaluation package.** It answers the scenarios it can and states the residual single-fetch limit. It is not a completed conformance result and must not be described as one. |
 | Xinghua | NTI side of the VATE proof-order exchange | `reports/evidence-packages/synomosai-reciprocal/` | 7 variants, VATE verifier, cryptography signature check; all match; 21/21 manifest | `uibc-core` not run; OpenSSL dependency; no TypeScript VATE path | **Yes, as the NTI half only.** It is ready to share with the boundary stated. |
 
 The WIMSE package now matches the supplied interpretation on A2/A7 without
 changing the signed receipt bytes. It remains an evaluation package, not a
-conformance certificate, and the residual offline-freshness limit is still
-stated rather than hidden.
+conformance certificate, and the residual single-fetch limit is still stated
+rather than hidden.
 
 ## 7. Proposed email
 
@@ -230,9 +240,8 @@ I have prepared a small, pinned receiver-evaluation package for NTI and would
 like to ask for a short slot to have it evaluated independently.
 
 The package is prepared in the repository at
-`reports/evidence-packages/wimse-receiver-evaluation/`. It is not yet published
-in a commit, so I can send the package and its manifest directly rather than
-link to a path that is not live.
+`reports/evidence-packages/wimse-receiver-evaluation/`. The A2/A7 fix is on
+`main` in `b186f60`; the live-lookup change is the follow-up commit on `main`.
 
 It contains the exact receipt bytes, the receiver trust inputs, Python and
 TypeScript commands, SHA-256 checksums, and a case table with expected and
@@ -261,6 +270,7 @@ Abisheak
 ```
 
 For Xinghua, the separate package is at
-`reports/evidence-packages/synomosai-reciprocal/`. It is also not yet published.
+`reports/evidence-packages/synomosai-reciprocal/`. It is in the same repository
+commit; no release tag has been created.
 
 No email to Xinghua has been sent either.

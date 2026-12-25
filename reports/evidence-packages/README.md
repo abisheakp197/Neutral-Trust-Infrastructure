@@ -14,7 +14,10 @@ is an adoption, certification, endorsement, standards approval, or company
 integration claim.
 
 Read `DELIVERY_REPORT.md` for the test record, exact pins, checksums and
-readiness assessment. The A2/A7 mismatch is closed; the residual
-offline-freshness limit is stated in `wimse-receiver-evaluation/LIMITATIONS.md`.
+readiness assessment. The A2/A7 mismatch is closed and the receiver can fetch
+authority state with `--authority-state-url`; the residual single-fetch limit is
+stated in `wimse-receiver-evaluation/LIMITATIONS.md`.
 
-No email has been sent, no commit has been made, and nothing has been pushed.
+No email has been sent and nothing has been published or tagged. The A2/A7 fix
+is on `main` in `b186f60f1e77e57d39c926bc16c52e151f4d9cff`; the live-lookup
+change is the follow-up commit on `main`.

@@ -57,6 +57,10 @@ A9   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
 mismatches=0 errors=0
 ```
 
+The 15-case runner reads authority-state files. `RUN.md` also has a separate
+live-lookup check that fetches A0's statement over HTTP; it is a transport
+check, not an additional case, and it returned PASS/0 in both verifiers.
+
 ## The four requested scenarios
 
 | Requested scenario | Cases | What the receiver actually does |
@@ -101,7 +105,8 @@ both implementations.
 | :--- | :--- |
 | Repository | `https://github.com/abisheakp197/Neutral-Trust-Infrastructure` |
 | Base commit | `6ef2155d59ed1d96e917b869b897fb171b67c89e` |
-| Working tree | The A2/A7 freshness fix and refreshed vectors are uncommitted on `main`. The package is built from this working tree; no commit was made. |
+| A2/A7 fix | `b186f60f1e77e57d39c926bc16c52e151f4d9cff` on `main` |
+| Live lookup | the follow-up commit after `b186f60` on `main`; it adds `--authority-state-url` to both verifiers |
 | Python verifier | `nti-conformance` 0.6.0, `python -m nti_conformance.cli` |
 | TypeScript verifier | `nti-verify` 0.1.0, `node packages/nti-verify-ts/src/cli.ts` |
 | Python used here | CPython 3.13.15 |
@@ -114,13 +119,14 @@ both implementations.
 - It does not establish that the producer's decision was right. It establishes
   what the receiver can check from the supplied evidence.
 - It does not establish independent third-party validation. All runs in this
-  package were performed on the NTI working tree by the NTI maintainer. The
+  package were performed on this repository tree by the NTI maintainer. The
   Python and TypeScript implementations were written by the same author; they
   share no code, but that is implementation diversity, not an external review.
-- It does not establish that a live authority-state lookup was performed. The
-  current state is still supplied by the receiver; `next_update` bounds how long
-  the receiver may read it, and `LIMITATIONS.md` says what remains outside the
-  package.
+- It does not establish that a third party validated the verifier, the endpoint
+  or the authority. The live lookup path is exercised against a local HTTP
+  server; that is a transport test, not an external review. `next_update` still
+  bounds how long a fetched statement may be read, and `LIMITATIONS.md` says what
+  remains outside the package.
 
 ## Files
 
@@ -134,5 +140,5 @@ both implementations.
 | `LIMITATIONS.md` | Residual limits and nonclaims. |
 | `cases.json` | Machine-readable case definitions. |
 | `run_cases.py` | Executes both verifiers and records actual results. |
-| `results/` | Generated reports from the run on this working tree. |
+| `results/` | Generated reports from the run on this tree. |
 | `MANIFEST.sha256` | Checksums for every package file. |

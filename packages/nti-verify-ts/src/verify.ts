@@ -493,6 +493,8 @@ interface Options {
   snapshotDocument?: unknown;
   /** More than one statement about the same grant; each is loaded and verified. */
   snapshotDocuments?: unknown[];
+  /** Provenance labels for `snapshotDocument`/`snapshotDocuments`, in the same order. */
+  snapshotSources?: (string | null)[];
   policy?: string;
   evaluateAt?: string;
   signerKeyId?: string;
@@ -777,7 +779,10 @@ function finishAuthorization(
     signatureVerifies(alg, key, sigHex, message);
   const documents =
     options.snapshotDocuments ?? (options.snapshotDocument === undefined ? [] : [options.snapshotDocument]);
-  const snapshots = documents.map((document) => loadSnapshot(document, keys, verifySignature));
+  const sources = options.snapshotSources ?? [];
+  const snapshots = documents.map((document, index) =>
+    loadSnapshot(document, keys, verifySignature, sources[index] ?? null),
+  );
   for (const loaded of snapshots) {
     if (!loaded.verified) {
       checks.authority.notes.push(`authority state is not verified and was not read as evidence: ${loaded.why}`);

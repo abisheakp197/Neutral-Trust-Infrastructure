@@ -32,14 +32,14 @@ Required external inputs for a real decision:
 | Accepted signers | `keyring.json` | The receiver configured the authorizer and delegation keys. The key id is checked against the key material. |
 | Receiver policy | `policy.json` | The receiver holds the policy document the receipt names by digest. It decides the evaluation instant, delegation depth, revocation-evidence requirement and unknown-scope handling. |
 | Admission | `admission.json` | The receiver decides which authorizers it admits and which dimensions it requires. |
-| Current authority state | `authority-state*.json` | The statement must be signed by the authority, bound to the grant, and current for the question. A statement that leaves the grant live at the instant must carry `next_update` at or after that instant. It is an input from outside the issuer's receipt. |
+| Current authority state | `authority-state*.json` or `--authority-state-url URL` | The statement must be signed by the authority, bound to the grant, and current for the question. A statement that leaves the grant live at the instant must carry `next_update` at or after that instant. A fetched statement is checked exactly like a file; the HTTP response is transport, not evidence. |
 | Evaluation instant | derived from policy | `authority-at-execution` uses `observed_status.recorded_at`; `authority-at-acceptance` requires an acceptance record; `authority-at-instant` requires `--evaluate-at`. |
 
 Required external inputs for a real decision:
 
 - the producer public key and expected key id;
 - the receiver's keyring, policy and admission document;
-- a current, signed authority-state statement for the grant;
+- a current, signed authority-state statement for the grant, supplied as a file or fetched over HTTP(S);
 - an evaluation instant, either from the receiver policy or supplied explicitly.
 
 ## The four interpretations, mapped to inputs

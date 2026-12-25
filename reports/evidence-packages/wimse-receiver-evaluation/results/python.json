@@ -860,6 +860,7 @@
           "authority_state": {
             "supplied": 1,
             "selected_issued_at": "2027-05-01T18:00:00Z",
+            "selected_source": "authority-state.json",
             "conflict": null,
             "not_evidence": []
           }
@@ -1080,6 +1081,7 @@
           "authority_state": {
             "supplied": 1,
             "selected_issued_at": "2027-05-01T18:00:00Z",
+            "selected_source": "authority-state.json",
             "conflict": null,
             "not_evidence": []
           }
@@ -1291,6 +1293,7 @@
           "authority_state": {
             "supplied": 1,
             "selected_issued_at": null,
+            "selected_source": null,
             "conflict": null,
             "not_evidence": [
               "statement[0] leaves the grant live at 2027-05-01T09:59:30Z and carries no next_update: without it, the statement does not claim to describe the present"
@@ -1505,6 +1508,7 @@
           "authority_state": {
             "supplied": 1,
             "selected_issued_at": "2027-05-01T18:00:00Z",
+            "selected_source": "authority-state.json",
             "conflict": null,
             "not_evidence": []
           }
@@ -1725,6 +1729,7 @@
           "authority_state": {
             "supplied": 1,
             "selected_issued_at": "2027-05-01T18:00:00Z",
+            "selected_source": "authority-state.json",
             "conflict": null,
             "not_evidence": []
           }
@@ -1935,6 +1940,7 @@
           "authority_state": {
             "supplied": 1,
             "selected_issued_at": "2027-05-01T18:00:00Z",
+            "selected_source": "authority-state.json",
             "conflict": null,
             "not_evidence": []
           }
@@ -2144,6 +2150,7 @@
           "authority_state": {
             "supplied": 0,
             "selected_issued_at": null,
+            "selected_source": null,
             "conflict": null,
             "not_evidence": []
           }
@@ -2355,6 +2362,7 @@
           "authority_state": {
             "supplied": 1,
             "selected_issued_at": null,
+            "selected_source": null,
             "conflict": null,
             "not_evidence": [
               "statement[0] leaves the grant live at 2027-05-01T09:59:30Z and carries no next_update: without it, the statement does not claim to describe the present"
@@ -2580,6 +2588,7 @@
           "authority_state": {
             "supplied": 2,
             "selected_issued_at": "2027-05-01T19:00:00Z",
+            "selected_source": "authority-state-1.json",
             "conflict": null,
             "not_evidence": [
               "statement[0] leaves the grant live at 2027-05-01T09:59:30Z and carries no next_update: without it, the statement does not claim to describe the present"
@@ -2772,6 +2781,7 @@
           "authority_state": {
             "supplied": 0,
             "selected_issued_at": null,
+            "selected_source": null,
             "conflict": null,
             "not_evidence": []
           }

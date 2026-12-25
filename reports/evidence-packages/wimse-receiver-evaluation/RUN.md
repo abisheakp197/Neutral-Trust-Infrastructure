@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- The repository working tree based on `6ef2155d59ed1d96e917b869b897fb171b67c89e`, including the uncommitted A2/A7 freshness fix and the refreshed `interop/authorization-v7-vectors/`. The fix is not committed; use the working tree this package was built from.
+- A checkout of `main` that contains `b186f60f1e77e57d39c926bc16c52e151f4d9cff` and the follow-up live-lookup commit. The A2/A7 fix and refreshed `interop/authorization-v7-vectors/` are in `b186f60`; the live URL option is in the later commit. Use the tree that contains both.
 - Python 3.9 or newer. This package was executed with CPython 3.13.15.
 - `nti-conformance` 0.6.0, with `dilithium-py` and `cryptography`.
 - Node 22 or newer for the TypeScript verifier. This package was executed with
@@ -88,6 +88,51 @@ $PYTHON -m nti_conformance.cli \
 ```
 
 Expected: `FAIL`, exit `1`, `revocation_status: contradicted`.
+
+### Live authority-state lookup, A0
+
+The verifier can fetch the statement at verification time instead of reading a
+local file. The response is still schema-checked, signature-checked and
+bound to the grant; the HTTP status is not evidence.
+
+```bash
+REPO=$(git rev-parse --show-toplevel)
+cd "$REPO/reports/evidence-packages/wimse-receiver-evaluation/fixtures/authorization-v7/01-established"
+PYTHON="$REPO/.venv/bin/python"
+$PYTHON -m http.server 8765 --bind 127.0.0.1 &
+SERVER=$!
+trap 'kill $SERVER' EXIT
+
+$PYTHON -m nti_conformance.cli \
+  --receipt receipt.json \
+  --public-key receipt.pub \
+  --keyring keyring.json \
+  --policy-file policy.json \
+  --admission admission.json \
+  --signer-key-id sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf \
+  --authority-state-url http://127.0.0.1:8765/authority-state.json \
+  --require-authorized-execution --json
+```
+
+Expected: `"final_verdict": "PASS"`, exit `0`, and
+`claims.time.authority_state.selected_source` equal to the URL above. The same
+option exists in TypeScript:
+
+```bash
+node "$REPO/packages/nti-verify-ts/src/cli.ts" receipt.json \
+  --key receipt.pub \
+  --keyring keyring.json \
+  --policy-file policy.json \
+  --admission admission.json \
+  --signer-key-id sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf \
+  --authority-state-url http://127.0.0.1:8765/authority-state.json \
+  --require-authorized-execution
+```
+
+Expected: `verdict: PASS`, exit `0`. A failed fetch is INCONCLUSIVE, not a
+usage error; the `--authority-state-timeout` and `--authority-state-max-bytes`
+options bound the request. Neither verifier treats a successful HTTP response as
+verified evidence without the signed statement checks.
 
 ### The same signed bytes, A2
 

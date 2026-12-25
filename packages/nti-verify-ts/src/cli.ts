@@ -7,6 +7,13 @@
  */
 
 import { readFileSync } from "node:fs";
+import {
+  AuthorityStateLookupError,
+  DEFAULT_LOOKUP_MAX_BYTES,
+  DEFAULT_LOOKUP_TIMEOUT_MS,
+  InvalidAuthorityStateUrl,
+  fetchAuthorityStateText,
+} from "./authority-state-lookup.ts";
 import { parseStrict } from "./json-strict.ts";
 import { sha256Hex } from "./merkle.ts";
 import { parseInstant } from "./authorization.ts";
@@ -19,7 +26,7 @@ function usage(message?: string): never {
       "       [--profile nti.wimse.interop/3] [--max-status-age 300]\n" +
       "       [--mode local|high-assurance] [--trust-store file] [--anchor-state file] [--json]\n" +
       "       [--keyring file] [--authorizer-key hex|file] [--policy-file file]\n" +
-      "       [--admission file] [--authority-state file]...\n" +
+      "       [--admission file] [--authority-state file]... [--authority-state-url URL]...\n" +
       "       [--policy NAME] [--evaluate-at RFC3339] [--signer-key-id sha256:...]\n" +
       "       [--expected-payload-hash sha256:...] [--max-delegation-depth N]\n" +
       "       [--require-authorized-execution]\n" +
@@ -53,7 +60,7 @@ function readJsonFile(path: string): string {
   }
 }
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
   const positional: string[] = [];
   let key: string | undefined;
   let profile: string | undefined;
@@ -66,11 +73,14 @@ function main(argv: string[]): number {
   let policyFile: string | undefined;
   let admission: string | undefined;
   const authorityStates: string[] = [];
+  const authorityStateUrls: string[] = [];
   let policy: string | undefined;
   let evaluateAt: string | undefined;
   let signerKeyId: string | undefined;
   let expectedPayloadHash: string | undefined;
   let maxDepth: number | undefined;
+  let authorityStateTimeoutMs = DEFAULT_LOOKUP_TIMEOUT_MS;
+  let authorityStateMaxBytes = DEFAULT_LOOKUP_MAX_BYTES;
   let requireAuthorizedExecution = false;
   let json = false;
 
@@ -118,6 +128,21 @@ function main(argv: string[]): number {
         // Repeatable: a receiver may hold several statements about one grant,
         // and the verifier says which one it read.
         authorityStates.push(next());
+        break;
+      case "--authority-state-url":
+        authorityStateUrls.push(next());
+        break;
+      case "--authority-state-timeout":
+        authorityStateTimeoutMs = Number(next()) * 1000;
+        if (!Number.isFinite(authorityStateTimeoutMs) || authorityStateTimeoutMs <= 0) {
+          usage("--authority-state-timeout needs a positive number of seconds");
+        }
+        break;
+      case "--authority-state-max-bytes":
+        authorityStateMaxBytes = Number(next());
+        if (!Number.isInteger(authorityStateMaxBytes) || authorityStateMaxBytes <= 0) {
+          usage("--authority-state-max-bytes needs a positive integer");
+        }
         break;
       case "--policy":
         policy = next();
@@ -174,10 +199,32 @@ function main(argv: string[]): number {
   }
   if (policyFile) options.policyDocument = parseStrict(readJsonFile(policyFile)) as never;
   if (admission) options.admission = parseStrict(readJsonFile(admission)) as never;
-  if (authorityStates.length === 1) options.snapshotDocument = parseStrict(readJsonFile(authorityStates[0]!));
-  if (authorityStates.length > 1) {
-    options.snapshotDocuments = authorityStates.map((path) => parseStrict(readJsonFile(path)));
+  const authorityStateText = authorityStates.map((path) => readJsonFile(path));
+  const authorityStateSources: string[] = [...authorityStates];
+  for (const url of authorityStateUrls) {
+    try {
+      authorityStateText.push(
+        await fetchAuthorityStateText(url, {
+          timeoutMs: authorityStateTimeoutMs,
+          maxBytes: authorityStateMaxBytes,
+        }),
+      );
+      authorityStateSources.push(url);
+    } catch (error) {
+      if (error instanceof InvalidAuthorityStateUrl) {
+        usage(`${url}: ${error.message}`);
+      }
+      if (error instanceof AuthorityStateLookupError) {
+        process.stderr.write(`nti-verify: authority state URL ${url} was not read: ${error.message}\n`);
+        continue;
+      }
+      throw error;
+    }
   }
+  const authorityStateDocuments = authorityStateText.map((text) => parseStrict(text));
+  if (authorityStateDocuments.length === 1) options.snapshotDocument = authorityStateDocuments[0];
+  if (authorityStateDocuments.length > 1) options.snapshotDocuments = authorityStateDocuments;
+  options.snapshotSources = authorityStateSources;
   if (policy) options.policy = policy;
   if (evaluateAt) {
     // A mistyped instant is a usage error, not an absent one: reading it as
@@ -226,4 +273,4 @@ function main(argv: string[]): number {
   }
 }
 
-process.exit(main(process.argv.slice(2)));
+process.exitCode = await main(process.argv.slice(2));

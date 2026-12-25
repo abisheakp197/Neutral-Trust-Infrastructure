@@ -92,6 +92,8 @@ export interface Snapshot {
   signerKeyId: string | null;
   /** When it stops describing the present. Absent is not a freshness claim. */
   nextUpdate: Date | null;
+  /** Where the bytes came from: audit provenance, not part of the signed statement. */
+  source?: string | null;
 }
 
 export interface Inputs {
@@ -217,6 +219,7 @@ export function loadSnapshot(
   document: unknown,
   keys: Record<string, Uint8Array>,
   verifier: Inputs["verifier"],
+  source: string | null = null,
 ): Snapshot {
   const root = obj(document);
   const snapshot: Snapshot = {
@@ -227,6 +230,7 @@ export function loadSnapshot(
     why: "",
     signerKeyId: text(obj(root.signature).key_id) ?? null,
     nextUpdate: parseInstant(root.next_update),
+    source,
   };
   if (root.schema !== AUTHORITY_STATE_SCHEMA) {
     snapshot.why = `authority state declares schema ${show(root.schema)}, expected ${AUTHORITY_STATE_SCHEMA}`;
@@ -1039,6 +1043,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
       authority_state: {
         supplied: evidence.considered,
         selected_issued_at: snapshot?.issuedAt ? fmt(snapshot.issuedAt) : null,
+        selected_source: snapshot?.source ?? null,
         conflict: evidence.conflict,
         not_evidence: evidence.discarded,
       },

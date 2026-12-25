@@ -1,10 +1,10 @@
 # Fixtures and exact input bytes
 
-All inputs are copied from the NTI repository working tree based on commit
-`6ef2155d59ed1d96e917b869b897fb171b67c89e`. The A2/A7 freshness fix and the
-regenerated v7 vectors are uncommitted; the copies are byte-identical to the
-source files in this working tree. The source path is listed so a reader can
-compare them with `diff`, not `git show`, until the fix is committed.
+All inputs are copied from the NTI repository at commit
+`b186f60f1e77e57d39c926bc16c52e151f4d9cff`, which contains the A2/A7 freshness
+fix and the regenerated v7 vectors. The copies are byte-identical to the source
+files at that commit. The source path is listed so a reader can compare them with
+`diff` or `git show`.
 
 `MANIFEST.sha256` covers every file in this package except itself.
 

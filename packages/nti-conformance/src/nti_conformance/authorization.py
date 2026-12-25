@@ -713,20 +713,29 @@ class AuthorityState:
     # absent next_update is not a freshness claim. A statement recording a
     # revocation at or before the instant may omit it.
     next_update: datetime | None = None
+    # Where the bytes came from. This is provenance for the receiver's record,
+    # not part of the signed statement and never part of the trust decision.
+    source: str | None = None
 
 
-def load_authority_state(path, verifier, public_key: bytes | None, keys: dict | None = None) -> AuthorityState:
-    """Read and check a snapshot. Never raises on a bad one: it says why instead."""
-    import json
-    from pathlib import Path
-
-    document = json.loads(Path(path).read_text(encoding="utf-8"))
+def load_authority_state_document(
+    document: dict,
+    verifier,
+    public_key: bytes | None,
+    keys: dict | None = None,
+    *,
+    source: str | None = None,
+) -> AuthorityState:
+    """Check a parsed authority-state document. Never raises on a bad one."""
     if not isinstance(document, dict):
-        return AuthorityState({}, None, None, None, None, None, False, "authority state is not an object")
+        return AuthorityState(
+            {}, None, None, None, None, None, False, "authority state is not an object", source=source
+        )
     if document.get("schema") != AUTHORITY_STATE_SCHEMA:
         return AuthorityState(
             document, None, None, None, None, document.get("authorizer_id"), False,
             f"authority state declares schema {document.get('schema')!r}, expected {AUTHORITY_STATE_SCHEMA}",
+            source=source,
         )
     state = AuthorityState(
         document=document,
@@ -741,6 +750,7 @@ def load_authority_state(path, verifier, public_key: bytes | None, keys: dict | 
         if isinstance(document.get("signature"), dict)
         else None,
         next_update=parse_instant(document.get("next_update")),
+        source=source,
     )
     signature = document.get("signature") if isinstance(document.get("signature"), dict) else {}
     if public_key is None and keys:
@@ -756,3 +766,12 @@ def load_authority_state(path, verifier, public_key: bytes | None, keys: dict | 
     else:
         state.why = "signature does not verify under the supplied key"
     return state
+
+
+def load_authority_state(path, verifier, public_key: bytes | None, keys: dict | None = None) -> AuthorityState:
+    """Read and check a snapshot from a file. Never raises on a bad one."""
+    import json
+    from pathlib import Path
+
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    return load_authority_state_document(document, verifier, public_key, keys, source=str(path))

@@ -127,7 +127,12 @@ records a revocation at or before the instant may omit it. Both implementations
 return INCONCLUSIVE/2 for A2/A7 and PASS/0 for A0, and the runner reports
 `mismatches=0 errors=0`.
 
-This closes the reported behaviour, not the general offline problem. The
-receiver still supplies the state; `next_update` bounds how long that statement
-may be read, but it does not prove that no later statement exists. That residual
-is stated in `LIMITATIONS.md`.
+This closes the reported behavior and the manual-file-only limitation: the CLI
+can fetch the statement with `--authority-state-url`, and the fetched bytes go
+through the same signature, binding, timeliness and freshness checks. A live
+transport run against a local HTTP server is expected to return A0's PASS/0 and
+to record the URL in `claims.time.authority_state.selected_source`.
+
+A single fetch is not an append-only proof. `next_update` still bounds how long
+the fetched statement may be read, and an endpoint can serve an old but valid
+statement inside that bound. That residual is stated in `LIMITATIONS.md`.

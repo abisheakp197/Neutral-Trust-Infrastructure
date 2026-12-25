@@ -47,5 +47,5 @@ certification, or standards-approval proposal.
 
 `EXPECTED_RESULTS.md` gives the case table. `FIXTURES.md` gives the exact bytes
 and hashes. `TRUST.md` gives the receiver configuration and input ownership.
-`RUN.md` gives the commands. `LIMITATIONS.md` records the residual
-offline-freshness limit after the A2/A7 correction.
+`RUN.md` gives the commands. `LIMITATIONS.md` records the residual single-fetch
+freshness limit after the A2/A7 correction and the live-lookup addition.

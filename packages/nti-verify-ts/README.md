@@ -100,6 +100,12 @@ node src/cli.ts receipt.json --key issuer.pub
 node src/cli.ts receipt.json --key issuer.pub --json
 ```
 
+For `/7` authorization evidence, `--authority-state file` may be repeated, and
+`--authority-state-url URL` fetches a statement at verification time. The fetched
+object is checked by the same signature and binding rules as a file; the HTTP
+response is not evidence by itself. A failed fetch is an evidence gap, not a
+usage error.
+
 `src/cli.ts` is the `bin` entry, so an installed copy answers to `nti-verify`.
 
 | Exit | Meaning |

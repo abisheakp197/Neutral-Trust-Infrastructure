@@ -515,6 +515,16 @@ does not pin the bytes -- which is why it requires the signing key to be the key
 the grant itself names, and why `next_update` exists: a statement that is never
 refreshed is a statement that can be replayed.
 
+A statement may be supplied as a file or fetched by the receiver from an
+HTTP(S) endpoint at verification time. A fetch is transport, not evidence: the
+fetched object is subjected to the same signature, binding, timeliness and
+currency checks as a file. Fetching reduces the interval between publication and
+reading, but a single response does not prove that no later statement was
+published after it; the signed `next_update` remains the bound on how long the
+response may be read. Proving that no later statement exists requires an
+append-only publication or a trusted freshness service, which is outside this
+document.
+
 A statement issued before the instant cannot say what was true at it, however
 correctly it is signed. A statement that verifies but binds to something other
 than the grant is a statement about something else, and a verifier that reads it

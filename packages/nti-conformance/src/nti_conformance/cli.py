@@ -15,6 +15,13 @@ from . import anchor as anchor_policy
 from . import authorization as authz
 from . import authorization_v7 as authz_v7
 from . import jcs
+from .authority_state_lookup import (
+    DEFAULT_MAX_BYTES,
+    DEFAULT_TIMEOUT_SECONDS,
+    AuthorityStateLookupError,
+    InvalidAuthorityStateURL,
+    fetch_authority_state,
+)
 from .canonical import (
     LEAF_PREFIX,
     NODE_PREFIX,
@@ -1228,6 +1235,27 @@ def main(argv: list[str] | None = None) -> int:
         "repeat it to supply several statements about the same grant",
     )
     parser.add_argument(
+        "--authority-state-url",
+        metavar="URL",
+        action="append",
+        help="fetch a signed authority-state statement from an HTTP(S) endpoint at verification "
+        "time; repeat it to read several endpoints",
+    )
+    parser.add_argument(
+        "--authority-state-timeout",
+        metavar="SECONDS",
+        type=float,
+        default=DEFAULT_TIMEOUT_SECONDS,
+        help=f"timeout for --authority-state-url (default: {DEFAULT_TIMEOUT_SECONDS:g})",
+    )
+    parser.add_argument(
+        "--authority-state-max-bytes",
+        metavar="N",
+        type=int,
+        default=DEFAULT_MAX_BYTES,
+        help=f"maximum response size for --authority-state-url (default: {DEFAULT_MAX_BYTES})",
+    )
+    parser.add_argument(
         "--authorizer-key",
         metavar="KEY",
         help="public key of the authority's signer, for the authority block and the authority state: "
@@ -1347,27 +1375,44 @@ def main(argv: list[str] | None = None) -> int:
     elif authorizer_key is not None:
         keys.setdefault("sha256:" + authz.sha256_hex(authorizer_key), authorizer_key)
 
-    if args.authority_state:
-        authority_state = []
-        for path in args.authority_state:
-            try:
-                loaded = authz.load_authority_state(
-                    path,
-                    lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body),
-                    authorizer_key,
-                    keys,
-                )
-            except (OSError, json.JSONDecodeError) as exc:
-                print(f"error: {path}: {exc}", file=sys.stderr)
-                return EXIT_USAGE
-            if not loaded.verified:
-                # An unverified snapshot is not evidence, and treating it as if it
-                # were would be the exact failure this file exists to avoid.
-                print(f"note: authority state {path} is not verified: {loaded.why}", file=sys.stderr)
-                continue
-            authority_state.append(loaded)
-        if not authority_state:
-            authority_state = None
+    verifier = lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body)
+    authority_state = []
+    for path in args.authority_state or ():
+        try:
+            loaded = authz.load_authority_state(path, verifier, authorizer_key, keys)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"error: {path}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        if not loaded.verified:
+            # An unverified snapshot is not evidence, and treating it as if it
+            # were would be the exact failure this file exists to avoid.
+            print(f"note: authority state {path} is not verified: {loaded.why}", file=sys.stderr)
+            continue
+        authority_state.append(loaded)
+    for url in args.authority_state_url or ():
+        try:
+            document = fetch_authority_state(
+                url,
+                timeout=args.authority_state_timeout,
+                max_bytes=args.authority_state_max_bytes,
+            )
+        except InvalidAuthorityStateURL as exc:
+            print(f"error: {url}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        except AuthorityStateLookupError as exc:
+            # A live lookup that cannot be made is an evidence gap, not a
+            # malformed invocation. The verifier must be allowed to say so.
+            print(f"note: authority state URL {url} was not read: {exc}", file=sys.stderr)
+            continue
+        loaded = authz.load_authority_state_document(
+            document, verifier, authorizer_key, keys, source=url
+        )
+        if not loaded.verified:
+            print(f"note: authority state URL {url} is not verified: {loaded.why}", file=sys.stderr)
+            continue
+        authority_state.append(loaded)
+    if not authority_state:
+        authority_state = None
     if args.policy == authz.POLICY_INSTANT and not args.evaluate_at:
         print(
             "error: --policy authority-at-instant needs --evaluate-at: the instant is the whole "

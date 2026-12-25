@@ -28,12 +28,22 @@ implementations; A0, which supplies a statement with
 `next_update=2027-05-01T19:00:00Z`, still returns PASS/0. The runner reports
 `mismatches=0 errors=0`.
 
-**Residual:** this closes the reported behaviour, not the general offline
-problem. The receiver still supplies the authority state. `next_update` bounds
-how long the statement may be read; it does not prove that no later statement
-exists. A live authority-state lookup or an append-only feed would be needed to
-establish that no revocation has been published since the statement's
-`next_update`. Neither is in this package.
+**Live lookup added.** The CLI now accepts `--authority-state-url` (repeatable)
+and fetches the statement at verification time. The fetch is transport only:
+the response goes through the same schema, signature, grant-binding, timeliness
+and `next_update` checks as a file, and the selected statement's source is
+recorded under `claims.time.authority_state.selected_source`. A failed fetch is
+an evidence gap and produces INCONCLUSIVE, not a usage error.
+
+**Residual:** this closes the reported behaviour and the manual-file-only
+limitation, not the general freshness problem. A single fetched statement still
+does not prove that no later statement was published after it. `next_update`
+bounds how long the response may be read, and the endpoint could serve an old
+but still-valid statement inside that bound. Proving absence of a later
+statement needs an append-only publication or a trusted freshness service.
+Neither is in this package. The transport is covered by local HTTP tests; the
+package does not establish that a third party validated the endpoint or the
+verifier.
 
 ## 2. A3 is not a literal "expired at receipt time" case
 
@@ -83,7 +93,7 @@ cannot do is prove that a document the receiver never saw does not exist.
 
 ## 5. No independent third-party validation
 
-Every run in this package was executed on the NTI working tree by the NTI
+Every run in this package was executed on this repository tree by the NTI
 maintainer. The Python and TypeScript verifiers were written by the same author
 from the same rule set. They share no code, but that is implementation
 diversity, not an independent review. Larry, Steven, the WIMSE chairs and
