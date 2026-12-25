@@ -1,3 +1,9 @@
+> **Superseded 2026-12-24.** The authoritative readiness report is
+> [`../DELIVERY_READINESS.md`](../DELIVERY_READINESS.md). This 2026-12-15 board is retained as
+> history. Its participant names, "runnable here" column, test counts and
+> `recompute.py` transcript no longer describe the tree; do not use it as delivery
+> instructions.
+
 # Delivery readiness
 
 Prepared 2026-12-15. Seven packages, one per participant, each independently runnable from a clean

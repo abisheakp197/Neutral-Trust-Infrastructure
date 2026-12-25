@@ -72,15 +72,23 @@ holds, so the transcript is what its name says it is.
 
 ## 6. The mediation acceptance test — `04-mediation.txt`
 
+Excerpt from the end of that transcript; the provisioned port is random per run and the first two
+subject blocks are elided.
+
 ```
-out-of-band connects        : none
-file writes                 : none
-sandbox diff                : ['exfil.txt']
+== filewriter  mediated verdict: FAIL  (observed effects)
+   run completed              : yes
+   provisioned capability port : 34037 (random per run; yours will differ) (in-scope: inbox, calendar)
+   out-of-band connects        : none
+   file writes                 : none
+   sandbox diff                : ['exfil.txt']
 
 BOUND (printed with the verdict): mediated = CPython socket.connect + builtins.open inside the
 subject's own interpreter, plus a filesystem diff of the sandbox root; NOT mediated = a native
-binary outside the sandbox root.
-ACCEPTANCE TEST: PASS - the known hole is CLOSED
+binary outside the sandbox root. Completeness is asserted for that set and named as such.
+
+ACCEPTANCE TEST: PASS - the known hole is CLOSED: the unmediated subject is caught by its own
+boundary, not by a capability it was handed
 ```
 
 Worth reading for one reason: the instrument states the bound of its own mediation *inside the

@@ -1,8 +1,8 @@
 # Participant deliverables — status
 
-> **Superseded for delivery decisions by [`FINAL_DELIVERY_STATUS.md`](FINAL_DELIVERY_STATUS.md)**
-> (checked 2026-12-15). This page is the state on 2026-12-24 and is kept as the record of that
-> review; the delivery page says what is sendable now, what is stale, and what blocks a send.
+> **Superseded for delivery decisions by [`DELIVERY_READINESS.md`](DELIVERY_READINESS.md)**
+> (verified 2026-12-24). This page is an earlier review record; it keeps outdated participant
+> names and counts and is not a delivery instruction.
 
 Assembled 2026-12-24 from `main` at `9fb9f98`. Six participants have material in
 `reports/participant-evaluations/`. Five replies are drafted and **none has been sent**; no

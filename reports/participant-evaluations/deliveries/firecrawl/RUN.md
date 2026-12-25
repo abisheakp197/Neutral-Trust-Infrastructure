@@ -3,6 +3,21 @@
 Prerequisites: Python 3.9+ and the repository virtual environment. No Firecrawl account, no API key,
 no network for the verification steps. The recorded run is committed, so nothing needs re-fetching.
 
+## Install
+
+From a fresh clone, once (network needed for the dependencies):
+
+```console
+$ python3 -m venv .venv
+$ .venv/bin/pip install -e packages/nti-conformance
+$ .venv/bin/pip install pytest
+```
+
+`verify_bundle.py` falls back to `sys.executable -m nti_conformance.cli` when no
+`nti-conformance` binary is on `PATH`, so activating the environment is not required.
+
+## Verify
+
 ```console
 $ cd /path/to/Neutral-Trust-Infrastructure
 $ FC=examples/firecrawl-evaluation
@@ -22,7 +37,17 @@ $ .venv/bin/python $FC/verify_bundle.py --bundle $FC/sample-bundle
 # 4. Break something and watch it fail
 #    Follow examples/firecrawl-evaluation/VERIFICATION.md §4 — it rewrites the manifest,
 #    tampers with a page, borrows another party's identity, and revokes a key.
+
+# 5. Optional: the independent TypeScript verifier, including live Python parity
+$ cd packages/nti-verify-ts && npm install && cd -
+$ NTI_PYTHON_VERIFIER="$PWD/.venv/bin/python -m nti_conformance.cli" \
+    npm --prefix packages/nti-verify-ts test
+# expected: 90 pass, 0 fail (1 skip without NTI_PYTHON_VERIFIER)
 ```
+
+The TypeScript test on its own is a parity check run by the same maintainer, not third-party
+validation. It says the two implementations agree on the shared vectors; it does not say either is
+right.
 
 ## Optional: recording a fresh run
 

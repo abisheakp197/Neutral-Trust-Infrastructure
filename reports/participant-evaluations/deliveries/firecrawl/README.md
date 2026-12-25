@@ -1,6 +1,6 @@
 # Firecrawl — what the evaluation package establishes, and what it does not
 
-Prepared 2026-12-15 for Laura. Nothing here has been sent.
+Prepared 2026-12-24 for Laura. Nothing here has been sent.
 
 Laura forwarded NTI to the Firecrawl engineering team. There is **no request from Firecrawl** on
 record in this repository, and this package does not pretend there is one. What exists is a

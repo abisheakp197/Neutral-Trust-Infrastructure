@@ -8,8 +8,9 @@ $ cd /path/to/Neutral-Trust-Infrastructure
 $ R=reports/participant-evaluations/reht
 
 # 1. The 11-case matrix, default invocation
-$ .venv/bin/python $R/run_matrix.py --python .venv/bin/python --label main-2026-12-15
+$ .venv/bin/python $R/run_matrix.py --python .venv/bin/python --label main-2026-12-24
 # expected: 11 agree, 0 disagree
+# The label only names the output file; any label works.
 
 # 2. Their exact case, asked the authorisation question
 $ .venv/bin/python -m nti_conformance.cli \
@@ -20,7 +21,7 @@ $ .venv/bin/python -m nti_conformance.cli \
 
 # 3. The digest recomputation
 $ .venv/bin/python reports/participant-evaluations/deliveries/reht/recompute.py
-# expected: rule B matches the published value in 2 of 2 cases
+# expected: five PASS lines; observed_effect_digest == rule B, and rule A does not reproduce it
 
 # 4. The tests that keep the matrix honest
 $ .venv/bin/python -m pytest $R -q

@@ -1,6 +1,6 @@
 # Expected results
 
-Produced 2026-12-15 on this repository's working tree. Times below are the fixture's, which are
+Produced 2026-12-24 on this repository's working tree. Times below are the fixture's, which are
 2027 dates — the scenario is synthetic and the timestamps are as recorded in `order.json`.
 
 ## 1. Case A — authority evaluated at signing (10:00)
@@ -26,7 +26,8 @@ $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-acceptance.j
 FINAL: FAIL
 ```
 
-Machine-readable, `--json`:
+Machine-readable, `--json` (excerpt: `bundle`, `order_digest`, `conformance`, `findings`,
+`final_verdict` and `exit_code` are also present):
 
 ```json
 {

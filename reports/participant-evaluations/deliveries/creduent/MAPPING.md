@@ -60,5 +60,5 @@ Not run. `vaid-mint` and any Creduent SDK are absent from this environment. What
 without running anything: all three formats sign a canonical JSON document with a signature whose
 preimage is fully specified, so a three-way test is a matter of producing one document and signing
 it three ways. The two things that would break it are (a) canonicalisation differences — measurable
-today with the `jcs` oracle — and (b) key-identifier conventions (`sha256:` prefixes, base64 vs
-hex). Neither needs tooling from either participant to specify; both need it to test.
+today with the `jcs` and `rfc8785` oracles — and (b) key-identifier conventions (`sha256:`
+prefixes, base64 vs hex). Neither needs tooling from either participant to specify; both need it to test.

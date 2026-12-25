@@ -1,6 +1,6 @@
 # Expected results
 
-Produced 2026-12-15, `nti-conformance 0.6.0`, working tree. Source: `../../reht/results-a5513c1.json`.
+Produced 2026-12-24, `nti-conformance 0.6.0`, working tree. Source: `../../reht/results-a5513c1.json`.
 
 ## 1. The 11-case matrix
 
@@ -20,12 +20,20 @@ Produced 2026-12-15, `nti-conformance 0.6.0`, working tree. Source: `../../reht/
 
 `11 agree, 0 disagree`.
 
+The truncated digests in rows 3–5 and 9–11 are spelled out here so the commands can be copied:
+authoriser-approved `595fed117dd510e0bf2206473cef44c8db6d19919ebe9002a8de88967bf1b0f1`, the
+receipt's own `74e3709a5c514b22d50473e3fe2947447a013dad243b7d2ad6aaa1182a4d64ad` (both also in
+`../../reht/run_matrix.py` lines 28–29).
+
 Row 3 is the answer to #161 in the shape a deployment can use: hand the verifier the digest the
 authoriser approved, and a receipt committing to a different effect returns `FAIL` with *"the
 receipt commits to an effect nobody approved"*. Row 2 is the same receipt without that digest —
 `PASS`.
 
 ## 2. What row 2 prints besides PASS
+
+Abridged: the other three `not_established` dimension lines and the closing `signer org:` line are
+omitted here; all of them print.
 
 ```
 PASS: nti.wimse.interop/2 decision=Allow
@@ -42,6 +50,9 @@ So the bare `PASS` is qualified in the same output. Whether a reader's tooling k
 different question, and it is the one their Invariant 2 is really about.
 
 ## 3. The authorisation question, asked directly
+
+Abridged: the per-dimension `not_established` block below `authorized execution:` and the closing
+`signer org:` line are omitted; they print after the summary line shown.
 
 ```
 $ .venv/bin/python -m nti_conformance.cli \
@@ -61,16 +72,29 @@ nothing says it was not. The evidence is absent, not contradictory.
 
 ## 4. The digest recomputation
 
-```
+```console
 $ .venv/bin/python reports/participant-evaluations/deliveries/reht/recompute.py
-case                               rule A (effect canonical) rule B (file bytes)  published
-case1-mutated-effect.json          c517dc8bb5c95b4e58   47264b3c63b0402659   B
-case2-mutated-effect.json          c517dc8bb5c95b4e58   47264b3c63b0402659   B
+case                                   rule A (canonical effect)  rule B (file bytes)  role
+case1-mutated-effect.json              c517dc8bb5c95b4e5865c1e2   47264b3c63b04026596a -
+case2-mutated-effect.json              c517dc8bb5c95b4e5865c1e2   47264b3c63b04026596a -
+case2-authorised-baseline-effect.json  a036dc97d53765bdbf99a1b8   f88aab6781002fe3314f authorizer-bound
 
-published value reproduced by rule B in 2 of 2 cases
+observed_effect_digest (case3)     47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992
+authorizer-bound digest            f88aab6781002fe3314f232141b32e40dfdbf890058860e545607a3c7787fcde
+six-vector effect_digest, rule A   595fed117dd510e0bf2206473cef44c8db6d19919ebe9002a8de88967bf1b0f1
+six-vector effect_digest, stated   595fed117dd510e0bf2206473cef44c8db6d19919ebe9002a8de88967bf1b0f1
+
+PASS  observed == rule B of the mutant case files
+PASS  authorizer-bound == rule B of the baseline
+PASS  rule A does not reproduce observed
+PASS  six-vector rule A reproduces its stated value
+PASS  baseline effect is the authorised 100, not the 1000
 ```
 
-See `EFFECT-DIGEST.md` for what rule A and rule B are and why the difference exists.
+Every observer value is a SHA-256 of a file in the bundle; the six-vector value is a SHA-256 of
+the canonical effect object. The 2026-12-22 observer run uses whole-file digests, while the
+2026-12-18 six-vector fixture states canonical-effect digests for the same concept name. Rule A reproduces the six-vector value `595fed…`; it does not reproduce the
+observer values. See `EFFECT-DIGEST.md` for the exact cause and the non-claims.
 
 ## 5. Exit codes
 

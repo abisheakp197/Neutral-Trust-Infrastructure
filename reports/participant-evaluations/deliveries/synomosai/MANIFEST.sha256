@@ -2,3 +2,8 @@ bb27936633fdaecaee86b7183c5717b0146909e421b2b8db0d024616e7033235  ../../../../in
 b28a23ff40a739b6792d386ce0a9a06b273d40deace574995a6a70528770d86f  ../../synomosai/proof_matrix.py
 af9a00e0c5b73f285f996217c4335064108bb0af5b2127a17417358cf3c068c5  ../../synomosai/proof-matrix.json
 a093c70daa4688e8c18cde1e2cd03b4a572843e018b04b4b9eceb99ea557a595  ../../synomosai/negative-vector.json
+e0e385b84e5cace66ec63c55377e18b989e79cddc850ab168cc017072a2b5aef  ../../../../conformance/vate-recovery/nti_receipt.json
+4f475e581f3cf6d7177b1c3aa2fc9e4c132839c7951176a878ed6d1c7180f319  ./vate_proof_variants.py
+29540e1ca797444f9ccf4f71393a97fb1afb5ee566751d32e9989ef7bb5de6d2  ./verify_vate_signature_cryptography.py
+c56900592870e25f80314030fa62fcddaee5321e78c0d26e280d3239b2c937fb  ./VATE-RECOVERY.md
+3af28058ce9c8d3add91d7b8cc178c1d80b005df402ec1834ab5ea7e76e169c5  ./RECIPROCAL-uibc-core.md

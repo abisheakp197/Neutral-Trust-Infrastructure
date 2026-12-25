@@ -22,6 +22,7 @@ $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-acceptance.j
 $ sha256sum $EM/bundles/*.json $EM/bundles/keys/* | tee /tmp/before.sha256
 $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-signing.json    >/dev/null
 $ .venv/bin/python $EM/evaluate.py --policy $EM/policy/authority-at-acceptance.json >/dev/null
+# Case B exits 1 by design; run the hash check next, on its own line.
 $ sha256sum -c /tmp/before.sha256
 # expected: every line "OK". Neither run writes to the bundle.
 

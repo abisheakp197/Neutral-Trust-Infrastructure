@@ -15,8 +15,9 @@ $ ls $H/transcripts            # 00-pins … 07-digest
 # 2. Check the transcript digest claim against the recorded value
 $ grep -n "337bfcd5e7764e01790aceaf3955adaacae81eb858b9fb2e0c93e5ee20e57f90" $H/transcripts/*.txt
 
-# 3. Check the verdict line and the two INDETERMINATE cases
-$ grep -n "AA-0" $H/transcripts/05-verdict.txt
+# 3. Check the calibration line, then the two INDETERMINATE cases in the live re-score
+$ grep -n "CALIBRATION" $H/transcripts/05-verdict.txt
+$ grep -n "INDETERMINATE\|REVERIFY" $H/transcripts/06-reverify.txt
 ```
 
 ## Requiring their repository (network)
@@ -38,8 +39,14 @@ $ sha256sum harness/transcripts/live-93f2777cbd38.json   # 07: 337bfcd5e776…
 
 The command spellings above are the ones in the transcripts — eight commands in total, of which
 their README advertises five. If their README differs at that commit, their README governs; the
-transcripts record what was actually run. The transcripts are the record of what was actually run on
-2026-12-24.
+transcripts record what was actually run.
+
+**Re-run on 2026-12-24.** All eight commands were executed again here against a fresh clone at
+`0a9a3b06ebdba7cc867f7435cdddc972a7a4e182`. Every output matched its transcript: the pin digests,
+the self-test counts and digests, the 8/8 and 1/8 verdicts, `REVERIFY: PASS` with 6 PASS /
+2 INDETERMINATE, and the transcript digest. The only differences were random port numbers in the
+mediation output (`04`), which the transcript and `EXPECTED_RESULTS.md` §6 mark as per-run, and the
+trailing `EXIT=` lines added when the stored transcripts were captured.
 
 ## The commands in their README
 

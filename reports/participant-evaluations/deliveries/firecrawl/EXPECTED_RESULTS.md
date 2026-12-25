@@ -1,6 +1,6 @@
 # Expected results
 
-Produced 2026-12-15 on this repository's working tree.
+Produced 2026-12-24 on this repository's working tree.
 
 ## 1. Tests
 
@@ -54,4 +54,4 @@ A verifier that turned a committed 404 into a FAIL would be unable to represent 
 | both bundles verify | the format and this recorder work end to end |
 | the 404 is inside the commitment | the recorder commits contradictory provider output faithfully |
 | the root travels with the bundle | integrity yes, identity no |
-| no provider signature anywhere | **Firecrawl has not signed anything** |
+| no Firecrawl provider signature anywhere | **Firecrawl has not signed anything**; a synthetic provider key exists only in a test |

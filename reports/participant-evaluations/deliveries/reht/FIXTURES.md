@@ -14,6 +14,7 @@ All REHT bytes are vendored, so the reproduction does not need their repository.
 | `../../reht/inputs/reht-six-vectors.fixture.json` | the six-vector fixture as published |
 | `../../reht/inputs/results.json` | the expected verdict table |
 | `../../reht/run_matrix.py` | the runner |
+| `../../reht/recompute.py` | recomputes the two digest rules side by side |
 | `../../reht/results-a5513c1.json` | the current-tree result, 11 agree / 0 disagree |
 | `../../reht/results-published-0.5.1.json` | the same matrix against the PyPI wheel: 6 agree / 5 disagree |
 | `../../reht/results-source-0.6.0.json` | the 0.6.0 source run |

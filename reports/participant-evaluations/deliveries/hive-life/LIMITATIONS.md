@@ -6,7 +6,7 @@
 | :--- | :--- | :--- |
 | Their instrument, as run here | commit `0a9a3b0`, 2026-12-24 | a later commit may behave differently; the pin is the claim |
 | Their reproduction of NTI | 0.5.0 / 0.5.1, 2026-12-23 | it says nothing about `/7`, `--require-authorized-execution`, or the RFC 8785 profile |
-| Our verifier today | 0.6.0, uncommitted working tree | not what they tested |
+| Our verifier today | 0.6.0, committed tree at `28041ba` | not what they tested |
 
 ## 2. A re-score is not an execution
 

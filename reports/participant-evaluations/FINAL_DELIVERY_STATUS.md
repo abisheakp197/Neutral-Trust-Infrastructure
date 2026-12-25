@@ -1,3 +1,8 @@
+> **Superseded 2026-12-24.** The authoritative readiness report is
+> [`DELIVERY_READINESS.md`](DELIVERY_READINESS.md). This 2026-12-15 review is retained as
+> history. Its `HEAD`, changed-path count, participant names, test counts and
+> `recompute.py` result are out of date; do not use it as delivery instructions.
+
 # Final delivery status — what is ready to send, participant by participant
 
 Assembled 2026-12-15 (machine date) from the working tree, not from a commit. Every command

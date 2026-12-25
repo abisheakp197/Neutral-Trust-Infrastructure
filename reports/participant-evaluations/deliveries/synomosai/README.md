@@ -1,39 +1,48 @@
 # SynomosAI — inclusion-proof orientation, and a reciprocal test offer
 
-Prepared 2026-12-15 for Xinghua Zhao. Nothing here has been sent.
+Prepared 2026-12-24 for Xinghua Zhao. Nothing here has been sent.
 
-Xinghua raised two questions and offered a reciprocal test of his `uibc-core` package. This
-directory answers the first two from the code that exists, and describes exactly how to run the
-third.
+Xinghua evaluated the VATE recovery receipt itself, not the summary of it, and offered a reciprocal
+test of his `uibc-core` package. This directory now covers that receipt as well as the WIMSE
+inclusion-path matrix. Nothing here is fixed just because it is written down.
 
-**Start with** `REQUEST.md` (what was asked), then `RUN.md` (three commands), then
-`EXPECTED_RESULTS.md` (what each prints and what it means). `LIMITATIONS.md` lists what this
-package does not answer.
+**Start with** `COVER-NOTE.md` (the draft reply), `VATE-RECOVERY.md` (his exact fixture and what
+reproduces), then `RUN.md` and `EXPECTED_RESULTS.md`. `LIMITATIONS.md` lists what remains open.
 
 ## The short version
 
-1. **No shipped NTI verifier accepts a correct and an incorrect proof identically.** The two that
-   exist (Python, TypeScript) reject the four broken variants and accept the honest one. The
-   ambiguity is in the *format*: `inclusion_path` carries no orientation, so a verifier that tries
-   both orders at each level would accept six variants instead of one. That reading is written out
-   as `lenient` in the matrix so the cost is visible, and it is not an implementation of ours.
-2. **First investigation target: `verify_inclusion` in `nti_conformance/canonical.py`** (Python)
-   and its mirror `verifyInclusion` in `packages/nti-verify-ts/src/merkle.ts`. Both derive the
-   orientation from `leaf_index` and `tree_size`; that derivation is the thing to test, not the
-   hashing.
-3. **ML-DSA-87 verification here does not use OpenSSL.** `packages/nti-conformance/pyproject.toml`
-   depends on `dilithium-py>=1.5.0` for ML-DSA and `cryptography>=42` only for Ed25519. The
-   `cryptography` ML-DSA/OpenSSL 3.5 requirement applies to `cryptography`, not to this verifier.
-   `RUN.md` includes the one-line check that prints the dependency list from the installed package.
+1. **His VATE finding reproduces, with one correction.** The receipt at
+   `conformance/vate-recovery/nti_receipt.json` (22,164 bytes, `e0e385b8…`) folds to its declared
+   root. The shipped `verify_receipt.py` accepts the published proof, the standard RFC 6962 proof
+   with the `promoted` entry removed, and a proof with the `promoted` entry repeated. One root, more
+   than one accepted byte form. The proof layer therefore cannot serve as an evidence fingerprint.
+   The correction: this verifier **rejects** the reversed proof (`promoted` after `left`) because it
+   checks that a promoted sibling equals the accumulator; Xinghua's skip-anywhere verifier accepts
+   the reverse. The disagreement is still real, but it is between two verifiers, not inside ours.
+2. **First investigation target for his exact fixture: `fold_proof` in
+   `conformance/vate-recovery/verify_receipt.py`.** For the WIMSE `inclusion_path` shape, the target
+   is `verify_inclusion` in `packages/nti-conformance/src/nti_conformance/canonical.py` and
+   `verifyInclusion` in `packages/nti-verify-ts/src/merkle.ts`.
+3. **The OpenSSL finding is correct for the VATE wrapper, not for `nti-conformance`.** The VATE
+   `verify_receipt.py` shells out to `openssl pkeyutl`; with no openssl it raises
+   `FileNotFoundError` before a verdict. `packages/nti-conformance` uses `dilithium-py` for ML-DSA
+   and only needs `cryptography` for Ed25519. `verify_vate_signature_cryptography.py` checks the
+   same 4,627-byte signature through `cryptography`, but the VATE wrapper still has no fallback.
+4. **The reciprocal `uibc-core` gate has a matching weakness.** The shipped-command gate passes on
+   the 0.5.12 sdist while its own manifest lists `python -m check_lab_bundle.py <dir> <zip>`, an
+   invocation that cannot resolve. The gate checks that a path and a token exist, not that the
+   command is runnable.
 
 ## What is in the directory
 
 | File | Purpose |
 | :--- | :--- |
-| `REQUEST.md` | the two questions and the reciprocal-test offer |
-| `FIXTURES.md` | the anchor receipt and every derived variant, with hashes |
+| `REQUEST.md` | his three questions and the reciprocal-test offer |
+| `VATE-RECOVERY.md` | the exact fixture, proof variants, OpenSSL result, and first target |
+| `FIXTURES.md` | both anchor receipts, the variants, hashes and scripts |
 | `RUN.md` | prerequisites, commands, expected exit codes |
-| `EXPECTED_RESULTS.md` | the matrix, the lenient column explained, the first target named |
+| `EXPECTED_RESULTS.md` | the WIMSE matrix, the VATE matrix, the lenient column, the first target |
 | `LIMITATIONS.md` | what is not answered, and what would count as evidence it is fixed |
-| `RECIPROCAL-uibc-core.md` | how to point the same matrix at his package |
+| `RECIPROCAL-uibc-core.md` | the `uibc-core` gate attempt and how to reproduce it |
+| `COVER-NOTE.md` | draft reply to Xinghua |
 | `MANIFEST.sha256` | hashes of the files this package reads from outside itself |

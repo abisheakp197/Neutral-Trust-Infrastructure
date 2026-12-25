@@ -1,6 +1,6 @@
 # The mapping, both directions, and the three boundaries
 
-The first table was written against NTI `/5`, then corrected against `/7` on 2026-12-15. The `/7`
+The first table was written against NTI `/5`, then corrected against `/7` on 2026-12-24. The `/7`
 row matters: `/5` had no chain, `/7` does. Where a row says VAID was not run, it was not run.
 
 ## 1. VAID → NTI
@@ -21,6 +21,22 @@ row matters: `/5` had no chain, `/7` does. Where a row says VAID was not run, it
 | `authority` object | A badge, for one effect | A badge that expires at `expires_at` and names one `approved_effect_digest` |
 | `delegation` link | A chain link | A chain where the link's parent is `parent_authorization_id` rather than the parent badge's own identifier |
 | `observed_status` | Badge status at use time | That the status is the gate's reading, not the registry's answer |
+
+## 2.1 Delegation, measured on NTI's side
+
+Four of NTI's own `nti.receipt.pq/7` vectors were run through both implementations on 2026-12-24
+(`RUN.md` step 6, output in `EXPECTED_RESULTS.md` §4):
+
+| Vector | Question it asks | Python | TypeScript |
+| :--- | :--- | :--- | :--- |
+| `01-established` | does a one-link chain that narrows the grant establish authority? | PASS, exit 0 | PASS, exit 0 |
+| `03-delegation-widens` | can a child link add a capability the parent never held? | FAIL, exit 1 | FAIL, exit 1 |
+| `04-delegation-chain-broken` | does a link issued by a different principal continue the chain? | FAIL, exit 1 | FAIL, exit 1 |
+| `24-link-key-belongs-to-another-principal` | does a signature under a key the receiver knows belongs to someone else bind to the claimed issuer? | FAIL, exit 1 | FAIL, exit 1 |
+
+This is NTI's scope algebra (`capability`, `amount_max`, and policy-named constraints), not VAID's.
+It shows that NTI's chain rule is enforced, and that the two implementations read it the same way.
+It says nothing about whether VAID's chain would pass NTI's rule, which needs a VAID chain.
 
 ## 3. The three boundaries, drawn explicitly
 
@@ -53,9 +69,11 @@ currently answers by *refusing* — an Ed25519 signature under `nti.receipt.pq/4
 `algorithm … is not admitted`, and the classical profile must be declared. Benefit: one artefact.
 This option needs a rule neither specification has.
 
-## 5. The hybrid approach, as far as it can be specified today
+## 5. NTI's side of a hybrid, as far as it can be specified today
 
-Not built. What `/7` already provides, which a hybrid would use:
+NTI has no hybrid profile. VAID documents an Ed25519 + ML-DSA path; it was not supplied or run,
+and nothing in this section evaluates it. What `/7` already provides, which an NTI-side hybrid
+would use:
 
 1. **Bind, do not merge.** A classical signature can be evidence *inside* a post-quantum receipt
    (as a digest reference or as an attested object), not a substitute for its signature.
@@ -66,4 +84,6 @@ Not built. What `/7` already provides, which a hybrid would use:
    signature, not one aggregate. `/7` has one `signature_validity` dimension today, so a genuine
    hybrid needs a schema change — which is a specification decision, not an implementation detail.
 
-What we have not done: written that schema, or tested a VAID signature inside an NTI receipt.
+What we have not done: written that schema, tested a VAID signature inside an NTI receipt, or run
+VAID's hybrid. A VAID hybrid artifact would be tested as a VAID artifact; passing NTI verification
+would not make it an NTI hybrid.

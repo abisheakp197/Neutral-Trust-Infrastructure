@@ -6,10 +6,10 @@ one of them is ours.
 
 | # | Kind | Who asserts it | Where it is | What it proves |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | Provider response bytes | the provider, by the transport | `pages/` and the digests in `receipts/` | that these bytes arrived over this connection at this time, to this recorder |
+| 1 | Provider response bytes | the provider | `pages/` and the digests in `receipts/` | what the provider returned, once the recorder's transport claim is accepted |
 | 2 | Recorder-signed evidence | `org:local-recorder` | every receipt signature, the crawl commitment, the request list | that the recorder asserts what happened, and that the assertion is intact and attributable |
 | 3 | Recorder claims | `manifest.json` fields such as `data_origin`, `upstream.authenticated`, measured clock skew | `manifest.json` | what the recorder says about its own run. A claim, not a proof |
-| 4 | Provider-signed evidence | the provider's own key | **nowhere in this package** | would prove the provider asserts the response. It does not exist yet |
+| 4 | Provider-signed evidence | the provider's own key | **no delivered bundle**; one test builds a synthetic example | would prove the provider asserts the response. No provider has produced one |
 
 ## 1. The recorder workflow
 
@@ -28,8 +28,9 @@ requester?), and key manifest (does the chain reach a trust anchor the bundle na
 ## 2. Provider signing, and why it is not here
 
 A provider signature would be the same receipt signed by a key the provider controls, ideally over
-the response bytes it served. Nothing about the format prevents it; the current recorder has no key
-from any provider, and Firecrawl has not signed anything.
+the response bytes it served. Nothing about the format prevents it, and a test constructs a
+synthetic provider-signed bundle to check the shape. The delivered bundles contain none: the current
+recorder has no key from any provider, and Firecrawl has not signed anything.
 
 Consequences a reader should hold on to:
 

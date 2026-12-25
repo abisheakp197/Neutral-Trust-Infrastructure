@@ -22,7 +22,7 @@ and it says plainly which claims are ours:
 | :--- | :--- | :--- |
 | The existing evaluation package | `examples/firecrawl-evaluation/` | exists, unmodified except `LIMITATIONS.md` wording |
 | Reproducible install and execution instructions | `RUN.md` | written and run here |
-| Synthetic example bundle | `examples/firecrawl-evaluation/bundles/` (if present) and the recorded live bundle | see `FIXTURES.md` |
+| Synthetic example bundle | `examples/firecrawl-evaluation/sample-bundle/` | exists, and is labelled `data origin : synthetic` by the verifier |
 | Verification commands and expected results | `RUN.md`, `EXPECTED_RESULTS.md` | written and run here |
 | Recorder workflow explanation | `EVIDENCE-KINDS.md` §1 | written |
 | Provider-signing explanation | `EVIDENCE-KINDS.md` §2 | written; **not implemented** |

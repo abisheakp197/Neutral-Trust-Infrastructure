@@ -1,20 +1,22 @@
 # REHT — reproduction of the #161 finding, and one digest question answered
 
-Prepared 2026-12-15 for Njal Gaute Soll (spelled "Solland" in this repository's earlier notes).
+Prepared 2026-12-24 for Njal Gaute Soll (spelled "Solland" in this repository's earlier notes).
 Nothing here has been sent.
 
 Two things are in this package: a reproduction of the #161 finding against the current verifier,
 and the answer to the question Njal raised about whether the published effect digests can be
-recomputed. The second one is now answered — the published values are recomputable, but by a
-different rule than the one the fixture states.
+recomputed. The second one is now answered — every published value is recomputable, but the bundle
+states two different rules for "effect digest" and the 2026-12-22 observer run uses the one stated
+in its code rather than the one stated in the earlier six-vector fixture.
 
 ## Read in this order
 
-1. `REQUEST.md` — the finding, the three invariants, and the digest question.
-2. `EFFECT-DIGEST.md` — **the answer to the digest question**, with the exact cause.
-3. `RUN.md` — three commands.
-4. `EXPECTED_RESULTS.md` — the 11-case matrix and the digest recomputation.
-5. `LIMITATIONS.md` — what stands, what is overtaken, and what a verifier cannot reach.
+1. `COVER-NOTE.md` — a draft reply to Njal, point by point, if this package leaves the machine.
+2. `REQUEST.md` — the finding, the three invariants, Njal's 2026-12-24 email, and the digest question.
+3. `EFFECT-DIGEST.md` — **the answer to the digest question**, with the exact cause.
+4. `RUN.md` — four commands.
+5. `EXPECTED_RESULTS.md` — the 11-case matrix, the opt-in warning, and the digest recomputation.
+6. `LIMITATIONS.md` — what stands, what is overtaken, and what a verifier cannot reach.
 
 ## The two headlines
 
@@ -29,6 +31,8 @@ not_established authority_validity: the receipt carries no authority object: not
 So the verifier holds no independent reference *unless asked*, and when asked it will not say PASS.
 Invariant 2 of their document is conceded, not resolved.
 
-**The digest question is closed.** `47264b3c…` is the SHA-256 of the case file's own bytes, not of
-the canonicalised effect object. Following the rule stated in their fixture produces `c517dc8b…`,
-which is why a stranger could not reproduce it. `recompute.py` prints both, side by side.
+**The digest question is answered.** `47264b3c…` is the SHA-256 of the case file's own bytes, not of
+the canonicalised effect object. The six-vector fixture states the canonical-effect rule and its
+`595fed…` reproduces under it; applying that rule to these cases gives `c517dc8b…`, which is why a
+stranger could not reproduce `47264b3c…`. Both facts are measured. `recompute.py` prints them side by
+side.

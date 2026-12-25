@@ -1,8 +1,9 @@
 # Run it
 
-Prerequisites: Python 3.9+, the repository virtual environment, and the `jcs` package for the
-oracle (`pip install jcs`; it is already installed in the repository's `.venv`). No network needed
-after that, no Creduent tooling.
+Prerequisites: Python 3.9+, the repository virtual environment, the `jcs` package for the oracle
+(`pip install jcs`), `pytest` for step 3 (`pip install pytest`), and `rfc8785` for step 4
+(`pip install rfc8785`). None is installed by `pip install -e packages/nti-conformance`. No network
+needed after that, no Creduent tooling.
 
 ```console
 $ cd /path/to/Neutral-Trust-Infrastructure
@@ -17,9 +18,13 @@ $ PYTHONPATH=packages/nti-neutral .venv/bin/python -m nti_neutral \
 
 # 3. The oracle doing its job, in the test suite
 $ .venv/bin/python -m pytest packages/nti-conformance/tests/test_jcs.py -q
+
+# 4. The oracle cross-checked against a separate RFC 8785 implementation
+$ .venv/bin/python reports/participant-evaluations/creduent/jcs_crosscheck.py
 ```
 
-Expected: step 1 exit 0, step 2 exit 0 with `verdict: gaps` and `gap: 1`, step 3 all pass.
+Expected: step 1 exit 0, step 2 exit 0 with `verdict: gaps` and `gap: 1`, step 3 all pass,
+step 4 exit 0 with `15 cases, 0 mismatching`.
 
 ## Without `jcs` installed
 

@@ -9,3 +9,4 @@ f88aab6781002fe3314f232141b32e40dfdbf890058860e545607a3c7787fcde  ../../reht/inp
 023d60fe2b33a4fdde5121f430d4583349ccc26a1e74f1a504975dd75c0e88f1  ../../reht/inputs/observer/case3-observation-unsealed.json
 ac9e875603b03dc8eb675840b7ac16b3ceb88b9862a9d6dac274f742660e9116  ../../reht/inputs/reht-six-vectors.fixture.json
 2fa75c40f7a6983524b8cdcf43ffda81672630a0b313af53799bf40234da5935  ../../reht/inputs/results.json
+eab160f216f950ccd8e7e705da52bb4c78fe945b7c4e8e5a5c65d513f3206e63  ../../reht/recompute.py

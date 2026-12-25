@@ -1,6 +1,7 @@
 # What was requested
 
-Restated 2026-12-15 from the request recorded on 2026-12-24. If Iman's words differ, hers govern.
+Restated 2026-12-24 from Iman's emails of that date. Where they differ from the earlier notes,
+the emails govern.
 
 ## The scenario
 
@@ -16,6 +17,23 @@ Restated 2026-12-15 from the request recorded on 2026-12-24. If Iman's words dif
 | B | at acceptance (10:30) | FAIL |
 
 Both cases must use **identical signed bytes**. The signature must not change between them.
+
+## Iman's emails, 2026-12-24
+
+She asked to join the first round from the receiving side, using one case: a company authorises
+order 42; before the supplier accepts it, the employee loses purchasing authority; the signature
+still checks out. Her question is whether the supplier can tell whether the company already
+committed at signing, or whether it must check the employee's authority again.
+
+She asked for a sample bundle and the steps for setting up trust on the receiving side, and offered
+to run it locally and send back what she could verify, what she had to ask the sender, and a
+matching EMILIA example.
+
+Her follow-up fixed the comparison: run the same order twice, changing only the company's rule.
+Both runs have the employee signing at 10:00, losing authority at 10:15, and the supplier receiving
+at 10:30. The first commits at signing; the second requires authority at acceptance. She expects
+the first to pass and the second to fail. If all the receiver gets is a timestamp, she would record
+"can't tell": it gives timing but leaves the company's rule open.
 
 ## Also asked
 

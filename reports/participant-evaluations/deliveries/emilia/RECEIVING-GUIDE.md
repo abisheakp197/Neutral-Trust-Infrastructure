@@ -6,7 +6,7 @@ Short by design. Four inputs, one decision, and one habit.
 
 | # | Input | Where it comes from | If you skip it |
 | :--- | :--- | :--- | :--- |
-| 1 | Gate's public key | `bundles/keys/gate.pub` | nothing verifies; `--public-key` is mandatory |
+| 1 | Gate's public key | `bundles/keys/gate.pub` | nothing verifies |
 | 2 | Company authorizer's public key | `bundles/keys/company.pub` | the authority and withdrawal statements verify against nothing |
 | 3 | The company's rule | one of `policy/*.json` | there is no default; `evaluate.py` refuses |
 | 4 | Whether those keys belong to those organisations | **out of band** | a PASS says "signed by this key", not "signed by EMILIA" |
@@ -33,9 +33,9 @@ different questions asked of the same evidence, and both answers are correct.
 | What is missing | Verdict | What to do |
 | :--- | :--- | :--- |
 | The withdrawal's effective time | `INCONCLUSIVE` | ask the company for the effective time, or apply a rule that does not need it |
-| The authority statement entirely | `INCONCLUSIVE` (`authority_validity: not_established`) | ask for the grant |
+| The authority statement entirely | `INCONCLUSIVE` | ask for the grant |
 | The authority signature | `FAIL` | the grant is not attributable; do not accept |
-| The order's coverage by the grant | `FAIL` (`expected_effect_match: contradicted`) | the grant does not cover this effect |
+| The order's coverage by the grant | `FAIL` (the `authorised_effect` layer) | the grant does not cover this effect |
 
 The distinction between the first two rows and the last two is the whole point: **missing evidence
 is not false evidence**. Reporting absence as failure is an accusation; reporting absence as success
