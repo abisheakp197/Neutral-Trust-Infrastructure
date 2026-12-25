@@ -1,7 +1,7 @@
 # Njål — REHT handoff
 
 Draft for delivery. Nothing here has been sent. This handoff describes the corrected REHT package;
-it does not claim that Njål has rerun or agreed with the new output.
+it does not claim that Njål has rerun this revision or agreed with the new output.
 
 ## Verified source
 

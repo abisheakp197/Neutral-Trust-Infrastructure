@@ -1,7 +1,7 @@
 # Iman — EMILIA handoff
 
 Draft for delivery. Nothing here has been sent. This handoff describes the corrected
-EMILIA package, not a statement that Iman has rerun or agreed with it.
+EMILIA package, not a statement that Iman has rerun this revision or agreed with it.
 
 ## Verified source
 

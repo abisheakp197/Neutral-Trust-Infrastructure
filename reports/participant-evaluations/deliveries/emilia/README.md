@@ -1,6 +1,6 @@
 # EMILIA — one order, two receiving rules, identical signed bytes
 
-Prepared 2026-12-24 for Iman. Nothing here has been sent.
+Prepared 2026-12-25 for Iman. Nothing here has been sent.
 
 The scenario: an employee signs an order at 10:00, loses purchasing authority at 10:15, and the
 supplier receives the order at 10:30. The question is what a receiver can establish, and how the

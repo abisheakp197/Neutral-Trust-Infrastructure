@@ -1,6 +1,6 @@
 # Expected results
 
-Produced 2026-12-24 on this repository's working tree. Times below are the fixture's, which are
+Produced 2026-12-25 on this repository's working tree. Times below are the fixture's, which are
 2027 dates — the scenario is synthetic and the timestamps are as recorded in `order.json`.
 
 ## 1. Case A — authority evaluated at signing (10:00)
