@@ -125,6 +125,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
       "requires_authorized_execution": false,
       "signature_quantum_safe": true
     }
@@ -259,6 +262,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
       "requires_authorized_execution": false,
       "signature_quantum_safe": true
     }
@@ -393,6 +399,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
       "requires_authorized_execution": false,
       "signature_quantum_safe": true
     }
@@ -527,6 +536,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
       "requires_authorized_execution": false,
       "signature_quantum_safe": true
     }
@@ -662,6 +674,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
       "requires_authorized_execution": false,
       "signature_quantum_safe": true
     }
@@ -866,6 +881,9 @@
           }
         }
       },
+      "authorization_status": "established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -1087,6 +1105,9 @@
           }
         }
       },
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -1301,6 +1322,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -1514,6 +1538,9 @@
           }
         }
       },
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -1735,6 +1762,9 @@
           }
         }
       },
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -1946,6 +1976,9 @@
           }
         }
       },
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -2156,6 +2189,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -2370,6 +2406,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -2596,6 +2635,9 @@
           }
         }
       },
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true,
       "signature_quantum_safe": true
     }
@@ -2787,6 +2829,9 @@
           }
         }
       },
+      "authorization_status": "not_established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": false,
       "signature_quantum_safe": true
     }

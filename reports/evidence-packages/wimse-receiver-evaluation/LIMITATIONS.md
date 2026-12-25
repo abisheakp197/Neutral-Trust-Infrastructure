@@ -39,30 +39,36 @@ an evidence gap and produces INCONCLUSIVE, not a usage error.
 limitation, not the general freshness problem. A single fetched statement still
 does not prove that no later statement was published after it. `next_update`
 bounds how long the response may be read, and the endpoint could serve an old
-but still-valid statement inside that bound. Proving absence of a later
-statement needs an append-only publication or a trusted freshness service.
-Neither is in this package. The transport is covered by local HTTP tests; the
-package does not establish that a third party validated the endpoint or the
-verifier.
+but still-valid statement inside that bound. An optional append-only publication
+path now uses a pinned checkpoint key and a previous checkpoint to establish a
+later revocation (see §8); it does not prove absence, and this package's A0–A9
+runner does not use it. The transport is covered by local HTTP tests; the package
+does not establish that a third party validated the endpoint or the verifier.
 
-## 2. A3 is not a literal "expired at receipt time" case
+## 2. A3 is not itself the literal "expired at receipt time" case
 
 A3 tests a delegation link that expires after the grant it was cut from. The
 chain is invalid because a delegation may not outlive its parent. The action is
 evaluated at 09:59:30, and the link's own expiry is 20:00; the grant expires at
-17:00.
+17:00. That is a delegation-lifetime failure, but it is not the same as a link
+that expires between issuance and arrival.
 
-That is a delegation-lifetime failure, but it is not the same as a link that
-expires between issuance and arrival. No fixture in `interop/authorization-v7-vectors`
-tests the latter. A4 covers revocation before the action. The request's
-"expired or revoked" wording is therefore covered in two parts:
+The exact timeline is now covered, separately from A0–A9:
 
-- expiry/lifetime: A3, with the distinction above;
-- revocation: A4.
+- `interop/authorization-v7-vectors/33-delegation-valid-at-arrival` — live at
+  09:59:30, PASS.
+- `34-delegation-expired-before-arrival` — link expires at 16:00, arrival at
+  16:30, FAIL.
+- `35-delegation-expiry-boundary` — arrival exactly at 16:00, PASS: the expiry
+  instant is inclusive.
+- `36-delegation-expired-after-boundary` — arrival at 16:00:01, FAIL.
+- `37-authority-expired-before-arrival` and `38-parent-grant-expiry` cover the
+  grant window and the parent-chain interaction.
 
-Do not read A3 as proving that a wall-clock-expired delegation is rejected at
-receipt time. The general rule is implemented, but this package does not contain
-a fixture for that exact timeline.
+Those vectors are replayed by `test_authorization_v7_vectors.py`,
+`authorization-v7.test.ts` and the Python/Node parity test. They are not part of
+this package's 15-case A0–A9 runner, so do not read A3 as proving the exact
+expired-at-arrival timeline. Cite 34/36 for that case.
 
 ## 3. WIMSE v3 does not carry authorization evidence
 
@@ -112,7 +118,8 @@ evidence.
 ## 7. What is not covered
 
 - A live revocation service, holder-unreachable network test, or clock source.
-- A delegation link that expires between issuance and arrival (see §2).
+- A delegation link that expires between issuance and arrival inside the A0–A9
+  runner. The separate vectors 33–38 cover it (see §2), but the runner does not.
 - A receipt whose producer signs with a different algorithm or key lifetime.
 - A receiver that changes its own policy between the two runs. The package
   changes only the supplied authority state; policy, admission and keys stay
@@ -122,3 +129,25 @@ evidence.
 - Any claim that the expected verdicts are the only defensible readings. They
   are the readings documented by the fixtures and the supplied receiver
   interpretation. A disagreement is the useful output.
+
+## 8. Append-only publication is optional and narrow
+
+`--require-append-only-revocation` makes the revocation question depend on an
+`nti.authority-publication/1` record. The record must carry a checkpoint signed
+by a receiver-pinned publication key, a complete entry list matching the
+checkpoint root, and a previous signed checkpoint that is a prefix of the same
+entries. A statement must be signed, bound to the grant, and issued between the
+evaluation instant and the checkpoint.
+
+This establishes a bound revocation when the record contains one. It does not
+establish absence: a publisher can sign two inconsistent histories, and a
+snapshot cannot prove that no statement exists outside it. A verified record
+with no revocation leaves `revocation_status` `not_established`, so the mode is
+a refusal to pass on a current endpoint statement, not a proof that the grant is
+live.
+
+The vector set is `interop/authority-publication-vectors/`; it is not part of
+the A0–A9 runner. The endpoint-only case is INCONCLUSIVE, the record with the
+later revocation is FAIL, and a record without a previous checkpoint or with a
+root that does not match its entries is INCONCLUSIVE. A required publication
+that cannot be fetched is INCONCLUSIVE.

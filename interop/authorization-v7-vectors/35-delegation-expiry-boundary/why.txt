@@ -1,0 +1,1 @@
+the expiry instant is inclusive: at exactly 16:00 the link is still live

@@ -21,8 +21,10 @@
    function of bytes. The resolution belongs in the caller.
 5. **RFC 9421.** Not implemented anywhere in this repository. `MAPPING.md` §3.2 says where it
    composes and where it does not.
-6. **Replay.** NTI receipts carry no nonce and no freshness field, so a replayed receipt verifies.
-   Detecting replay is a receiver-side store keyed on `receipt_id`, and is unspecified.
+6. **Replay.** NTI receipts carry no nonce, counter or receipt freshness field, so a replayed
+   receipt verifies. Live authority-state lookup (`--authority-state-url`) can refresh the
+   revocation statement, but it does not detect replay of the receipt itself. That needs a
+   receiver-side store keyed on `receipt_id`, and is unspecified.
 7. **Three-way test with VAID.** Neither SDK is present here.
 
 ## Non-claims

@@ -1,0 +1,1 @@
+the parent grant expired at 17:00 before the 17:30 arrival; the link also outlives the parent, so this is the parent-expiry interaction, not an isolated one

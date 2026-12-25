@@ -9,7 +9,7 @@
 | `_creduent.{domain}` DNS TXT binding | no counterpart | see §3.1 |
 | Ed25519 signature, Base64 | `signature.alg` + hex, `nti.receipt.ed25519/1` | base64 vs hex is encoding; the profile name is the substantive difference |
 | signed bytes = RFC 8785 canonical form | `demo-rfc8785-ed25519` canonicalises identically; `nti.receipt.pq/*` uses sorted keys | the two forms agree unless a non-integer number is present |
-| attestation registry, `level: revoked` / `410 Gone` | `authority.revocation_ref` + a signed authority-state snapshot; `revocation_status` | Creduent's registry resolves status; NTI reads a statement the caller supplies and never fetches |
+| attestation registry, `level: revoked` / `410 Gone` | `authority.revocation_ref` + a signed authority-state snapshot; `revocation_status` | Creduent's registry resolves status; NTI reads a signed statement the caller supplies as a file or fetches with `--authority-state-url`. It does not resolve the Creduent registry, and a fetch is transport, not a second verifier |
 | delegation, if any | `delegation` array, `nti.delegation/1`, narrowing checked by `delegation_validity` | not tested against a Creduent chain |
 
 ## 2. Signature and delegation boundaries

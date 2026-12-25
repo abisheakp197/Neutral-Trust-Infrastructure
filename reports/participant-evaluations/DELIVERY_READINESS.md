@@ -304,3 +304,28 @@ cases used in the VAID package.
   HEAD hash, test counts and `recompute.py` transcript are out of date; they are marked superseded
   and are not delivery instructions.
 - No unrelated working-tree changes were removed or overwritten.
+
+## Post-readiness verification added on 2026-12-24
+
+The seven packages above were not re-sent or re-run as part of the later
+authorization `/7` work. This section records what changed in the repository after
+the readiness table was written, so a reader does not mistake it for evidence that
+a participant received it.
+
+- `interop/authorization-v7-vectors/33-…` through `38-…` pin arrival-instant
+  delegation and authority-expiry cases. They are exercised in Python by
+  `test_authorization_v7_vectors.py`, in TypeScript by
+  `authorization-v7.test.ts`, and by the Python/Node parity test.
+- `interop/authority-publication-vectors/` adds the optional append-only
+  publication path. An endpoint statement alone is INCONCLUSIVE; a verified
+  record containing a bound later revocation is FAIL; a record without a
+  verifiable previous checkpoint, or with a root that does not match its
+  entries, is INCONCLUSIVE. The path does not prove absence of revocation.
+- The human-readable CLI report now adds `NOT-AN-AUTHORIZATION-CLAIM` when a
+  PASS is not an authorized-execution claim. The machine-readable fields are
+  unchanged: `verdict`/`final_verdict`, `authorization_status`,
+  `requires_authorized_execution` and `claims.authorized_execution`.
+
+These are additions to the repository and its tests. No participant package was
+edited by this work, and nothing was sent, published, tagged, pushed or
+committed.

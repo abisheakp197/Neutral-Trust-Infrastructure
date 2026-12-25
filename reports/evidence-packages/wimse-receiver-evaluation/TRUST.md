@@ -34,6 +34,7 @@ Required external inputs for a real decision:
 | Admission | `admission.json` | The receiver decides which authorizers it admits and which dimensions it requires. |
 | Current authority state | `authority-state*.json` or `--authority-state-url URL` | The statement must be signed by the authority, bound to the grant, and current for the question. A statement that leaves the grant live at the instant must carry `next_update` at or after that instant. A fetched statement is checked exactly like a file; the HTTP response is transport, not evidence. |
 | Evaluation instant | derived from policy | `authority-at-execution` uses `observed_status.recorded_at`; `authority-at-acceptance` requires an acceptance record; `authority-at-instant` requires `--evaluate-at`. |
+| Append-only publication (optional) | `publication.json` plus `publication.pub` and `--authority-publication-log-id` | The receiver pins the publication key and log id. The record must carry a signed checkpoint, a complete entry list and a previous checkpoint that is a prefix. This establishes a contained revocation; it does not establish absence. |
 
 Required external inputs for a real decision:
 
@@ -60,6 +61,9 @@ Required external inputs for a real decision:
   signed. A statement that leaves the grant live needs a `next_update` at or
   after the evaluation instant; absent is not a freshness claim.
 - It does not assume a log name means an accepted log.
+- It does not assume a publication response is append-only because it is signed
+  or because it has a timestamp. It verifies a checkpoint and a previous
+  checkpoint prefix, and it still does not treat a snapshot as proof of absence.
 - It does not assume the producer's scope covers an action; it reads the grant
   and the delegation chain.
 - It does not assume a missing document is a forgery. A missing document is

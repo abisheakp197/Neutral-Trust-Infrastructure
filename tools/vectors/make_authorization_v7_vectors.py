@@ -1160,6 +1160,45 @@ def build() -> None:
         args=BASE_ARGS,
     )
 
+    timeline = [
+        ("33-delegation-valid-at-arrival", "01-established", "2027-05-01T09:59:30Z",
+         {"verdict": "PASS", "exit": 0, "authorized_execution": "established", "dimensions": {}},
+         "valid at arrival: the link expiry 16:00 and the grant expiry 17:00 have not passed, and "
+         "the authority statement is current at the arrival instant"),
+        ("34-delegation-expired-before-arrival", "01-established", "2027-05-01T16:30:00Z",
+         {"verdict": "FAIL", "exit": 1, "authorized_execution": "contradicted",
+          "dimensions": {"delegation_validity": "contradicted", "receiver_admission": "contradicted"}},
+         "valid at issuance but expired before arrival: the link expires at 16:00 and the arrival "
+         "instant is 16:30; issuance time is not the evaluation instant"),
+        ("35-delegation-expiry-boundary", "01-established", "2027-05-01T16:00:00Z",
+         {"verdict": "PASS", "exit": 0, "authorized_execution": "established", "dimensions": {}},
+         "the expiry instant is inclusive: at exactly 16:00 the link is still live"),
+        ("36-delegation-expired-after-boundary", "01-established", "2027-05-01T16:00:01Z",
+         {"verdict": "FAIL", "exit": 1, "authorized_execution": "contradicted",
+          "dimensions": {"delegation_validity": "contradicted", "receiver_admission": "contradicted"}},
+         "one second after the link expiry is a different answer; the boundary is part of the rule"),
+        ("37-authority-expired-before-arrival", "01-established", "2027-05-01T17:30:00Z",
+         {"verdict": "FAIL", "exit": 1, "authorized_execution": "contradicted",
+          "dimensions": {"authority_validity": "contradicted", "delegation_validity": "contradicted",
+                         "receiver_admission": "contradicted"}},
+         "the grant window ends at 17:00 and the arrival instant is 17:30: authority validity and "
+         "the chain that depends on it fail"),
+        ("38-parent-grant-expiry", "06-delegation-outlives-parent", "2027-05-01T17:30:00Z",
+         {"verdict": "FAIL", "exit": 1, "authorized_execution": "contradicted",
+          "dimensions": {"authority_validity": "contradicted", "delegation_validity": "contradicted",
+                         "receiver_admission": "contradicted"}},
+         "the parent grant expired at 17:00 before the 17:30 arrival; the link also outlives the "
+         "parent, so this is the parent-expiry interaction, not an isolated one"),
+    ]
+    for name, source_name, instant, expect, why in timeline:
+        source = next(entry for entry in CASES if entry["name"] == source_name)
+        entry = dict(source)
+        entry["name"] = name
+        entry["args"] = list(source["args"]) + ["--evaluate-at", instant]
+        entry["expect"] = expect
+        entry["why"] = why
+        CASES.append(entry)
+
 
 def write() -> None:
     if OUT.exists():

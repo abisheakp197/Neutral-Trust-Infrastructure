@@ -611,6 +611,11 @@ def evaluate(
     policy_document: dict | None = None,
     max_depth: int = 0,
     identities: dict[str, str] | None = None,
+    publication: dict | None = None,
+    publication_key: bytes | None = None,
+    publication_log_id: str | None = None,
+    require_append_only: bool = False,
+    publication_error: str | None = None,
 ) -> Report:
     """Fill in every dimension, then let the caller decide what to do with it."""
     report = Report(policy=policy)
@@ -678,6 +683,11 @@ def evaluate(
             policy_document=policy_document,
             max_depth=max_depth,
             identities=identities,
+            publication=publication,
+            publication_key=publication_key,
+            publication_log_id=publication_log_id,
+            require_append_only=require_append_only,
+            publication_error=publication_error,
         )
     if schema in PRE_DECISION_SCHEMAS:
         # These revisions carry no decision, no observed status and no authority

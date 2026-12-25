@@ -15,6 +15,7 @@ from . import anchor as anchor_policy
 from . import authorization as authz
 from . import authorization_v7 as authz_v7
 from . import jcs
+from .authority_publication import PUBLICATION_SCHEMA
 from .authority_state_lookup import (
     DEFAULT_MAX_BYTES,
     DEFAULT_TIMEOUT_SECONDS,
@@ -780,6 +781,11 @@ def check_receipt(
     admission_policy: dict | None = None,
     max_depth: int = 0,
     identities: dict[str, str] | None = None,
+    publication: dict | None = None,
+    publication_key: bytes | None = None,
+    publication_log_id: str | None = None,
+    require_append_only: bool = False,
+    publication_error: str | None = None,
 ) -> Checks:
     """Check a receipt and report each layer separately.
 
@@ -818,6 +824,11 @@ def check_receipt(
         admission_policy=admission_policy,
         max_depth=max_depth,
         identities=identities,
+        publication=publication,
+        publication_key=publication_key,
+        publication_log_id=publication_log_id,
+        require_append_only=require_append_only,
+        publication_error=publication_error,
     )
     checks.authorization = report
     checks.require_authorized_execution = require_authorized_execution or receipt.get("schema") == V6
@@ -1260,6 +1271,47 @@ def main(argv: list[str] | None = None) -> int:
         help=f"maximum response size for --authority-state-url (default: {DEFAULT_MAX_BYTES})",
     )
     parser.add_argument(
+        "--require-append-only-revocation",
+        action="store_true",
+        help="require a verified append-only publication for the revocation question; a current "
+        "signed statement alone is then not enough to pass",
+    )
+    parser.add_argument(
+        "--authority-publication",
+        metavar="PATH",
+        help=f"a signed append-only publication record ({PUBLICATION_SCHEMA}); read with "
+        "--authority-publication-key and --authority-publication-log-id",
+    )
+    parser.add_argument(
+        "--authority-publication-url",
+        metavar="URL",
+        help="fetch a signed append-only publication record at verification time",
+    )
+    parser.add_argument(
+        "--authority-publication-timeout",
+        metavar="SECONDS",
+        type=float,
+        default=DEFAULT_TIMEOUT_SECONDS,
+        help=f"timeout for --authority-publication-url (default: {DEFAULT_TIMEOUT_SECONDS:g})",
+    )
+    parser.add_argument(
+        "--authority-publication-max-bytes",
+        metavar="N",
+        type=int,
+        default=DEFAULT_MAX_BYTES,
+        help=f"maximum response size for --authority-publication-url (default: {DEFAULT_MAX_BYTES})",
+    )
+    parser.add_argument(
+        "--authority-publication-key",
+        metavar="KEY",
+        help="the publication checkpoint public key the receiver pins (file path, hex, or -)",
+    )
+    parser.add_argument(
+        "--authority-publication-log-id",
+        metavar="LOG",
+        help="the publication log id the receiver pins",
+    )
+    parser.add_argument(
         "--authorizer-key",
         metavar="KEY",
         help="public key of the authority's signer, for the authority block and the authority state: "
@@ -1367,6 +1419,11 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_USAGE
 
     authorizer_key = _read_key(args.authorizer_key) if args.authorizer_key else None
+    publication = None
+    publication_key = (
+        _read_key(args.authority_publication_key) if args.authority_publication_key else None
+    )
+    publication_error = None
     authority_state = None
     keys: dict[str, bytes] = {}
     identities: dict[str, str] = {}
@@ -1417,6 +1474,36 @@ def main(argv: list[str] | None = None) -> int:
         authority_state.append(loaded)
     if not authority_state:
         authority_state = None
+    if args.authority_publication:
+        try:
+            publication = loads_strict(Path(args.authority_publication).read_text(encoding="utf-8"))
+        except DuplicateKeyError as exc:
+            print(f"error: {args.authority_publication}: {exc}", file=sys.stderr)
+            return EXIT_MALFORMED
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"error: {args.authority_publication}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        if not isinstance(publication, dict):
+            print(f"error: {args.authority_publication}: publication is not an object", file=sys.stderr)
+            return EXIT_USAGE
+    if args.authority_publication_url:
+        try:
+            fetched = fetch_authority_state(
+                args.authority_publication_url,
+                timeout=args.authority_publication_timeout,
+                max_bytes=args.authority_publication_max_bytes,
+            )
+        except InvalidAuthorityStateURL as exc:
+            print(f"error: {args.authority_publication_url}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        except AuthorityStateLookupError as exc:
+            publication_error = f"publication URL was not read: {exc}"
+            print(
+                f"note: authority publication URL {args.authority_publication_url} was not read: {exc}",
+                file=sys.stderr,
+            )
+        else:
+            publication = fetched
     if args.policy == authz.POLICY_INSTANT and not args.evaluate_at:
         print(
             "error: --policy authority-at-instant needs --evaluate-at: the instant is the whole "
@@ -1509,6 +1596,11 @@ def main(argv: list[str] | None = None) -> int:
                     admission_policy=admission_policy,
                     max_depth=args.max_delegation_depth,
                     identities=identities,
+                    publication=publication,
+                    publication_key=publication_key,
+                    publication_log_id=args.authority_publication_log_id,
+                    require_append_only=args.require_append_only_revocation,
+                    publication_error=publication_error,
                 ),
             )
             for receipt in receipts

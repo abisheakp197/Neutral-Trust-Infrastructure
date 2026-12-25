@@ -27,6 +27,9 @@ function usage(message?: string): never {
       "       [--mode local|high-assurance] [--trust-store file] [--anchor-state file] [--json]\n" +
       "       [--keyring file] [--authorizer-key hex|file] [--policy-file file]\n" +
       "       [--admission file] [--authority-state file]... [--authority-state-url URL]...\n" +
+      "       [--require-append-only-revocation] [--authority-publication file]\n" +
+      "       [--authority-publication-url URL] [--authority-publication-key key]\n" +
+      "       [--authority-publication-log-id LOG]\n" +
       "       [--policy NAME] [--evaluate-at RFC3339] [--signer-key-id sha256:...]\n" +
       "       [--expected-payload-hash sha256:...] [--max-delegation-depth N]\n" +
       "       [--require-authorized-execution]\n" +
@@ -81,6 +84,13 @@ async function main(argv: string[]): Promise<number> {
   let maxDepth: number | undefined;
   let authorityStateTimeoutMs = DEFAULT_LOOKUP_TIMEOUT_MS;
   let authorityStateMaxBytes = DEFAULT_LOOKUP_MAX_BYTES;
+  let authorityPublication: string | undefined;
+  let authorityPublicationUrl: string | undefined;
+  let authorityPublicationKey: string | undefined;
+  let authorityPublicationLogId: string | undefined;
+  let authorityPublicationTimeoutMs = DEFAULT_LOOKUP_TIMEOUT_MS;
+  let authorityPublicationMaxBytes = DEFAULT_LOOKUP_MAX_BYTES;
+  let requireAppendOnlyRevocation = false;
   let requireAuthorizedExecution = false;
   let json = false;
 
@@ -142,6 +152,33 @@ async function main(argv: string[]): Promise<number> {
         authorityStateMaxBytes = Number(next());
         if (!Number.isInteger(authorityStateMaxBytes) || authorityStateMaxBytes <= 0) {
           usage("--authority-state-max-bytes needs a positive integer");
+        }
+        break;
+      case "--require-append-only-revocation":
+        requireAppendOnlyRevocation = true;
+        break;
+      case "--authority-publication":
+        authorityPublication = next();
+        break;
+      case "--authority-publication-url":
+        authorityPublicationUrl = next();
+        break;
+      case "--authority-publication-key":
+        authorityPublicationKey = next();
+        break;
+      case "--authority-publication-log-id":
+        authorityPublicationLogId = next();
+        break;
+      case "--authority-publication-timeout":
+        authorityPublicationTimeoutMs = Number(next()) * 1000;
+        if (!Number.isFinite(authorityPublicationTimeoutMs) || authorityPublicationTimeoutMs <= 0) {
+          usage("--authority-publication-timeout needs a positive number of seconds");
+        }
+        break;
+      case "--authority-publication-max-bytes":
+        authorityPublicationMaxBytes = Number(next());
+        if (!Number.isInteger(authorityPublicationMaxBytes) || authorityPublicationMaxBytes <= 0) {
+          usage("--authority-publication-max-bytes needs a positive integer");
         }
         break;
       case "--policy":
@@ -225,6 +262,32 @@ async function main(argv: string[]): Promise<number> {
   if (authorityStateDocuments.length === 1) options.snapshotDocument = authorityStateDocuments[0];
   if (authorityStateDocuments.length > 1) options.snapshotDocuments = authorityStateDocuments;
   options.snapshotSources = authorityStateSources;
+  if (authorityPublication) {
+    options.authorityPublication = parseStrict(readJsonFile(authorityPublication));
+  }
+  if (authorityPublicationUrl) {
+    try {
+      options.authorityPublication = parseStrict(
+        await fetchAuthorityStateText(authorityPublicationUrl, {
+          timeoutMs: authorityPublicationTimeoutMs,
+          maxBytes: authorityPublicationMaxBytes,
+        }),
+      );
+    } catch (error) {
+      if (error instanceof InvalidAuthorityStateUrl) usage(`${authorityPublicationUrl}: ${error.message}`);
+      if (error instanceof AuthorityStateLookupError) {
+        options.authorityPublicationError = `publication URL was not read: ${error.message}`;
+        process.stderr.write(
+          `nti-verify: authority publication URL ${authorityPublicationUrl} was not read: ${error.message}\n`,
+        );
+      } else {
+        throw error;
+      }
+    }
+  }
+  if (authorityPublicationKey) options.authorityPublicationKey = readKey(authorityPublicationKey);
+  if (authorityPublicationLogId) options.authorityPublicationLogId = authorityPublicationLogId;
+  if (requireAppendOnlyRevocation) options.requireAppendOnlyRevocation = true;
   if (policy) options.policy = policy;
   if (evaluateAt) {
     // A mistyped instant is a usage error, not an absent one: reading it as
@@ -259,6 +322,13 @@ async function main(argv: string[]): Promise<number> {
         lines.push(`  authorized execution: ${report.claims.authorized_execution}`);
         for (const [name, claim] of Object.entries(report.claims.dimensions)) {
           if (claim.state !== "established") lines.push(`    ${claim.state.padEnd(15)} ${name}: ${claim.basis}`);
+        }
+        if (report.claims.authorized_execution !== "established") {
+          lines.push(
+            "  NOT-AN-AUTHORIZATION-CLAIM: the verdict above answers whether these bytes are " +
+              "intact and attributable. It does not answer whether the effect was authorised; " +
+              "the dimensions listed are what stands between this receipt and that claim.",
+          );
         }
       }
       process.stdout.write(lines.join("\n") + "\n");

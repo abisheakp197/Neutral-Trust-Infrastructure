@@ -91,7 +91,7 @@ def fetch_authority_state(
     except urllib.error.HTTPError as exc:
         raise AuthorityStateLookupError(f"authority-state endpoint returned HTTP {exc.code}") from exc
     except urllib.error.URLError as exc:
-        raise AuthorityStateLookupError(f"authority-state endpoint is unreachable: {exc.reason}") from exc
+        raise AuthorityStateLookupError(f"evidence endpoint is unreachable: {exc.reason}") from exc
     except TimeoutError as exc:
         raise AuthorityStateLookupError("authority-state endpoint timed out") from exc
     if len(body) > max_bytes:

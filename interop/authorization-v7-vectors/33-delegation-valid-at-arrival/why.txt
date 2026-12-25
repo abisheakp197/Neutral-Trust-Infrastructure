@@ -1,0 +1,1 @@
+valid at arrival: the link expiry 16:00 has not passed, the grant expiry 17:00 has not passed, and the authority statement is current at the arrival instant

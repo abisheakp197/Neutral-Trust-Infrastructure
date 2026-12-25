@@ -159,6 +159,36 @@
    "name": "32-scope-names-no-capability",
    "verdict": "FAIL",
    "why": "a scope that names no capability grants none. Reading it as `any capability` would make a grant with only a money bound into an unbounded authorisation of every operation"
+  },
+  {
+   "name": "33-delegation-valid-at-arrival",
+   "verdict": "PASS",
+   "why": "valid at arrival: the link expiry 16:00 has not passed, the grant expiry 17:00 has not passed, and the authority statement is current at the arrival instant"
+  },
+  {
+   "name": "34-delegation-expired-before-arrival",
+   "verdict": "FAIL",
+   "why": "valid at issuance but expired before arrival: the link expires at 16:00 and the arrival instant is 16:30; issuance time is not the evaluation instant"
+  },
+  {
+   "name": "35-delegation-expiry-boundary",
+   "verdict": "PASS",
+   "why": "the expiry instant is inclusive: at exactly 16:00 the link is still live"
+  },
+  {
+   "name": "36-delegation-expired-after-boundary",
+   "verdict": "FAIL",
+   "why": "one second after the link expiry is a different answer; the boundary is part of the rule"
+  },
+  {
+   "name": "37-authority-expired-before-arrival",
+   "verdict": "FAIL",
+   "why": "the grant window ends at 17:00 and the arrival instant is 17:30: authority validity and the chain that depends on it fail"
+  },
+  {
+   "name": "38-parent-grant-expiry",
+   "verdict": "FAIL",
+   "why": "the parent grant expired at 17:00 before the 17:30 arrival; the link also outlives the parent, so this is the parent-expiry interaction, not an isolated one"
   }
  ],
  "generator": "tools/vectors/make_authorization_v7_vectors.py",

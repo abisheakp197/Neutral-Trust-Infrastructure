@@ -1,0 +1,1 @@
+the grant window ends at 17:00 and the arrival instant is 17:30: authority validity and the chain that depends on it fail

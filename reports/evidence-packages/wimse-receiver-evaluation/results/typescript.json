@@ -21,7 +21,110 @@
     "exit": 0,
     "error": null,
     "report": {
-      "claims": null,
+      "claims": {
+        "authorized_execution": "not_established",
+        "rule_set": [
+          "receipt_integrity",
+          "signature_validity",
+          "signer_identity",
+          "authority_validity",
+          "authorization_decision",
+          "observed_execution_effect",
+          "expected_effect_match",
+          "evaluation_time_validity"
+        ],
+        "policy": "authority-at-signing",
+        "instant": "2026-12-15T10:00:01Z",
+        "dimensions": {
+          "receipt_integrity": {
+            "state": "established",
+            "basis": "integrity layer answered PASS",
+            "evidence": []
+          },
+          "signature_validity": {
+            "state": "established",
+            "basis": "signature layer answered PASS under alg \"ML-DSA-87\"",
+            "evidence": [
+              "alg=\"ML-DSA-87\""
+            ]
+          },
+          "signer_identity": {
+            "state": "not_established",
+            "basis": "no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding",
+            "evidence": []
+          },
+          "authority_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object: nothing states who authorised the effect",
+            "evidence": []
+          },
+          "authorization_decision": {
+            "state": "established",
+            "basis": "decision is Allow and the status evidence does not contradict it",
+            "evidence": [
+              "reason_code=\"executed\""
+            ]
+          },
+          "expected_effect_match": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object, so nothing authoriser-bound names the effect that was approved",
+            "evidence": [
+              "action.payload_hash=eaa1f091ceee990cef2b89fb796ae2cff29f7b9b7dca62c23487d8734b44acd8"
+            ]
+          },
+          "observed_execution_effect": {
+            "state": "established",
+            "basis": "the status block records an executed effect and binds it by digest",
+            "evidence": [
+              "reason_code=\"executed\"",
+              "response_digest=e1f625edb010dcae28cbfc60a698c1171d60d0cf26749cb87271c2f11e8f8e30"
+            ]
+          },
+          "evaluation_time_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no status block and no signed authority-state snapshot was supplied, so whether the authority was live at the instant is not answered",
+            "evidence": [
+              "instant=2026-12-15T10:00:01Z"
+            ]
+          }
+        },
+        "failures": [],
+        "undecidable": [],
+        "notes": [],
+        "time": {
+          "policy": "authority-at-signing",
+          "policy_source": "default",
+          "instant": "2026-12-15T10:00:01Z",
+          "instant_source": "issued_at",
+          "present": {
+            "receipt.issued_at": "2026-12-15T10:00:01Z",
+            "observed_status.recorded_at": null,
+            "acceptance.accepted_at": null,
+            "authority.authorized_at": null,
+            "authority.expires_at": null,
+            "observed_status.revoked_at": null,
+            "authority_state.issued_at": null,
+            "authority_state.revoked_at": null
+          },
+          "absent": [
+            "observed_status.recorded_at",
+            "acceptance.accepted_at",
+            "authority.authorized_at",
+            "authority.expires_at",
+            "observed_status.revoked_at",
+            "authority_state.issued_at",
+            "authority_state.revoked_at"
+          ],
+          "verification_time_used": false,
+          "authority_state": {
+            "supplied": 0,
+            "selected_issued_at": null,
+            "selected_source": null,
+            "conflict": null,
+            "not_evidence": []
+          }
+        }
+      },
       "verdict": "PASS",
       "integrity": "PASS",
       "authority": "PASS",
@@ -31,7 +134,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 0,
-      "profile": "nti.wimse.interop/3"
+      "profile": "nti.wimse.interop/3",
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
+      "requires_authorized_execution": false
     }
   },
   "W2": {
@@ -56,7 +163,110 @@
     "exit": 1,
     "error": null,
     "report": {
-      "claims": null,
+      "claims": {
+        "authorized_execution": "not_established",
+        "rule_set": [
+          "receipt_integrity",
+          "signature_validity",
+          "signer_identity",
+          "authority_validity",
+          "authorization_decision",
+          "observed_execution_effect",
+          "expected_effect_match",
+          "evaluation_time_validity"
+        ],
+        "policy": "authority-at-signing",
+        "instant": "2026-12-15T10:00:01Z",
+        "dimensions": {
+          "receipt_integrity": {
+            "state": "established",
+            "basis": "integrity layer answered PASS",
+            "evidence": []
+          },
+          "signature_validity": {
+            "state": "established",
+            "basis": "signature layer answered PASS under alg \"ML-DSA-87\"",
+            "evidence": [
+              "alg=\"ML-DSA-87\""
+            ]
+          },
+          "signer_identity": {
+            "state": "not_established",
+            "basis": "no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding",
+            "evidence": []
+          },
+          "authority_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object: nothing states who authorised the effect",
+            "evidence": []
+          },
+          "authorization_decision": {
+            "state": "established",
+            "basis": "decision is Allow and the status evidence does not contradict it",
+            "evidence": [
+              "reason_code=\"executed\""
+            ]
+          },
+          "expected_effect_match": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object, so nothing authoriser-bound names the effect that was approved",
+            "evidence": [
+              "action.payload_hash=eaa1f091ceee990cef2b89fb796ae2cff29f7b9b7dca62c23487d8734b44acd8"
+            ]
+          },
+          "observed_execution_effect": {
+            "state": "established",
+            "basis": "the status block records an executed effect and binds it by digest",
+            "evidence": [
+              "reason_code=\"executed\"",
+              "response_digest=e1f625edb010dcae28cbfc60a698c1171d60d0cf26749cb87271c2f11e8f8e30"
+            ]
+          },
+          "evaluation_time_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no status block and no signed authority-state snapshot was supplied, so whether the authority was live at the instant is not answered",
+            "evidence": [
+              "instant=2026-12-15T10:00:01Z"
+            ]
+          }
+        },
+        "failures": [],
+        "undecidable": [],
+        "notes": [],
+        "time": {
+          "policy": "authority-at-signing",
+          "policy_source": "default",
+          "instant": "2026-12-15T10:00:01Z",
+          "instant_source": "issued_at",
+          "present": {
+            "receipt.issued_at": "2026-12-15T10:00:01Z",
+            "observed_status.recorded_at": null,
+            "acceptance.accepted_at": null,
+            "authority.authorized_at": null,
+            "authority.expires_at": null,
+            "observed_status.revoked_at": null,
+            "authority_state.issued_at": null,
+            "authority_state.revoked_at": null
+          },
+          "absent": [
+            "observed_status.recorded_at",
+            "acceptance.accepted_at",
+            "authority.authorized_at",
+            "authority.expires_at",
+            "observed_status.revoked_at",
+            "authority_state.issued_at",
+            "authority_state.revoked_at"
+          ],
+          "verification_time_used": false,
+          "authority_state": {
+            "supplied": 0,
+            "selected_issued_at": null,
+            "selected_source": null,
+            "conflict": null,
+            "not_evidence": []
+          }
+        }
+      },
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "PASS",
@@ -68,7 +278,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 1,
-      "profile": "nti.wimse.interop/3"
+      "profile": "nti.wimse.interop/3",
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
+      "requires_authorized_execution": false
     }
   },
   "W3": {
@@ -93,7 +307,110 @@
     "exit": 1,
     "error": null,
     "report": {
-      "claims": null,
+      "claims": {
+        "authorized_execution": "not_established",
+        "rule_set": [
+          "receipt_integrity",
+          "signature_validity",
+          "signer_identity",
+          "authority_validity",
+          "authorization_decision",
+          "observed_execution_effect",
+          "expected_effect_match",
+          "evaluation_time_validity"
+        ],
+        "policy": "authority-at-signing",
+        "instant": "2026-12-15T10:00:01Z",
+        "dimensions": {
+          "receipt_integrity": {
+            "state": "established",
+            "basis": "integrity layer answered PASS",
+            "evidence": []
+          },
+          "signature_validity": {
+            "state": "established",
+            "basis": "signature layer answered PASS under alg \"ML-DSA-87\"",
+            "evidence": [
+              "alg=\"ML-DSA-87\""
+            ]
+          },
+          "signer_identity": {
+            "state": "not_established",
+            "basis": "no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding",
+            "evidence": []
+          },
+          "authority_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object: nothing states who authorised the effect",
+            "evidence": []
+          },
+          "authorization_decision": {
+            "state": "established",
+            "basis": "decision is Allow and the status evidence does not contradict it",
+            "evidence": [
+              "reason_code=\"executed\""
+            ]
+          },
+          "expected_effect_match": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object, so nothing authoriser-bound names the effect that was approved",
+            "evidence": [
+              "action.payload_hash=eaa1f091ceee990cef2b89fb796ae2cff29f7b9b7dca62c23487d8734b44acd8"
+            ]
+          },
+          "observed_execution_effect": {
+            "state": "established",
+            "basis": "the status block records an executed effect and binds it by digest",
+            "evidence": [
+              "reason_code=\"executed\"",
+              "response_digest=e1f625edb010dcae28cbfc60a698c1171d60d0cf26749cb87271c2f11e8f8e30"
+            ]
+          },
+          "evaluation_time_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no status block and no signed authority-state snapshot was supplied, so whether the authority was live at the instant is not answered",
+            "evidence": [
+              "instant=2026-12-15T10:00:01Z"
+            ]
+          }
+        },
+        "failures": [],
+        "undecidable": [],
+        "notes": [],
+        "time": {
+          "policy": "authority-at-signing",
+          "policy_source": "default",
+          "instant": "2026-12-15T10:00:01Z",
+          "instant_source": "issued_at",
+          "present": {
+            "receipt.issued_at": "2026-12-15T10:00:01Z",
+            "observed_status.recorded_at": null,
+            "acceptance.accepted_at": null,
+            "authority.authorized_at": null,
+            "authority.expires_at": null,
+            "observed_status.revoked_at": null,
+            "authority_state.issued_at": null,
+            "authority_state.revoked_at": null
+          },
+          "absent": [
+            "observed_status.recorded_at",
+            "acceptance.accepted_at",
+            "authority.authorized_at",
+            "authority.expires_at",
+            "observed_status.revoked_at",
+            "authority_state.issued_at",
+            "authority_state.revoked_at"
+          ],
+          "verification_time_used": false,
+          "authority_state": {
+            "supplied": 0,
+            "selected_issued_at": null,
+            "selected_source": null,
+            "conflict": null,
+            "not_evidence": []
+          }
+        }
+      },
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "PASS",
@@ -105,7 +422,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 1,
-      "profile": "nti.wimse.interop/3"
+      "profile": "nti.wimse.interop/3",
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
+      "requires_authorized_execution": false
     }
   },
   "W4": {
@@ -130,7 +451,110 @@
     "exit": 1,
     "error": null,
     "report": {
-      "claims": null,
+      "claims": {
+        "authorized_execution": "not_established",
+        "rule_set": [
+          "receipt_integrity",
+          "signature_validity",
+          "signer_identity",
+          "authority_validity",
+          "authorization_decision",
+          "observed_execution_effect",
+          "expected_effect_match",
+          "evaluation_time_validity"
+        ],
+        "policy": "authority-at-signing",
+        "instant": "2026-12-15T10:00:01Z",
+        "dimensions": {
+          "receipt_integrity": {
+            "state": "established",
+            "basis": "integrity layer answered PASS",
+            "evidence": []
+          },
+          "signature_validity": {
+            "state": "established",
+            "basis": "signature layer answered PASS under alg \"ML-DSA-87\"",
+            "evidence": [
+              "alg=\"ML-DSA-87\""
+            ]
+          },
+          "signer_identity": {
+            "state": "not_established",
+            "basis": "no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding",
+            "evidence": []
+          },
+          "authority_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object: nothing states who authorised the effect",
+            "evidence": []
+          },
+          "authorization_decision": {
+            "state": "established",
+            "basis": "decision is Allow and the status evidence does not contradict it",
+            "evidence": [
+              "reason_code=\"executed\""
+            ]
+          },
+          "expected_effect_match": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object, so nothing authoriser-bound names the effect that was approved",
+            "evidence": [
+              "action.payload_hash=eaa1f091ceee990cef2b89fb796ae2cff29f7b9b7dca62c23487d8734b44acd8"
+            ]
+          },
+          "observed_execution_effect": {
+            "state": "established",
+            "basis": "the status block records an executed effect and binds it by digest",
+            "evidence": [
+              "reason_code=\"executed\"",
+              "response_digest=e1f625edb010dcae28cbfc60a698c1171d60d0cf26749cb87271c2f11e8f8e30"
+            ]
+          },
+          "evaluation_time_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no status block and no signed authority-state snapshot was supplied, so whether the authority was live at the instant is not answered",
+            "evidence": [
+              "instant=2026-12-15T10:00:01Z"
+            ]
+          }
+        },
+        "failures": [],
+        "undecidable": [],
+        "notes": [],
+        "time": {
+          "policy": "authority-at-signing",
+          "policy_source": "default",
+          "instant": "2026-12-15T10:00:01Z",
+          "instant_source": "issued_at",
+          "present": {
+            "receipt.issued_at": "2026-12-15T10:00:01Z",
+            "observed_status.recorded_at": null,
+            "acceptance.accepted_at": null,
+            "authority.authorized_at": null,
+            "authority.expires_at": null,
+            "observed_status.revoked_at": null,
+            "authority_state.issued_at": null,
+            "authority_state.revoked_at": null
+          },
+          "absent": [
+            "observed_status.recorded_at",
+            "acceptance.accepted_at",
+            "authority.authorized_at",
+            "authority.expires_at",
+            "observed_status.revoked_at",
+            "authority_state.issued_at",
+            "authority_state.revoked_at"
+          ],
+          "verification_time_used": false,
+          "authority_state": {
+            "supplied": 0,
+            "selected_issued_at": null,
+            "selected_source": null,
+            "conflict": null,
+            "not_evidence": []
+          }
+        }
+      },
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "PASS",
@@ -142,7 +566,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 1,
-      "profile": "nti.wimse.interop/3"
+      "profile": "nti.wimse.interop/3",
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
+      "requires_authorized_execution": false
     }
   },
   "W5": {
@@ -165,7 +593,110 @@
     "exit": 2,
     "error": null,
     "report": {
-      "claims": null,
+      "claims": {
+        "authorized_execution": "not_established",
+        "rule_set": [
+          "receipt_integrity",
+          "signature_validity",
+          "signer_identity",
+          "authority_validity",
+          "authorization_decision",
+          "observed_execution_effect",
+          "expected_effect_match",
+          "evaluation_time_validity"
+        ],
+        "policy": "authority-at-signing",
+        "instant": "2026-12-15T10:00:01Z",
+        "dimensions": {
+          "receipt_integrity": {
+            "state": "established",
+            "basis": "integrity layer answered PASS",
+            "evidence": []
+          },
+          "signature_validity": {
+            "state": "established",
+            "basis": "signature layer answered PASS under alg \"ML-DSA-87\"",
+            "evidence": [
+              "alg=\"ML-DSA-87\""
+            ]
+          },
+          "signer_identity": {
+            "state": "not_established",
+            "basis": "no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding",
+            "evidence": []
+          },
+          "authority_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object: nothing states who authorised the effect",
+            "evidence": []
+          },
+          "authorization_decision": {
+            "state": "established",
+            "basis": "decision is Allow and the status evidence does not contradict it",
+            "evidence": [
+              "reason_code=\"executed\""
+            ]
+          },
+          "expected_effect_match": {
+            "state": "not_established",
+            "basis": "the receipt carries no authority object, so nothing authoriser-bound names the effect that was approved",
+            "evidence": [
+              "action.payload_hash=eaa1f091ceee990cef2b89fb796ae2cff29f7b9b7dca62c23487d8734b44acd8"
+            ]
+          },
+          "observed_execution_effect": {
+            "state": "established",
+            "basis": "the status block records an executed effect and binds it by digest",
+            "evidence": [
+              "reason_code=\"executed\"",
+              "response_digest=e1f625edb010dcae28cbfc60a698c1171d60d0cf26749cb87271c2f11e8f8e30"
+            ]
+          },
+          "evaluation_time_validity": {
+            "state": "not_established",
+            "basis": "the receipt carries no status block and no signed authority-state snapshot was supplied, so whether the authority was live at the instant is not answered",
+            "evidence": [
+              "instant=2026-12-15T10:00:01Z"
+            ]
+          }
+        },
+        "failures": [],
+        "undecidable": [],
+        "notes": [],
+        "time": {
+          "policy": "authority-at-signing",
+          "policy_source": "default",
+          "instant": "2026-12-15T10:00:01Z",
+          "instant_source": "issued_at",
+          "present": {
+            "receipt.issued_at": "2026-12-15T10:00:01Z",
+            "observed_status.recorded_at": null,
+            "acceptance.accepted_at": null,
+            "authority.authorized_at": null,
+            "authority.expires_at": null,
+            "observed_status.revoked_at": null,
+            "authority_state.issued_at": null,
+            "authority_state.revoked_at": null
+          },
+          "absent": [
+            "observed_status.recorded_at",
+            "acceptance.accepted_at",
+            "authority.authorized_at",
+            "authority.expires_at",
+            "observed_status.revoked_at",
+            "authority_state.issued_at",
+            "authority_state.revoked_at"
+          ],
+          "verification_time_used": false,
+          "authority_state": {
+            "supplied": 0,
+            "selected_issued_at": null,
+            "selected_source": null,
+            "conflict": null,
+            "not_evidence": []
+          }
+        }
+      },
       "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
       "authority": "PASS",
@@ -178,7 +709,11 @@
       ],
       "notes": [],
       "exit": 2,
-      "profile": "nti.wimse.interop/3"
+      "profile": "nti.wimse.interop/3",
+      "authorization_status": "not_established",
+      "authorization_comparison": "skipped",
+      "authorization_comparison_basis": "no authoriser-bound effect digest was supplied and the receipt carries no authority object",
+      "requires_authorized_execution": false
     }
   },
   "A0": {
@@ -371,7 +906,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 0,
-      "profile": null
+      "profile": null,
+      "authorization_status": "established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A1": {
@@ -580,7 +1119,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 1,
-      "profile": null
+      "profile": null,
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A2": {
@@ -786,7 +1329,11 @@
       ],
       "notes": [],
       "exit": 2,
-      "profile": null
+      "profile": null,
+      "authorization_status": "not_established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A3": {
@@ -987,7 +1534,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 1,
-      "profile": null
+      "profile": null,
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A4": {
@@ -1196,7 +1747,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 1,
-      "profile": null
+      "profile": null,
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A5": {
@@ -1395,7 +1950,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 1,
-      "profile": null
+      "profile": null,
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A6": {
@@ -1596,7 +2155,11 @@
       ],
       "notes": [],
       "exit": 2,
-      "profile": null
+      "profile": null,
+      "authorization_status": "not_established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A7": {
@@ -1802,7 +2365,11 @@
       ],
       "notes": [],
       "exit": 2,
-      "profile": null
+      "profile": null,
+      "authorization_status": "not_established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A8": {
@@ -2016,7 +2583,11 @@
       "undecidable": [],
       "notes": [],
       "exit": 1,
-      "profile": null
+      "profile": null,
+      "authorization_status": "contradicted",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   },
   "A9": {
@@ -2197,7 +2768,11 @@
       ],
       "notes": [],
       "exit": 2,
-      "profile": null
+      "profile": null,
+      "authorization_status": "not_established",
+      "authorization_comparison": "matched",
+      "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
+      "requires_authorized_execution": true
     }
   }
 }

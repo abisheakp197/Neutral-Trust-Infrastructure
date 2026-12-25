@@ -69,7 +69,7 @@ that is a finding for the next exchange.
 | VAID's Ed25519 + ML-DSA hybrid | not tested, not adopted | needs B8; NTI has no hybrid profile |
 | NTI attenuation on NTI's own chain | supported and measured | four `/7` vectors, `EXPECTED_RESULTS.md` §4 |
 | VAID attenuation on a VAID chain | not tested | needs B3 and B5 |
-| Cross-organization revocation | NTI reads a signed snapshot; VAID's mechanism not tested | needs B7; NTI does not fetch status |
+| Cross-organization revocation | NTI reads a signed snapshot from a file or URL; VAID's mechanism not tested | needs B7; NTI fetches only the signed statement, not VAID's registry |
 | Offline verification | NTI supports it; VAID's claim was not exercised | needs B9 |
 | Replay detection | not provided by an NTI receipt | receiver-side store keyed on `receipt_id` is required; see `LIMITATIONS.md` |
 

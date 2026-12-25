@@ -522,6 +522,11 @@ interface Options {
   expectedPayloadHash?: string;
   maxDepth?: number;
   requireAuthorizedExecution?: boolean;
+  authorityPublication?: unknown;
+  authorityPublicationKey?: Uint8Array;
+  authorityPublicationLogId?: string;
+  authorityPublicationError?: string;
+  requireAppendOnlyRevocation?: boolean;
 }
 
 function acceptedStatusSource(trustStore: Obj | undefined, sourceId: JsonValue | undefined): Obj | undefined {
@@ -825,6 +830,11 @@ function finishAuthorization(
     signerKeyId: options.signerKeyId ?? null,
     expectedPayloadHash: options.expectedPayloadHash ?? null,
     maxDepth: options.maxDepth ?? 0,
+    publication: options.authorityPublication,
+    publicationKey: options.authorityPublicationKey ?? null,
+    publicationLogId: options.authorityPublicationLogId ?? null,
+    requireAppendOnly: options.requireAppendOnlyRevocation === true,
+    publicationError: options.authorityPublicationError ?? null,
   });
   checks.authorization = authorization;
   checks.requireAuthorizedExecution =

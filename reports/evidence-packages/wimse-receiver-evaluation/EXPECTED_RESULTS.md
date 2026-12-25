@@ -21,7 +21,9 @@ Why each result follows:
 
 - **W1** — integrity, authority, anchor and clearing all PASS. The receipt is
   anchored in an accepted log, the checkpoint key is pinned in the trust store,
-  and the state shows no conflicting head or second redemption.
+  and the state shows no conflicting head or second redemption. It is not an
+  authorization claim: `authorization_status` is `not_established`, and the
+  human-readable report adds the `NOT-AN-AUTHORIZATION-CLAIM` note.
 - **W2** — the bytes are intact. The clearing layer sees one `jti` already
   anchored by a different receipt at global sequence 88124, so a second
   redemption is a fact, not a gap. FAIL is correct.
@@ -136,3 +138,22 @@ to record the URL in `claims.time.authority_state.selected_source`.
 A single fetch is not an append-only proof. `next_update` still bounds how long
 the fetched statement may be read, and an endpoint can serve an old but valid
 statement inside that bound. That residual is stated in `LIMITATIONS.md`.
+
+## Append-only publication vectors (separate from A0–A9)
+
+These cases are in `interop/authority-publication-vectors/` and are not part of
+the 15-case runner. They answer the scenario where a current endpoint statement
+is not enough:
+
+| Case | Expected | What it shows |
+| :--- | :--- | :--- |
+| endpoint-only | INCONCLUSIVE/2 | a fresh signed statement is not an append-only record |
+| published-later-revocation | FAIL/1 | a verified record contains the bound later revocation |
+| published-no-previous-checkpoint | INCONCLUSIVE/2 | a snapshot without an append-only prefix is not append-only evidence |
+| published-invalid-root | INCONCLUSIVE/2 | a signed checkpoint whose root does not match its entries is not evidence |
+
+A required publication that cannot be fetched is also INCONCLUSIVE. A verified
+record with no later revocation remains INCONCLUSIVE: the record establishes a
+contained revocation, not the absence of one outside it. Both Python and
+TypeScript are exercised by `packages/nti-conformance/tests/test_authority_publication.py`
+and `packages/nti-verify-ts/test/authorization-v7.test.ts`.

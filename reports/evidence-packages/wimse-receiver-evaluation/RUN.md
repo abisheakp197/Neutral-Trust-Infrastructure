@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- A checkout of `main` that contains `b186f60f1e77e57d39c926bc16c52e151f4d9cff` and `3d3d6e3`. The A2/A7 fix and refreshed `interop/authorization-v7-vectors/` are in `b186f60`; the live URL option is in `3d3d6e3`.
+- A checkout of `main` that contains `b186f60f1e77e57d39c926bc16c52e151f4d9cff` and `3d3d6e3`. The A2/A7 fix and refreshed `interop/authorization-v7-vectors/` are in `b186f60`; the live URL option is in `3d3d6e3`. The fixture bytes in this package are copied from that tree. The result files were regenerated later and now show the `authorization_status` fields; the A0–A9 verdicts are unchanged. The append-only publication section is newer than the pinned commits and was executed from the working tree.
 - Python 3.9 or newer. This package was executed with CPython 3.13.15.
 - `nti-conformance` 0.6.0, with `dilithium-py` and `cryptography`.
 - Node 22 or newer for the TypeScript verifier. This package was executed with
@@ -133,6 +133,63 @@ Expected: `verdict: PASS`, exit `0`. A failed fetch is INCONCLUSIVE, not a
 usage error; the `--authority-state-timeout` and `--authority-state-max-bytes`
 options bound the request. Neither verifier treats a successful HTTP response as
 verified evidence without the signed statement checks.
+
+### Append-only publication, endpoint only
+
+This is the separate publication vector set, not A0–A9. The endpoint statement
+is fresh, but no append-only record is supplied.
+
+```bash
+REPO=$(git rev-parse --show-toplevel)
+cd "$REPO/interop/authority-publication-vectors/endpoint-only"
+$REPO/.venv/bin/python -m nti_conformance.cli \
+  --receipt receipt.json --public-key receipt.pub \
+  --keyring keyring.json --policy-file policy.json --admission admission.json \
+  --authority-state authority-state.json \
+  --signer-key-id sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf \
+  --require-authorized-execution --require-append-only-revocation --json
+```
+
+Expected: `INCONCLUSIVE`, exit `2`, `claims.time.revocation_publication.supplied`
+`false`, and `revocation_status: not_established`.
+
+### Append-only publication, later revocation
+
+```bash
+cd "$REPO/interop/authority-publication-vectors/later-revocation"
+$REPO/.venv/bin/python -m nti_conformance.cli \
+  --receipt receipt.json --public-key receipt.pub \
+  --keyring keyring.json --policy-file policy.json --admission admission.json \
+  --authority-state authority-state-0.json --authority-state authority-state-1.json \
+  --signer-key-id sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf \
+  --require-authorized-execution --require-append-only-revocation \
+  --authority-publication publication.json \
+  --authority-publication-key publication.pub \
+  --authority-publication-log-id log:authority:example --json
+```
+
+Expected: `FAIL`, exit `1`, `revocation_status: contradicted`, and
+`claims.time.revocation_publication.append_only` `true`. Replace
+`publication.json` with `publication-no-previous.json` or
+`publication-invalid.json` to get INCONCLUSIVE instead; neither is append-only
+evidence.
+
+The TypeScript verifier takes the same flags:
+
+```bash
+cd "$REPO/interop/authority-publication-vectors/later-revocation"
+node "$REPO/packages/nti-verify-ts/src/cli.ts" \
+  receipt.json --key receipt.pub \
+  --keyring keyring.json --policy-file policy.json --admission admission.json \
+  --authority-state authority-state-0.json --authority-state authority-state-1.json \
+  --signer-key-id sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf \
+  --require-authorized-execution --require-append-only-revocation \
+  --authority-publication publication.json \
+  --authority-publication-key publication.pub \
+  --authority-publication-log-id log:authority:example
+```
+
+Expected: `verdict: FAIL`, exit `1`.
 
 ### The same signed bytes, A2
 

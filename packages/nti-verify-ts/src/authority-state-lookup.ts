@@ -64,7 +64,7 @@ export async function fetchAuthorityStateText(
       if (error instanceof Error && error.name === "AbortError") {
         throw new AuthorityStateLookupError("authority-state endpoint timed out");
       }
-      throw new AuthorityStateLookupError(`authority-state endpoint is unreachable: ${String(error)}`);
+      throw new AuthorityStateLookupError(`evidence endpoint is unreachable: ${String(error)}`);
     }
     if (!response.ok) {
       throw new AuthorityStateLookupError(`authority-state endpoint returned HTTP ${response.status}`);

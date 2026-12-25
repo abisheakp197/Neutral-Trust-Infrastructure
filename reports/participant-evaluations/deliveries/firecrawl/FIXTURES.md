@@ -16,9 +16,10 @@ $ cd reports/participant-evaluations/deliveries/firecrawl
 $ sha256sum -c MANIFEST.sha256
 ```
 
-The manifest covers `manifest.json`, the receipt set, the request list and the public keys of the
-live bundle. It does not cover the page bodies individually: they are already committed by digest
-inside the receipts, and duplicating that would create a second source of truth.
+The manifest covers every file in both the live and synthetic bundles (30 files), including the
+page bodies, receipts, request list and public keys. The page bodies are covered here as delivery
+fixtures; inside a bundle their integrity is still bound by the receipts, which remain the
+authority for what was observed.
 
 ## Provenance of the live bundle
 

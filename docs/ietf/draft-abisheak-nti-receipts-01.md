@@ -456,6 +456,11 @@ failure.
 > document's identifier as its parent, MUST verify under the key it names, MUST
 > expire no later than its parent, and the chain MUST terminate at the actor.
 
+A link's window is read at the instant the verifier is judging, not at the
+instant the link was issued. A link issued while live and expired before the
+action or acceptance is not live at the question being asked; issuance time is
+not an arrival time and is not a default evaluation instant.
+
 The parent identifier is what makes a chain a chain rather than a pile. A link
 that verifies, narrows correctly, and names a different parent is a valid link
 to a different grant, and presenting it here is a substitution. A chain that
@@ -521,9 +526,51 @@ fetched object is subjected to the same signature, binding, timeliness and
 currency checks as a file. Fetching reduces the interval between publication and
 reading, but a single response does not prove that no later statement was
 published after it; the signed `next_update` remains the bound on how long the
-response may be read. Proving that no later statement exists requires an
-append-only publication or a trusted freshness service, which is outside this
-document.
+response may be read.
+
+#### Append-only publication evidence
+
+An HTTP response, an unsigned log entry or a timestamp is not append-only
+evidence. A receiver that requires publication evidence MUST verify a signed
+checkpoint and the entries that support it. An `nti.authority-publication/1`
+record is:
+
+| Member | Meaning |
+|---|---|
+| `schema` | `nti.authority-publication/1` |
+| `log_id` | the log the receiver pinned |
+| `checkpoint` | `log_id`, `tree_size`, `root_hash`, `issued_at`, and a `signature` over the object without `signature` |
+| `entries` | the complete entry list at `tree_size`; each entry carries a signed `nti.authority-state/1` statement |
+| `previous_checkpoint` | a second signed checkpoint at a smaller positive `tree_size` |
+
+The leaf value of an entry is `sha256(canonical_bytes(statement without
+signature))`. The tree is the RFC 6962 shape already used by this document:
+sha256 with the project's leaf and node prefixes, and an odd node promoted
+unchanged. A receiver MUST:
+
+1. verify both checkpoint signatures under the publication key it pinned and
+   require the checkpoint `log_id` to equal the pinned log id;
+2. recompute `checkpoint.root_hash` from every supplied entry, and require the
+   entry count to equal `tree_size`;
+3. recompute the previous root from the first `previous_checkpoint.tree_size`
+   entries and require it to equal `previous_checkpoint.root_hash`;
+4. verify each statement signature, bind the statement to the grant as above,
+   and require its `issued_at` to be at or before the checkpoint and at or after
+   the evaluation instant;
+5. require the checkpoint `issued_at` to be at or after the evaluation instant.
+
+The previous checkpoint makes the supplied history append-only at checkpoint
+level. It does not prove completeness. A publisher can sign two inconsistent
+histories, and a snapshot cannot prove that no statement exists outside it.
+Therefore a verified record that contains a bound revocation at or before the
+instant is `contradicted`; a verified record with no such revocation is
+`not_established`, not `established`. A receiver MUST NOT turn the absence of a
+revocation in one snapshot into a claim that the grant is live.
+
+A missing, unreadable, unpinned or structurally invalid publication is an
+evidence gap: `not_established`, never a pass. A required publication that cannot
+be fetched is likewise `not_established`; a network failure is not proof about
+the grant.
 
 A statement issued before the instant cannot say what was true at it, however
 correctly it is signed. A statement that verifies but binds to something other

@@ -79,6 +79,43 @@ question.
 A definite failure outranks an unknown inside a layer, so a receipt that is both
 edited and missing a field is reported FAIL with the missing field still listed.
 
+## Authorization `/7` evidence
+
+A `/7` receipt asks whether the effect was authorised, not only whether the
+bytes are intact. The receiver supplies the rule and the evidence:
+
+```bash
+nti-conformance --receipt receipt.json --public-key pub.bin \
+  --keyring keyring.json --policy-file policy.json --admission admission.json \
+  --authority-state authority-state.json \
+  --signer-key-id sha256:... --require-authorized-execution --json
+```
+
+`--authority-state` may be repeated; `--authority-state-url URL` fetches a
+statement at verification time, and a failed fetch is INCONCLUSIVE rather than a
+usage error. `--require-authorized-execution` makes an unresolved dimension
+INCONCLUSIVE. Without it, the dimensions are still reported under `claims`, and a
+top-level PASS is not an authorization claim.
+
+`--require-append-only-revocation` requires a pinned publication record instead of
+a current endpoint statement:
+
+```bash
+nti-conformance --receipt receipt.json --public-key pub.bin \
+  --keyring keyring.json --policy-file policy.json --admission admission.json \
+  --authority-state authority-state-0.json --authority-state authority-state-1.json \
+  --signer-key-id sha256:... --require-authorized-execution \
+  --require-append-only-revocation \
+  --authority-publication publication.json \
+  --authority-publication-key publication.pub \
+  --authority-publication-log-id log:authority:example --json
+```
+
+A verified record that contains a bound later revocation is FAIL. A record with
+no bound later revocation is INCONCLUSIVE: one snapshot does not prove absence.
+The `nti.authority-publication/1` shape and vectors are in
+`interop/authority-publication-vectors/`.
+
 ## Profiles
 
 A receipt says which rule set applies, and the tool reads it rather than guessing

@@ -1,0 +1,24 @@
+{
+ "args": [
+  "--require-authorized-execution",
+  "--signer-key-id",
+  "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+  "--keyring",
+  "keyring.json",
+  "--policy-file",
+  "policy.json",
+  "--admission",
+  "admission.json",
+  "--authority-state",
+  "authority-state.json",
+  "--evaluate-at",
+  "2027-05-01T16:30:00Z"
+ ],
+ "authorized_execution": "contradicted",
+ "dimensions": {
+  "delegation_validity": "contradicted",
+  "receiver_admission": "contradicted"
+ },
+ "exit": 1,
+ "verdict": "FAIL"
+}

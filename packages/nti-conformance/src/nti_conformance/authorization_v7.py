@@ -35,6 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import grants
+from .authority_publication import PublicationEvidence, verify_publication
 from .authorization import (
     ADMISSION_SCHEMA,
     CONTRADICTED,
@@ -551,6 +552,94 @@ def fmt_value(moment) -> str:
     return _fmt(moment) if moment is not None else "no revocation"
 
 
+def _publication_v7(report, authority, *, instant, publication, require_append_only) -> None:
+    """Use a verified append-only record, not just a signed endpoint response.
+
+    The ordinary authority-state path asks whether a statement is current. It
+    cannot establish that no later revocation was published elsewhere. This
+    path only establishes the narrower fact that a bound revocation is inside an
+    append-only record. A record with no revocation is not proof of absence, so
+    the dimension stays ``not_established`` rather than becoming a PASS.
+    """
+    if not require_append_only:
+        return
+    if not isinstance(authority, dict):
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "the receipt carries no authority object, so there is no grant whose publication could be read",
+        )
+        return
+    if instant is None:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "there is no instant to compare with the append-only publication",
+        )
+        return
+    if not publication.verified:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "append-only revocation evidence was required and is not established: "
+            + publication.reason,
+            [f"publication_log_id={publication.log_id}"] if publication.log_id else [],
+        )
+        report.undecidable.append(
+            "append-only revocation evidence was required and is not established: " + publication.reason
+        )
+        return
+    if not publication.append_only:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "the publication does not prove an append-only history: " + publication.reason,
+        )
+        report.undecidable.append("the publication does not prove an append-only history")
+        return
+    state = publication.statement
+    if state is None:
+        report.set(
+            "revocation_status",
+            NOT_ESTABLISHED,
+            "the append-only record contains no bound statement that records a revocation at or "
+            "before the instant; it does not prove that no revocation exists",
+            [f"publication_checkpoint={publication.checkpoint_issued_at}"],
+        )
+        report.undecidable.append(
+            "the append-only record contains no bound revocation statement; absence is not established"
+        )
+        return
+    if state.revoked_at is not None and state.revoked_at <= instant:
+        report.set(
+            "revocation_status",
+            CONTRADICTED,
+            f"the append-only publication records a withdrawal at {_fmt(state.revoked_at)}, at or "
+            f"before the instant {_fmt(instant)}",
+            [
+                f"publication_log_id={publication.log_id}",
+                f"publication_checkpoint={publication.checkpoint_issued_at}",
+                f"statement_issued_at={publication.statement_issued_at}",
+                f"revoked_at={_fmt(state.revoked_at)}",
+            ],
+        )
+        report.failures.append(
+            f"authority was revoked at {_fmt(state.revoked_at)} in the append-only publication, "
+            f"before the instant {_fmt(instant)}"
+        )
+        return
+    report.set(
+        "revocation_status",
+        NOT_ESTABLISHED,
+        "the append-only record contains a bound statement, but no revocation at or before the "
+        "instant; a log snapshot does not prove that no later revocation exists",
+        [f"publication_checkpoint={publication.checkpoint_issued_at}"],
+    )
+    report.undecidable.append(
+        "the append-only record does not establish absence of a later revocation"
+    )
+
+
 def _revocation_v7(report, receipt, authority, *, instant, evidence) -> None:
     """Was the grant live, according to a statement the issuer did not write?"""
     if not isinstance(authority, dict):
@@ -816,6 +905,11 @@ def evaluate_v7(
     policy_document,
     max_depth,
     identities=None,
+    publication=None,
+    publication_key=None,
+    publication_log_id=None,
+    require_append_only=False,
+    publication_error=None,
 ) -> Report:
     """The thirteen questions a /7 receipt asks, in the order they must be asked."""
     report.dimensions = DIMENSIONS_V7
@@ -846,6 +940,17 @@ def evaluate_v7(
     reference = authority.get("revocation_ref") if isinstance(authority, dict) else None
     evidence = select_authority_state(states, instant, reference, authority)
     statement = evidence.selected
+    publication_evidence = verify_publication(
+        publication,
+        log_id=publication_log_id,
+        key=publication_key,
+        keys=keys,
+        verifier=verifier,
+        instant=instant,
+        authority=authority,
+    )
+    if publication is None and publication_error:
+        publication_evidence.reason = publication_error
     report.time = time_model(receipt, statement, instant, source, policy_name, policy_source)
     report.time["authority_state"] = {
         "supplied": evidence.considered,
@@ -854,6 +959,8 @@ def evaluate_v7(
         "conflict": evidence.conflict,
         "not_evidence": evidence.discarded,
     }
+    if require_append_only or publication is not None or publication_error:
+        report.time["revocation_publication"] = publication_evidence.as_dict()
 
     _authority_v7(report, receipt, authority, instant=instant, keys=keys, verifier=verifier)
     _delegation_v7(
@@ -865,7 +972,11 @@ def evaluate_v7(
     if chain is not None and chain.state == ESTABLISHED and isinstance(authority, dict):
         effective = _terminal_scope(receipt, authority)
     scope_verdict = _capability_v7(report, receipt, authority, effective_scope=effective)
-    _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence)
+    if require_append_only:
+        _publication_v7(report, authority, instant=instant, publication=publication_evidence,
+                        require_append_only=True)
+    else:
+        _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence)
     applied = _policy_v7(
         report, receipt, authority, policy_document=policy_document,
         unevaluated_scope=grants.unevaluable_constraints(
@@ -881,6 +992,17 @@ def evaluate_v7(
         report.instant = _fmt(instant) if instant else None
         evidence = select_authority_state(states, instant, reference, authority)
         statement = evidence.selected
+        publication_evidence = verify_publication(
+            publication,
+            log_id=publication_log_id,
+            key=publication_key,
+            keys=keys,
+            verifier=verifier,
+            instant=instant,
+            authority=authority,
+        )
+        if publication is None and publication_error:
+            publication_evidence.reason = publication_error
         report.time = time_model(receipt, statement, instant, source, policy_name, policy_source)
         report.time["authority_state"] = {
             "supplied": evidence.considered,
@@ -889,12 +1011,18 @@ def evaluate_v7(
             "conflict": evidence.conflict,
             "not_evidence": evidence.discarded,
         }
+        if require_append_only or publication is not None or publication_error:
+            report.time["revocation_publication"] = publication_evidence.as_dict()
         _authority_v7(report, receipt, authority, instant=instant, keys=keys, verifier=verifier)
         _delegation_v7(
             report, receipt, authority, keys=keys, verifier=verifier, instant=instant, max_depth=max_depth,
             identities=identities, require_identities=require_identities,
         )
-        _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence)
+        if require_append_only:
+            _publication_v7(report, authority, instant=instant, publication=publication_evidence,
+                            require_append_only=True)
+        else:
+            _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence)
         chain = report.claims.get("delegation_validity")
         effective = None
         if chain is not None and chain.state == ESTABLISHED and isinstance(authority, dict):
@@ -914,6 +1042,50 @@ def evaluate_v7(
             NOT_ESTABLISHED,
             "the receipt carries no authority object, so there is no window to read at an instant",
         )
+    elif require_append_only:
+        if not publication_evidence.verified:
+            report.set(
+                "evaluation_time_validity",
+                NOT_ESTABLISHED,
+                "append-only publication evidence was required and is not established: "
+                + publication_evidence.reason,
+            )
+            report.undecidable.append(
+                "append-only publication evidence was required and is not established"
+            )
+        elif publication_evidence.statement is None:
+            report.set(
+                "evaluation_time_validity",
+                NOT_ESTABLISHED,
+                "the append-only record contains no bound statement at this instant; a log snapshot "
+                "does not prove that no later revocation exists",
+            )
+            report.undecidable.append(
+                "the append-only record contains no bound statement for the evaluation instant"
+            )
+        elif publication_evidence.statement.revoked_at is not None and publication_evidence.statement.revoked_at <= instant:
+            report.set(
+                "evaluation_time_validity",
+                CONTRADICTED,
+                f"the append-only publication records a withdrawal at "
+                f"{_fmt(publication_evidence.statement.revoked_at)}, at or before {_fmt(instant)}",
+                [f"instant={_fmt(instant)}"],
+            )
+            report.failures.append(
+                f"authority revoked at {_fmt(publication_evidence.statement.revoked_at)} in the "
+                f"append-only publication, before the instant {_fmt(instant)}"
+            )
+        else:
+            report.set(
+                "evaluation_time_validity",
+                NOT_ESTABLISHED,
+                "the append-only record contains a bound statement and no revocation at or before "
+                "the instant; absence of a later revocation is not established",
+                [f"instant={_fmt(instant)}"],
+            )
+            report.undecidable.append(
+                "the append-only record does not establish absence of a later revocation"
+            )
     elif statement is None or not statement.verified:
         # The issuer's own status field says what the gate believed; it cannot
         # also be the evidence that the gate was right.

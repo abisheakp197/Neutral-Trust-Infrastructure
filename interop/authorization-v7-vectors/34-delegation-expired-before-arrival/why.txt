@@ -1,0 +1,1 @@
+valid at issuance but expired before arrival: the link expires at 16:00 and the arrival instant is 16:30; issuance time is not the evaluation instant

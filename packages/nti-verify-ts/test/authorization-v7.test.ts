@@ -91,3 +91,107 @@ test("a stale next_update is not current evidence", () => {
   assert.equal(report.verdict, INCONCLUSIVE);
   assert.equal(dimension(report, "revocation_status"), "not_established");
 });
+
+function runAt(caseName: string, instant: string): Report {
+  const directory = join(VECTORS, caseName);
+  const receipt = readJson(join(directory, "receipt.json"));
+  return verify(read(join(directory, "receipt.json")), readKey(join(directory, "receipt.pub")), {
+    keyring: readJson(join(directory, "keyring.json")),
+    policyDocument: readJson(join(directory, "policy.json")),
+    admission: readJson(join(directory, "admission.json")),
+    signerKeyId: String((receipt.signature as Obj).key_id),
+    snapshotDocument: readJson(join(directory, "authority-state.json")),
+    evaluateAt: instant,
+    requireAuthorizedExecution: true,
+  } as never);
+}
+
+test("delegation expiry is evaluated at the arrival instant", () => {
+  const valid = runAt("33-delegation-valid-at-arrival", "2027-05-01T09:59:30Z");
+  assert.equal(valid.verdict, PASS);
+  const expired = runAt("34-delegation-expired-before-arrival", "2027-05-01T16:30:00Z");
+  assert.equal(expired.verdict, FAIL);
+  assert.equal(dimension(expired, "delegation_validity"), "contradicted");
+});
+
+test("the delegation expiry instant is inclusive", () => {
+  assert.equal(runAt("35-delegation-expiry-boundary", "2027-05-01T16:00:00Z").verdict, PASS);
+  assert.equal(runAt("36-delegation-expired-after-boundary", "2027-05-01T16:00:01Z").verdict, FAIL);
+});
+
+test("a parent grant that expires before arrival fails the authority window", () => {
+  const report = runAt("38-parent-grant-expiry", "2027-05-01T17:30:00Z");
+  assert.equal(report.verdict, FAIL);
+  assert.equal(dimension(report, "authority_validity"), "contradicted");
+});
+
+const PUBLICATIONS = join(ROOT, "interop/authority-publication-vectors");
+
+function publicationRun(
+  directoryName: string,
+  publicationName: string | null,
+  extra: Record<string, unknown> = {},
+): Report {
+  const directory = join(PUBLICATIONS, directoryName);
+  const options: Record<string, unknown> = {
+    keyring: readJson(join(directory, "keyring.json")),
+    policyDocument: readJson(join(directory, "policy.json")),
+    admission: readJson(join(directory, "admission.json")),
+    signerKeyId: "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+    requireAppendOnlyRevocation: true,
+    requireAuthorizedExecution: true,
+    snapshotDocuments: [readJson(join(directory, "authority-state-0.json")),
+                        readJson(join(directory, "authority-state-1.json"))],
+    ...extra,
+  };
+  if (publicationName !== null) {
+    options.authorityPublication = readJson(join(directory, publicationName));
+    options.authorityPublicationKey = readKey(join(directory, "publication.pub"));
+    options.authorityPublicationLogId = "log:authority:example";
+  }
+  return verify(read(join(directory, "receipt.json")), readKey(join(directory, "receipt.pub")), options as never);
+}
+
+test("an endpoint statement alone does not establish append-only evidence", () => {
+  const directory = join(PUBLICATIONS, "endpoint-only");
+  const report = verify(read(join(directory, "receipt.json")), readKey(join(directory, "receipt.pub")), {
+    keyring: readJson(join(directory, "keyring.json")),
+    policyDocument: readJson(join(directory, "policy.json")),
+    admission: readJson(join(directory, "admission.json")),
+    signerKeyId: "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+    snapshotDocument: readJson(join(directory, "authority-state.json")),
+    requireAppendOnlyRevocation: true,
+    requireAuthorizedExecution: true,
+  } as never);
+  assert.equal(report.verdict, INCONCLUSIVE);
+  assert.equal(dimension(report, "revocation_status"), "not_established");
+  assert.match(report.claims!.dimensions.revocation_status!.basis, /no append-only publication evidence/);
+});
+
+test("an append-only record proves a later revocation", () => {
+  const report = publicationRun("later-revocation", "publication.json");
+  assert.equal(report.verdict, FAIL);
+  assert.equal(report.claims!.authorized_execution, "contradicted");
+  assert.equal(dimension(report, "revocation_status"), "contradicted");
+  const publication = (report.claims!.time as Obj).revocation_publication as Obj;
+  assert.equal(publication.verified, true);
+  assert.equal(publication.append_only, true);
+});
+
+test("a publication without a previous checkpoint is not append-only evidence", () => {
+  const report = publicationRun("later-revocation", "publication-no-previous.json");
+  assert.equal(report.verdict, INCONCLUSIVE);
+  assert.equal(dimension(report, "revocation_status"), "not_established");
+  const publication = (report.claims!.time as Obj).revocation_publication as Obj;
+  assert.equal(publication.verified, false);
+});
+
+test("a publication whose root does not match its entries is not evidence", () => {
+  const report = publicationRun("later-revocation", "publication-invalid.json");
+  assert.equal(report.verdict, INCONCLUSIVE);
+  assert.equal(dimension(report, "revocation_status"), "not_established");
+  assert.match(
+    String(((report.claims!.time as Obj).revocation_publication as Obj).reason),
+    /entry list hashes/,
+  );
+});

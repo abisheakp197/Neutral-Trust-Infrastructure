@@ -106,6 +106,15 @@ object is checked by the same signature and binding rules as a file; the HTTP
 response is not evidence by itself. A failed fetch is an evidence gap, not a
 usage error.
 
+`--require-append-only-revocation` requires a publication record instead of a
+current endpoint statement. Supply `--authority-publication`, a pinned
+`--authority-publication-key`, and `--authority-publication-log-id`; the URL form
+and `--authority-publication-timeout` / `--authority-publication-max-bytes` also
+exist. A verified record that contains a bound later revocation is FAIL. A record
+with no bound later revocation is INCONCLUSIVE: one snapshot does not prove
+absence. The record shape and vectors are in
+`interop/authority-publication-vectors/`.
+
 `src/cli.ts` is the `bin` entry, so an installed copy answers to `nti-verify`.
 The `--json` report carries `authorization_status`, `authorization_comparison` and
 `authorization_comparison_basis` beside `claims`, matching the Python verifier. A skipped

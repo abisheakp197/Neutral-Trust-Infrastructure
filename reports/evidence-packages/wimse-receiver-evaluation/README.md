@@ -142,3 +142,14 @@ both implementations.
 | `run_cases.py` | Executes both verifiers and records actual results. |
 | `results/` | Generated reports from the run on this tree. |
 | `MANIFEST.sha256` | Checksums for every package file. |
+
+## Append-only publication (separate vector set)
+
+The optional `--require-append-only-revocation` mode is documented in `RUN.md`
+and `LIMITATIONS.md` §8. Its vectors are in
+`interop/authority-publication-vectors/`, not in the `cases.json` used by the
+15-case runner. The short version: an endpoint statement alone is INCONCLUSIVE;
+a verified record with a bound later revocation is FAIL; a record without a
+verifiable previous checkpoint, or with a root that does not match its entries,
+is INCONCLUSIVE. The mode is a refusal to pass on a current statement, not a
+proof that the grant is live.

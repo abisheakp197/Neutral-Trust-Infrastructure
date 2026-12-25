@@ -14,6 +14,7 @@ import { canonicalBytes, canonicalText } from "./canonical.ts";
 import { JsonNumber } from "./json-strict.ts";
 import { merkleRoot, sha256Hex } from "./merkle.ts";
 import { signatureVerifies } from "./pqc.ts";
+import { verifyPublication, type PublicationEvidence } from "./authority-publication.ts";
 
 export const ESTABLISHED = "established";
 export const CONTRADICTED = "contradicted";
@@ -113,6 +114,11 @@ export interface Inputs {
   signerKeyId?: string | null;
   expectedPayloadHash?: string | null;
   maxDepth?: number;
+  publication?: unknown;
+  publicationKey?: Uint8Array | null;
+  publicationLogId?: string | null;
+  requireAppendOnly?: boolean;
+  publicationError?: string | null;
 }
 
 export interface Report {
@@ -935,6 +941,98 @@ function resolveInstant(
   return { instant: parsed, why: null, source };
 }
 
+function publicationFor(
+  inputs: Inputs,
+  authority: Record<string, unknown> | null,
+  instant: Date | null,
+): PublicationEvidence {
+  const evidence = verifyPublication(inputs.publication ?? null, {
+    logId: inputs.publicationLogId ?? null,
+    key: inputs.publicationKey ?? null,
+    keys: inputs.keys,
+    verifier: inputs.verifier,
+    instant,
+    authority,
+  });
+  if ((inputs.publication === undefined || inputs.publication === null) && inputs.publicationError) {
+    evidence.reason = inputs.publicationError;
+  }
+  return evidence;
+}
+
+/**
+ * The append-only branch. It establishes a revoked grant when the publication
+ * contains a bound revocation. It deliberately leaves absence not_established:
+ * one log snapshot is not a completeness proof.
+ */
+function applyPublication(
+  report: Report,
+  authority: Record<string, unknown> | null,
+  instant: Date | null,
+  publication: PublicationEvidence,
+): void {
+  if (report.dimensions.revocation_status !== undefined && report.dimensions.revocation_status.state === CONTRADICTED) {
+    return;
+  }
+  if (authority === null || Object.keys(authority).length === 0) {
+    report.dimensions.revocation_status = {
+      state: NOT_ESTABLISHED,
+      basis: "the receipt carries no authority object, so there is no grant whose publication could be read",
+      evidence: [],
+    };
+    return;
+  }
+  if (instant === null) {
+    report.dimensions.revocation_status = {
+      state: NOT_ESTABLISHED,
+      basis: "there is no instant to compare with the append-only publication",
+      evidence: [],
+    };
+    return;
+  }
+  if (!publication.verified) {
+    const basis = `append-only revocation evidence was required and is not established: ${publication.reason}`;
+    report.dimensions.revocation_status = { state: NOT_ESTABLISHED, basis, evidence: [] };
+    report.undecidable.push(basis);
+    return;
+  }
+  if (!publication.append_only) {
+    const basis = `the publication does not prove an append-only history: ${publication.reason}`;
+    report.dimensions.revocation_status = { state: NOT_ESTABLISHED, basis, evidence: [] };
+    report.undecidable.push("the publication does not prove an append-only history");
+    return;
+  }
+  const statement = publication.statement;
+  if (statement === null) {
+    const basis =
+      "the append-only record contains no bound statement that records a revocation at or before the instant; it does not prove that no revocation exists";
+    report.dimensions.revocation_status = { state: NOT_ESTABLISHED, basis, evidence: [] };
+    report.undecidable.push("the append-only record contains no bound revocation statement; absence is not established");
+    return;
+  }
+  if (statement.revoked_at !== null && statement.revoked_at.getTime() <= instant.getTime()) {
+    const basis = `the append-only publication records a withdrawal at ${fmt(statement.revoked_at)}, at or before the instant ${fmt(instant)}`;
+    report.dimensions.revocation_status = {
+      state: CONTRADICTED,
+      basis,
+      evidence: [
+        `publication_log_id=${publication.log_id}`,
+        `publication_checkpoint=${publication.checkpoint_issued_at}`,
+        `statement_issued_at=${publication.statement_issued_at}`,
+        `revoked_at=${fmt(statement.revoked_at)}`,
+      ],
+    };
+    report.failures.push(
+      `authority was revoked at ${fmt(statement.revoked_at)} in the append-only publication, before the instant ${fmt(instant)}`,
+    );
+    return;
+  }
+  const basis =
+    "the append-only record contains a bound statement, but no revocation at or before the instant; a log snapshot does not prove that no later revocation exists";
+  report.dimensions.revocation_status = { state: NOT_ESTABLISHED, basis, evidence: [] };
+  report.undecidable.push("the append-only record does not establish absence of a later revocation");
+}
+
 export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Report {
   const schema = text(receipt.schema);
   const v7 = schema === "nti.receipt.pq/7";
@@ -1055,9 +1153,12 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
       authority,
     );
 
+  let publicationEvidence = publicationFor(inputs, authorityPresent ? authority : null, resolved.instant);
+
   const buildTime = (): unknown => {
     const status = obj(receipt.observed_status);
     const acceptance = obj(receipt.acceptance);
+    publicationEvidence = publicationFor(inputs, authorityPresent ? authority : null, resolved.instant);
     const evidence = revocationEvidence();
     const snapshot = evidence.selected;
     const present: Record<string, unknown> = {
@@ -1070,7 +1171,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
       "authority_state.issued_at": snapshot ? (snapshot.document.issued_at ?? null) : null,
       "authority_state.revoked_at": snapshot ? (snapshot.document.revoked_at ?? null) : null,
     };
-    return {
+    const time: Record<string, unknown> = {
       policy: policyName,
       policy_source: policySource,
       instant: resolved.instant === null ? null : fmt(resolved.instant),
@@ -1088,6 +1189,23 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
         not_evidence: evidence.discarded,
       },
     };
+    if (inputs.requireAppendOnly || inputs.publication !== undefined || inputs.publicationError) {
+      time.revocation_publication = {
+        supplied: publicationEvidence.supplied,
+        verified: publicationEvidence.verified,
+        log_id: publicationEvidence.log_id,
+        publisher_key_id: publicationEvidence.publisher_key_id,
+        checkpoint_issued_at: publicationEvidence.checkpoint_issued_at,
+        tree_size: publicationEvidence.tree_size,
+        previous_tree_size: publicationEvidence.previous_tree_size,
+        append_only: publicationEvidence.append_only,
+        statement_issued_at: publicationEvidence.statement_issued_at,
+        statement_revoked_at: publicationEvidence.statement_revoked_at,
+        reason: publicationEvidence.reason,
+        not_evidence: publicationEvidence.not_evidence,
+      };
+    }
+    return time;
   };
   report.time = buildTime();
 
@@ -1305,7 +1423,10 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
     const snapshot = evidence.selected;
     const evidenceLines = [`revocation_ref=${reference}`];
     for (const line of evidence.discarded) evidenceLines.push(`not evidence: ${line}`);
-    if (reference === "") {
+    if (inputs.requireAppendOnly === true) {
+      publicationEvidence = publicationFor(inputs, authority, resolved.instant);
+      applyPublication(report, authority, resolved.instant, publicationEvidence);
+    } else if (reference === "") {
       set(
         "revocation_status",
         NOT_ESTABLISHED,
@@ -1439,6 +1560,9 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
           resolved = resolveInstant(receipt, policyName, inputs.evaluateAt ?? null);
           report.instant = resolved.instant === null ? null : fmt(resolved.instant);
           report.time = buildTime();
+          if (inputs.requireAppendOnly === true) {
+            applyPublication(report, authority, resolved.instant, publicationEvidence);
+          }
         }
         if (problems.length > 0) {
           set(
@@ -1625,6 +1749,40 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
   if (resolved.instant === null) {
     set("evaluation_time_validity", NOT_ESTABLISHED, resolved.why ?? "no instant could be resolved");
     report.undecidable.push(resolved.why ?? "no evaluation instant could be resolved");
+  } else if (inputs.requireAppendOnly === true) {
+    if (!publicationEvidence.verified) {
+      const basis = `append-only publication evidence was required and is not established: ${publicationEvidence.reason}`;
+      set("evaluation_time_validity", NOT_ESTABLISHED, basis);
+      report.undecidable.push(basis);
+    } else if (publicationEvidence.statement === null) {
+      set(
+        "evaluation_time_validity",
+        NOT_ESTABLISHED,
+        "the append-only record contains no bound statement at this instant; a log snapshot does not prove that no later revocation exists",
+      );
+      report.undecidable.push("the append-only record contains no bound statement for the evaluation instant");
+    } else if (
+      publicationEvidence.statement.revoked_at !== null &&
+      publicationEvidence.statement.revoked_at.getTime() <= resolved.instant.getTime()
+    ) {
+      set(
+        "evaluation_time_validity",
+        CONTRADICTED,
+        `the append-only publication records a withdrawal at ${fmt(publicationEvidence.statement.revoked_at)}, at or before ${fmt(resolved.instant)}`,
+        [`instant=${fmt(resolved.instant)}`],
+      );
+      report.failures.push(
+        `authority revoked at ${fmt(publicationEvidence.statement.revoked_at)} in the append-only publication, before the instant ${fmt(resolved.instant)}`,
+      );
+    } else {
+      set(
+        "evaluation_time_validity",
+        NOT_ESTABLISHED,
+        "the append-only record contains a bound statement and no revocation at or before the instant; absence of a later revocation is not established",
+        [`instant=${fmt(resolved.instant)}`],
+      );
+      report.undecidable.push("the append-only record does not establish absence of a later revocation");
+    }
   } else if (v7) {
     const snapshot = revocationEvidence().selected;
     if (!authorityPresent) {
