@@ -8,7 +8,7 @@
 
 - [x] **Open Source**: Apache-2.0
 - [x] **MCP Compliant**: speaks the stdio transport, protocol version 2025-06-18; verified `initialize`, `tools/list`, `tools/call`
-- [x] **Active Development**: released as `ube-foundation` 0.4.3 on PyPI, images published to GHCR
+- [x] **Active Development**: released as `ube-foundation` on PyPI (0.5.1 is current; the transcripts below were recorded at 0.4.3), images published to GHCR
 - [x] **Docker Artifact**: `deploy/nti-verify/Dockerfile` at the pinned commit
 - [x] **Documentation**: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/deploy/README.md
 - [x] **Security Contact**: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/SECURITY.md
@@ -59,7 +59,7 @@ The container, run by hand at the pinned commit:
 
 ```
 $ docker run -i --rm -e NTI_GRANTS=agent_finance:transfer_funds <image> mcp_server.py
-initialize   -> {"name": "nti", "version": "0.4.3"}, protocol 2025-06-18
+initialize   -> {"name": "nti", "version": "0.4.3"}, protocol 2025-06-18   # recorded at 0.4.3
 tools/list   -> authorize_action, grant_capability, verify_signature
 tools/call   authorize_action {agent_finance, transfer_funds}  -> {"decision": "Allow", "reason": "granted"}
 tools/call   authorize_action {agent_finance, delete_database} -> {"decision": "Deny", "reason": "no cap"}

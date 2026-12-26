@@ -34,7 +34,7 @@ python demo.py
 
 ```
 downstream: /usr/bin/python3 /path/to/deploy/nti-verify/mcp_server.py
-server:     {'name': 'nti', 'version': '0.4.3'}
+server:     {'name': 'nti', 'version': '0.4.3'}   # recorded at 0.4.3; a 0.5.x install prints its own version
 
 tool                 caller asked for       decision
 ------------------------------------------------------------------------------

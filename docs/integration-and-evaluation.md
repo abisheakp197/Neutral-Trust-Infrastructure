@@ -1,0 +1,328 @@
+# Integrating NTI into an application
+
+This page is for the engineer who has decided to try NTI against a real workflow and wants to know
+what to write, what it returns, and what it will not do. It describes the implementation in this
+repository. Where something is not implemented, the section says so.
+
+Nothing here has been validated by an external integration. No organisation is recorded as having
+integrated NTI. Treat this as the maintainer's account of the intended seam, written from the code.
+
+If you only want to see it work, do the [first integration kit](first-integration-kit.md) first.
+
+---
+
+## 1. What an integrating application provides
+
+Your application already has four things. NTI needs them; it does not invent them.
+
+| You provide | Why NTI needs it | Typical source |
+| :--- | :--- | :--- |
+| **An action boundary** — one function, tool call, job or step that has a beginning and an end | the receipt is about one action with one effect | tool gateway, job runner, service handler |
+| **An effect digest** — a canonical representation of what the action operated on or produced | `action.payload_hash` binds the receipt to the effect, and the receiver compares it with its own copy | the request/response your code already serialises |
+| **A signer identity and key** | the receipt is signed by a key, and the receiver accepts issuers, not signatures in the abstract | your service identity, a new ML-DSA-87 key, or an HSM/KMS behind `nti_domain.keys_hsm` |
+| **A decision** — allow/deny, plus what your policy engine concluded | `decision` records the enforcement outcome, not the quality of the evidence | your existing policy engine |
+
+Two more, if your receiver needs them:
+
+| Optional input | When |
+| :--- | :--- |
+| **Authority evidence** — a signed record naming principal, contract, exact arguments, window and single-use | the receiver must answer "was this permitted", not just "was this intact". See §6. |
+| **Independent observation** — a signed record from a party other than the producer | the receiver must distinguish "the producer says so" from "somebody else saw it". See §8. |
+
+## 2. What NTI returns
+
+Three objects and one verdict.
+
+**A receipt** — `nti.receipt.pq/4`:
+
+```json
+{
+  "schema": "nti.receipt.pq/4",
+  "receipt_id": "5f2c1a10-…",
+  "issued_at": "2026-12-26T12:00:00Z",
+  "action": {"actor": "…", "capability_id": "…", "capability_token_ref": "…",
+             "payload_hash": "<sha256 of the effect>", "signer_id": "org:alpha"},
+  "decision": "Allow",
+  "observed_status": {"reported_mode": "policy_constant", "reason_code": "executed",
+                      "source_id": "…", "response_digest": "<sha256>",
+                      "revoked_at": null, "recorded_at": "…"},
+  "merkle_root": "<sha256 over the four leaves>",
+  "signing_key_id": "sha256:<sha256 of the public key bytes>",
+  "signature": {"alg": "ML-DSA-87", "value": "<hex>"}
+}
+```
+
+**A bundle** — `nti.evidence.bundle/1`: the receipt, named attachments (`observation`,
+`contract`, …), provenance, and a `bundle_id` that is `sha256` over the canonical receipt and
+attachments. Editing the envelope breaks the id.
+
+**A report** — `nti.three-domain.verdict/1`: `final_verdict`, `exit_code`, one entry per layer with
+`verdict`, `reasons` and `detail`, plus an `evidence` block that says what the effect is and whether
+it is `provider_claim_only` or `confirmed_by_observation`.
+
+**A verdict** — `PASS` / `FAIL` / `INCONCLUSIVE`, exit `0` / `1` / `2`. Usage errors exit `64`,
+malformed documents exit `65`. A malformed document is not a verdict.
+
+## 3. Where NTI fits in an existing agent architecture
+
+```
+ your application                    NTI                        your receiver (or a counterparty's)
+ ------------------                  ---                        ----------------------------------
+ tool call starts
+   policy engine decides  ---------> decision string
+   effect serialised      ---------> receipts.action(effect) -> payload_hash
+   action executes
+   response captured      ---------> receipts.observed_status(response) -> response_digest
+   receipts.build(...)    <--------- signed nti.receipt.pq/4
+   transport.Bundle(...)  <--------- bundle + bundle_id
+   store / send           ---------> file, object store, HTTPS service
+                                                               verify.verify_receipt(...)
+                                                                 -> PASS / FAIL / INCONCLUSIVE
+                                                               your policy for that verdict
+```
+
+Three places integration usually goes wrong, in order of frequency:
+
+1. **The effect is hashed after the fact** from a database row that has already been normalised, so
+   the receiver's own digest never matches. Hash the bytes you actually sent or received.
+2. **The receipt is built inside the verifier's process**, which makes "independent verification" a
+   statement about file layout. Run the verifier as a separate process — `nti_domain` already does.
+3. **The receiver adopts the producer's expected effect**, because it is in the bundle. Then the
+   comparison checks nothing. The receiver's expectation must be its own record.
+
+## 4. How a receiver verifies evidence
+
+Two APIs, both in this repository:
+
+**Process boundary, recommended.** `nti_domain.verify.verify_receipt(...)` runs `nti-conformance`
+as a separate process and adds the receiver-side layers:
+
+```python
+from nti_domain import receipts, replay, transport, verify
+
+bundle = transport.read("inbox/DEL-77.bundle.json")          # envelope, content-id checked
+receipt_path = write_receipt(bundle.receipt)                 # what the verifier will read
+
+result = verify.verify_receipt(
+    receipt_path=receipt_path,
+    trust_store=my_trust_store,                              # mine, pinned out of band
+    domain="org-to-org",
+    expected_effect=receipts.digest_of_effect(my_own_record), # hashed by me
+    replay_store=replay.ReplayStore("state/replay.json", policy="reject"),
+    effect_description="the delivery I ordered",
+)
+print(result.final, result.exit_code)          # PASS 0 / FAIL 1 / INCONCLUSIVE 2
+print([(layer.name, layer.verdict) for layer in result.layers])
+```
+
+**Verifier only.** `nti-conformance` on its own, for a receipt you already trust the transport of:
+
+```bash
+nti-conformance --receipt receipt.json --public-key org-alpha.pub --json
+nti-conformance --receipt receipt.json --public-key org-alpha.pub \
+                --expected-payload-hash "$(sha256sum effect.json | cut -d' ' -f1)"
+```
+
+The verifier answers integrity, authority and — only in `--mode high-assurance` with
+`--trust-store`/`--anchor-state` — anchor and clearing. It cannot judge whether *you* accept the
+issuer; that is the receiver's layer.
+
+## 5. Required trust configuration
+
+The receiver writes one document. It is the entire security posture of the verification, so it
+should be reviewed like code.
+
+```json
+{
+  "schema": "nti.trust.issuers/1",
+  "policy_id": "org:beta:accepted-issuers:2026-12",
+  "issuers": [
+    {
+      "issuer_id": "org:alpha",
+      "keys": [
+        {"key_id": "sha256:…", "public_key": "<hex>", "status": "active",
+         "not_before": null, "not_after": null, "revoked_at": null},
+        {"key_id": "sha256:…", "public_key": "<hex>", "status": "retired",
+         "revoked_at": "2026-12-01T00:00:00Z", "superseded_by": "sha256:…"}
+      ]
+    }
+  ]
+}
+```
+
+- **`key_id` is `sha256` of the public key bytes**, with a `sha256:` prefix. The receiver computes
+  it from the key it pinned. Copying the receipt's `signing_key_id` into the trust store defeats the
+  check: the receipt would be naming its own key.
+- **A retired key still validates receipts dated before `revoked_at`.** Retiring a key must not
+  invalidate history, so the trust store must keep retired keys for as long as the evidence matters.
+- **A key presented for an issuer it is not registered under fails `issuer_trust`**, even with a
+  perfectly valid signature. This is the `untrusted` case in the organisation demo.
+- **Revocation is honoured, not distributed.** Nothing pushes an update. A stale store accepts what
+  a current one would refuse.
+- **Keys arrive out of band.** In the demonstrations this is a directory. In a deployment it is a
+  procurement and key-management process, and it is the assumption the rest of the design rests on.
+
+The verifier's own inputs are different documents and are deliberately separate kinds: `--trust-store`
+is policy (`nti.trust.accepted-logs/1`, which logs the deployment accepts), `--anchor-state` is an
+observation (`nti.anchor.state/1`). A receiver that needs anchored evidence supplies both.
+
+## 6. Key and signer identity handling
+
+- The receipt carries `signing_key_id` and, inside `action`, `signer_id` — the operator that ran the
+  signer. The verifier prints whether the signer and the actor are the same operator, because
+  "signer = actor" means you have the operator's record, not an independent observation.
+- In the `nti.wimse.interop/2` and `/3` profiles, `signing_key_id` is committed by a Merkle slot, so
+  a key name cannot be re-pointed after signing. In the base `/4` shape it is inside the signature
+  but outside the root.
+- Rotation is two steps, and both must be done: publish the new key to the receiver, and mark the old
+  one retired with a `revoked_at`. The `rotation-before` / `rotation-after` / `rotation-new-key`
+  cases show all three outcomes.
+- There is no key-to-organisation binding inside a `/4` receipt. Nothing in the bytes says whose key
+  signed it; the trust store says that, and it is the receiver's assertion, not the producer's.
+- Private key storage in this repository: files, mode `0600`, refused if wider
+  (`nti_domain.keys.FileKeyProvider`). A PKCS#11 path exists and is tested against SoftHSM 2.6.1
+  (`keys_hsm.py`); it has not been run against a hardware module and there is no ML-DSA-87 token.
+
+## 7. Authorization and delegation checks
+
+A valid signature is not permission. Two mechanisms, neither of which changes the receipt format:
+
+**An authority document beside the receipt** (`agentic_datacenter.action_authorization/1`, ported
+from ADR 0049). It is signed by a person with Ed25519, names the principal, the contract, the exact
+arguments, a validity window, and it is single-use. The receiver requires the receipt's
+`action.payload_hash` to equal the digest of the authorised arguments.
+
+**A receipt profile that roots the authority** — `/5` adds one leaf, `/7` adds a policy leaf and a
+delegation chain. A `/5` or `/7` verifier can answer "was this permitted" from the receipt alone;
+a `/4` verifier cannot, and says so.
+
+In the receiver-side API, the authorization layer is `INCONCLUSIVE` when no authority is presented.
+That is deliberate: absent authority is an unknown, not a pass. Run the agent domain and look at the
+`without-authorization` case:
+
+```
+  without-authorization              INCONCLUSIVE  expected INCONCLUSIVE  ok
+```
+
+Delegation checks are separate again (`nti.delegation/2`, ML-DSA-87-signed by the delegator):
+scope (operation, unit ceiling, expiry, delegate identity), chain narrowing (a child may not widen
+its parent), and binding (three identifiers tie the receipt to the delegation). The verifier derives
+the expected effect **from the delegation**, never from the receipt, so a receipt cannot grade its
+own work. What a signed delegation does not prove is that the delegator was entitled to delegate —
+that is the authorization layer's question, and it is Ed25519.
+
+## 8. Invalid and incomplete evidence
+
+| Situation | Verdict | What your application should do |
+| :--- | :--- | :--- |
+| bytes changed after signing | `FAIL` (`integrity`) | refuse and raise an incident: the document is contradicted |
+| signature valid, issuer not accepted | `FAIL` (`issuer_trust`) | refuse, and treat it as an onboarding or trust-store problem, not fraud |
+| receipt commits to a different effect than yours | `FAIL` (`integrity`, `effect_binding`) | refuse: this is the substitution case |
+| required attachment absent | `INCONCLUSIVE` (`required_evidence`) | hold; nothing was contradicted, something is missing |
+| no authority presented | `INCONCLUSIVE` (`authorization`) | hold or refuse by policy; do not treat as pass |
+| status claim stale or sourceless | `INCONCLUSIVE` (`authority`) | hold; check clocks and `--max-status-age` |
+| already acted on | `FAIL` (`replay`) | refuse; this is a duplicate, and possibly an attack |
+| unparsable bundle or receipt | exit `64`/`65`, no verdict | refuse to adjudicate: fix the pipeline, do not record a finding |
+
+The last row is the one teams get wrong. A CI gate that maps "I could not parse this" to "the
+evidence is bad" will eventually turn a typo into a fabricated finding.
+
+Independent observation, when your policy requires it: pass `observer=` and
+`observed_effect_digest=` to `verify_receipt`. The report then distinguishes
+`provider_claim_only` from `confirmed_by_observation`. In the machine-to-machine domain the consumer
+recomputes the whole effect record from what it received; a substituted artifact fails that
+comparison even though the receipt is genuine.
+
+An `nti.meter-observation/1` record is a third party's claim about what it measured, with its own
+signature and key, which the receiver verifies. It is not proof that the measurement was right; it
+is proof of who said it.
+
+## 9. Replay protection
+
+Replay protection is the receiver's memory, keyed by `receipt_id` and compared against the receipt
+digest:
+
+- `ReplayStore` (JSON file) or `nti_domain.state` (SQLite, with `seen_receipts`,
+  `used_authorizations`, `served_requests`, `reports` tables) — both are receiver-owned.
+- Policies: `reject` (default), `warn`, `allow`. Say which one you mean in writing.
+- **The insert is the check.** `state.py` uses `INSERT … ON CONFLICT DO NOTHING` and treats
+  `rowcount == 1` as "this caller consumed it", so two threads racing for one authorisation produce
+  exactly one winner. A check-then-insert would have a window.
+- **Two kinds of repetition, kept apart:** the same *bundle* again is idempotent (the stored report
+  comes back with `"duplicate": true`); the same *receipt* in a different bundle is a replay and is
+  adjudicated and failed.
+- **Single-node by default.** `state_postgres.py` lets two receivers on one database accept a
+  receipt exactly once, proven from two processes. Two databases with no shared log each accept it
+  once. That is a real limit, not a configuration detail.
+
+## 10. Application storage requirements
+
+The producer must keep: its private key (HSM/KMS in a deployment), and the bundles or receipts it
+issued for as long as a counterparty may ask.
+
+The receiver must keep, for as long as the evidence matters:
+
+| Kept | Why | Example |
+| :--- | :--- | :--- |
+| the receipt or bundle | the evidence itself; copies are identical and verifiable anywhere | object store, one file per `bundle_id` |
+| the trust store, versioned | to reproduce a past verdict you need the keys that were accepted then | git, or a policy table with effective dates |
+| retired public keys | a receipt dated before retirement must still verify | same trust store, `status: retired` |
+| replay memory | to refuse a second delivery | SQLite or PostgreSQL |
+| the verdict report | an auditor asks later what you decided and why | `reports` table, or a JSON file per bundle |
+| the authority documents consumed | single-use authorisations must be recorded as used | `used_authorizations` table |
+
+Nothing in NTI expires the evidence itself. What goes stale is your ability to verify it: lose the
+historical public key and the receipt can no longer be checked. Retain keys at least as long as the
+evidence.
+
+## 11. Operational limitations
+
+Reproduced from the implementation documents, without softening:
+
+1. **Not production-ready.** Single-node reference implementations, one author, no external
+   integration has been completed.
+2. **Independent verification means a separate implementation and a separate process.** Both exist
+   here and both share an author. A genuinely independent implementation is the missing piece.
+3. **`/4` cannot carry its authority.** `/5` and `/7` can; the TypeScript verifier does not handle
+   them yet, so a TypeScript receiver cannot check an authority object.
+4. **Authorisations are Ed25519, not post-quantum.**
+5. **Replay memory is local.** The service is single-node; there is no distributed log.
+6. **Revocation is not distributed.**
+7. **No HSM in the default path**, and no ML-DSA-87 in a hardware token.
+8. **TLS is a pinned self-signed certificate**, not a PKI. The exchange service does not authenticate
+   the producer; the evidence does, which is a different and stronger claim.
+9. **The published wheel (`nti-conformance` 0.5.1) is behind the source (0.6.0).** Install from the
+   repository when you need `--expected-payload-hash` or the `/5`–`/7` profiles.
+10. **A receipt proves neither truth nor legality.** See
+    [what a receipt does not prove](blog/what-an-agent-receipt-does-not-prove.md).
+
+## 12. How to reproduce the demonstration
+
+Every claim above is exercised by a command in this repository. The short list:
+
+```bash
+# once
+python3 -m venv .venv
+.venv/bin/python -m pip install --require-hashes -r requirements/receipt-conformance.txt
+.venv/bin/python -m pip install -e packages/nti-conformance -e packages/nti-three-domain
+
+# all three domains, with expected verdicts asserted per case
+cd examples/organization-evidence-exchange   && ../../.venv/bin/python demo.py && cd ../..
+cd examples/agent-to-agent-delegation        && ../../.venv/bin/python demo.py && cd ../..
+cd examples/machine-to-machine-reconciliation && ../../.venv/bin/python demo.py && cd ../..
+
+# the layers, the replay store and the trust logic
+.venv/bin/python -m pytest packages/nti-three-domain/tests -q      # 119 passed, 7 skipped
+.venv/bin/python -m pytest tests/three-domain-interop -q            # 47 passed, 5 skipped
+
+# the independent verifier on its own
+.venv/bin/python -m pytest packages/nti-conformance/tests -q        # 295 passed, 73 skipped
+```
+
+A skip means the environment lacked something (SoftHSM, a PostgreSQL DSN, a Python verifier on
+`PATH`) and the reason is in the skip message. A skip is not a satisfied requirement.
+
+To map this page onto your own application, work through the checklist in the
+[first integration kit §C](first-integration-kit.md#c-integration-checklist) and then send the
+[integration proposal](technical-evaluation-guide.md#integration-proposal-template) — it asks the
+questions that decide whether NTI helps, before any code is written.

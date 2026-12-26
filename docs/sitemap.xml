@@ -12,4 +12,24 @@
     <loc>https://abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/</loc>
     <changefreq>weekly</changefreq>
   </url>
+  <url>
+    <loc>https://abisheakp197.github.io/Neutral-Trust-Infrastructure/first-integration-kit.html</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://abisheakp197.github.io/Neutral-Trust-Infrastructure/integration-and-evaluation.html</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://abisheakp197.github.io/Neutral-Trust-Infrastructure/technical-evaluation-guide.html</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://abisheakp197.github.io/Neutral-Trust-Infrastructure/adoption-playbook.html</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://abisheakp197.github.io/Neutral-Trust-Infrastructure/three-domain-quickstart.html</loc>
+    <changefreq>weekly</changefreq>
+  </url>
 </urlset>

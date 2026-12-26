@@ -15,7 +15,13 @@ allow  -> {'decision': 'Allow', 'reason': 'granted'}
 deny   -> {'decision': 'Deny', 'reason': 'no cap'}
 verify -> True
 key id -> sha256:...
+token  -> {"id":"tok-1", … "token_version":1}
 ```
+
+Verified on 2026-12-26 against `ghcr.io/abisheakp197/nti-verify:latest` (digest
+`sha256:8dc01b00…b554f8`). The image reports server version `0.4.3` over MCP; the library source in
+this repository is later, and the image is rebuilt by `publish-images.yml`, so a CLI flag added after
+that build will not be present in the image until the next publish.
 
 Decide a request file:
 

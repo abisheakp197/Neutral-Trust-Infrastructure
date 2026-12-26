@@ -12,18 +12,30 @@ Three operators, three keys:
 | `meter:grid@org:epsilon` | measures consumption | the observation record |
 | `consumer:buyer@org:delta` | placed the order, reconciles | nothing; it verifies |
 
+## At a glance
+
+| | |
+|---|---|
+| **Participants** | compute provider `provider:compute@org:gamma`, independent meter `meter:grid@org:epsilon`, consumer `consumer:buyer@org:delta` |
+| **Trust boundary** | provider→consumer (receipt), meter→consumer (observation), consumer's own contract record. The consumer trusts the meter for measurement and the provider for its own account, under separate keys |
+| **Evidence producer** | the provider (receipt) and the meter (observation record); two producers, two keys, two documents |
+| **Evidence receiver** | the consumer's reconciliation process (`reconcile.py`) |
+| **Verification process** | receipt integrity and authority → effect recomputed from what the consumer received → observation signature and subject → contract terms → replay |
+| **Expected outcomes** | `MATCHED` (`clean`), `MISMATCH` (`quantity-short`, `output-mismatch`, second run of `clean`), `UNVERIFIED` (`no-observation`), `DISPUTED` (`dispute`) |
+| **Real-workflow analogue** | metered compute or utility billing where the consumer will not accept the provider's counter without a second, separately signed measurement |
+
 ## Run it
 
 ```console
-python demo.py
+../../.venv/bin/python demo.py
 ```
 
 Individual steps:
 
 ```console
-python provider.py  --scenario all
-python meter.py     --scenario all
-python reconcile.py --scenario clean --json
+../../.venv/bin/python provider.py  --scenario all
+../../.venv/bin/python meter.py     --scenario all
+../../.venv/bin/python reconcile.py --scenario clean --json
 ```
 
 ## Expected output
@@ -70,6 +82,19 @@ contract. It does not mean the work was useful, and it settles nothing.
 There is no payment, custody, escrow or transfer anywhere in this directory, and
 the reports say `settlement.performed: false`. The contract carries a price
 because real contracts do; nothing acts on it.
+
+## What this establishes, and what it does not
+
+Establishes: a claim and an independent measurement can be reconciled against a contract the
+consumer wrote before either happened; a substituted artifact fails even though the receipt is
+genuine; the absence of an observation is `UNVERIFIED` rather than a pass; the four kinds of fact
+(`cryptographically_verified`, `independent_observation`, `provider_claim`, `unverified_external_effect`)
+stay apart in one report.
+
+Does not establish: that the measurement was correct (the meter is attested, not infallible), that the
+consumer's contract reflects a real agreement, that any money moves (`settlement performed: False`), or
+that the provider and meter are operated by different organisations in reality — in this demonstration
+they are three local scripts.
 
 ## Files
 

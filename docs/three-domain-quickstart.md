@@ -1,19 +1,25 @@
 # Quickstart: run all three domains
 
-Ten minutes, no network access, one local HTTPS service on loopback. Each domain is
-two to four programs that write files into their own `run/` directory and read
-nothing from each other.
+About ten minutes, no network access once the environment exists, one local HTTPS service on
+loopback. Each domain is two to four programs that write files into their own `run/` directory and
+read nothing from each other.
+
+Paths below are relative to the repository root. From inside an example directory, the same
+interpreter is `../../.venv/bin/python`.
 
 ## 0. Prepare
 
 ```console
-cd /workspace/nti
-python -m venv .venv
-.venv/bin/python -m pip install --require-hashes -r receipt-conformance.txt
-.venv/bin/python -m pip install -e packages/nti-conformance
-.venv/bin/python -m pip install -e packages/nti-three-domain
-.venv/bin/python -m pip install pytest cryptography
+git clone https://github.com/abisheakp197/Neutral-Trust-Infrastructure
+cd Neutral-Trust-Infrastructure
+python3 -m venv .venv
+.venv/bin/python -m pip install --require-hashes -r requirements/receipt-conformance.txt
+.venv/bin/python -m pip install -e packages/nti-conformance -e packages/nti-three-domain
 ```
+
+The lock file already contains `pytest` and `cryptography`. **Install the verifier from the
+repository, not from PyPI:** the published `nti-conformance` wheel is `0.5.1` and does not accept
+`--expected-payload-hash`, which the demonstrations use.
 
 Check the baseline before changing anything:
 
@@ -26,7 +32,7 @@ Check the baseline before changing anything:
 
 ```console
 cd examples/organization-evidence-exchange
-/workspace/nti/.venv/bin/python demo.py
+../../.venv/bin/python demo.py
 ```
 
 Expected: ten cases, each matching its own expected verdict, ending with
@@ -43,11 +49,12 @@ What to look at afterwards:
 ## 2. Agent to agent
 
 ```console
-cd examples/agent-to-agent-delegation
-/workspace/nti/.venv/bin/python demo.py
+cd ../agent-to-agent-delegation
+../../.venv/bin/python demo.py
 ```
 
-Expected: twelve cases. The two that matter most:
+Expected: fourteen case lines (thirteen cases; the replay case runs twice). The two that matter
+most:
 
 * `bound` — PASS, with `authorization: PASS` and an authorisation id in the report
 * `without-authorization` — INCONCLUSIVE, and the refusal says
@@ -59,16 +66,16 @@ authority is not a pass.
 Inspect the three documents side by side:
 
 ```console
-python -m json.tool run/delegations/bound.json     # what A allows
-python -m json.tool run/evidence/bound.bundle.json # what B signed, plus the authority
-python -m json.tool run/reports/bound.bundle.verdict.json  # what the verifier concluded
+python3 -m json.tool run/delegations/bound.json     # what A allows
+python3 -m json.tool run/evidence/bound.bundle.json # what B signed, plus the authority
+python3 -m json.tool run/reports/bound.bundle.verdict.json  # what the verifier concluded
 ```
 
 ## 3. Machine to machine
 
 ```console
-cd examples/machine-to-machine-reconciliation
-/workspace/nti/.venv/bin/python demo.py
+cd ../machine-to-machine-reconciliation
+../../.venv/bin/python demo.py
 ```
 
 Expected: five reconciliation states, one per case:
@@ -88,8 +95,8 @@ stays unverified.
 ## 4. Prove the three share one protocol
 
 ```console
-cd /workspace/nti
-.venv/bin/python -m pytest tests/three-domain-interop -v
+cd ../..    # back to the repository root
+.venv/bin/python -m pytest tests/three-domain-interop -q
 ```
 
 Expected: all green. The tests in `test_cross_domain.py` are the interesting
@@ -98,17 +105,19 @@ another's evidence as satisfying its own requirement.
 
 ## 5. Verify one receipt by hand
 
+The repository already produced this state in §1; the commands below start from the repository root.
+
 A bundle is not a receipt: it is an envelope that contains one. Extract the
 receipt first, then verify it:
 
 ```console
 cd examples/organization-evidence-exchange
-/workspace/nti/.venv/bin/python -c "
+../../.venv/bin/python -c "
 import json
 bundle = json.load(open('run/bundles/clean.json'))
 json.dump(bundle['receipt'], open('/tmp/receipt.json', 'w'))"
 
-/workspace/nti/.venv/bin/python -m nti_conformance.cli \
+../../.venv/bin/python -m nti_conformance.cli \
   --receipt /tmp/receipt.json \
   --public-key "$(cat run/keys/org-alpha-2026.pub)"
 ```
@@ -134,7 +143,7 @@ line produces. `Receiver` reads one policy file: the trust store, the domain, th
 evidence it requires, and the replay policy.
 
 ```console
-cd /workspace/nti
+cd ../..    # repository root: the snippet reads the example's generated policy
 .venv/bin/python - <<'DEMO'
 import json, pathlib
 from nti_domain import client, service, state, transport
@@ -181,15 +190,20 @@ stored report comes back and nothing is adjudicated twice. A receipt presented i
 
 ## 7. Replay the published vectors
 
+From the repository root:
+
 ```console
 .venv/bin/python -m pytest tests/three-domain-interop/test_vectors.py -v
 ```
 
-Eight delegation cases, three replay cases, six reconciliation cases, in
+Eight delegation cases, three receipt cases and six reconciliation cases, in
 `interop/three-domain/cases.json`. A change in behaviour has to change that file on
 purpose, which is the point of pinning it.
 
 ## 8. Clean up
+
+From the repository root:
+
 
 Every `run/` directory is generated and gitignored. To start over:
 
@@ -209,5 +223,5 @@ if you run it. Do not run it while preparing a change; the vectors are pinned.
 | `ModuleNotFoundError: nti_domain` | package not installed and example run from elsewhere | run the demo from its own directory, or `pip install -e packages/nti-three-domain` |
 | `INCONCLUSIVE` where you expected `PASS` | usually a missing observation or a missing authorisation | read the `reasons` of the layer that is not `PASS` |
 | `FAIL` on the `replay` layer | the receiver has seen this receipt before | use a fresh `--replay-state` file |
-| `nti-conformance not found` | the venv is not active | use the absolute path `/workspace/nti/.venv/bin/python` |
+| `nti-conformance not found` | the venv is not active | use the absolute path `../../.venv/bin/python` |
 | a demo exits non-zero | a case did not match its expected verdict | the last lines name the case and its expected value |

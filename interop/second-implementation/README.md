@@ -6,6 +6,17 @@ shares no code with the Python packages and it is not a translation of them: the
 canonicaliser, the Merkle tree and the verdict rules were written against the
 specification, and where the two disagree the differential test fails.
 
+## How it is tested
+
+The differential tests live in the Python suite, because they compare this parser
+against the Python one on the same bytes:
+
+    cd ../.. && npm ci --prefix interop/second-implementation
+    .venv/bin/python -m pytest tests/three-domain-interop/test_second_implementation.py -q
+
+`npm run parity` from this directory runs the same command. There is no `npm test`: an empty test
+script that exits 0 is worse than none, because a green run would mean "nothing ran".
+
 ## What it does
 
     node src/verify.mjs <receipt.json> --key <public-key-hex> [--json]
@@ -30,6 +41,17 @@ cannot compute an algorithm or a structure.
   none of them is the authority, so the block would travel unsigned.
 * Any claim about an algorithm it cannot compute. Unknown is `INCONCLUSIVE`,
   never `PASS`.
+
+## How it is tested
+
+The differential tests live in the Python suite, because they compare this parser
+against the Python one on the same bytes:
+
+    cd ../.. && npm ci --prefix interop/second-implementation
+    .venv/bin/python -m pytest tests/three-domain-interop/test_second_implementation.py -q
+
+`npm run parity` from this directory runs the same command. There is no `npm test`: an empty test
+script that exits 0 is worse than none, because a green run would mean "nothing ran".
 
 ## What it does not do
 

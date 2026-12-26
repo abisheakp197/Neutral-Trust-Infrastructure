@@ -1,6 +1,30 @@
 # Contributing to Neutral Trust Infrastructure:
 
-We welcome community contributions! Please read this guide before getting started.
+We welcome community contributions. The most useful contribution this project can receive is not a
+star, a mention or an endorsement: it is a technical evaluation or an integration with a real
+workflow behind it.
+
+---
+
+## Start here: evaluate, then integrate, then contribute
+
+| I want to… | Go here |
+| :--- | :--- |
+| run something in ten minutes | [First integration kit](docs/first-integration-kit.md) |
+| see the core runtime in Python and Rust | [Quickstart](QUICKSTART.md) |
+| integrate NTI into an application | [Integration and evaluation guide](docs/integration-and-evaluation.md) |
+| evaluate the repository as an engineer | [Technical evaluation guide](docs/technical-evaluation-guide.md) |
+| read or change the specification | <https://github.com/abisheakp197/nti-spec> |
+| run the conformance tests and published vectors | [Technical evaluation guide §3](docs/technical-evaluation-guide.md#3-reproduction-commands) |
+| report an interoperability defect | [open an issue](https://github.com/abisheakp197/Neutral-Trust-Infrastructure/issues/new) with the receipt, the command and the verdict you expected |
+| write an independent implementation | [Technical evaluation guide §7](docs/technical-evaluation-guide.md#7-how-to-propose-an-integration); both verifiers are Apache-2.0 and the vectors are published |
+| discuss an integration, or add yourself as an adopter | [ADOPTERS.md](ADOPTERS.md), then open an issue with the [integration proposal template](docs/technical-evaluation-guide.md#integration-proposal-template) |
+
+A receipt that one implementation accepts and another refuses is the single most valuable bug report
+this project can receive, because it tests the protocol rather than the implementation. Please include
+the exit code and the verdict you expected.
+
+For vulnerabilities, do not open a public issue: see [SECURITY.md](SECURITY.md).
 
 ---
 

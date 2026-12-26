@@ -9,12 +9,24 @@ Two organizations, two scripts, no shared database.
 
 B never asks A a question, and A never learns B's policy.
 
+## At a glance
+
+| | |
+|---|---|
+| **Participants** | buyer `org:beta` and supplier `org:alpha`, each with its own directory, key material, policy and replay memory |
+| **Trust boundary** | the bundle file. A's public key reaches B out of band; B's policy, expected effect and replay memory never leave B |
+| **Evidence producer** | A's fulfilment host (`produce.py`), signing with `org:alpha`'s ML-DSA-87 key |
+| **Evidence receiver** | B's acceptance process (`consume.py`) |
+| **Verification process** | bundle content id → receipt → `nti-conformance` (integrity, authority) → B's own layers (`issuer_trust`, `effect_binding`, `required_evidence`, `observation`, `replay`) |
+| **Expected outcomes** | `PASS`: `clean`, `replay` (first), `replay-warn`, `rotation-before`, `rotation-new-key`. `FAIL`: `modified`, `untrusted`, `replay` (second), `rotation-after`. `INCONCLUSIVE`: `missing-evidence` |
+| **Real-workflow analogue** | replacing "send me your log export" between a supplier's automated fulfilment and a buyer's acceptance or accounts-payable check |
+
 ## Run it
 
-From this directory, with the repository's virtual environment active:
+From this directory, using the repository's virtual environment (no activation needed):
 
 ```console
-python demo.py
+../../.venv/bin/python demo.py
 ```
 
 `demo.py` produces every case, verifies it, compares each verdict with the one
@@ -24,10 +36,10 @@ It clears `run/` first, so a run always starts from nothing.
 Individual steps:
 
 ```console
-python produce.py --scenario all      # A writes run/bundles/*.json
-python consume.py --init-policy       # B writes its policy from published keys
-python consume.py --bundle run/bundles/clean.json
-python consume.py --bundle run/bundles/clean.json --json
+../../.venv/bin/python produce.py --scenario all      # A writes run/bundles/*.json
+../../.venv/bin/python consume.py --init-policy       # B writes its policy from published keys
+../../.venv/bin/python consume.py --bundle run/bundles/clean.json
+../../.venv/bin/python consume.py --bundle run/bundles/clean.json --json
 ```
 
 Exit codes follow the verifier: `0` PASS, `1` FAIL, `2` INCONCLUSIVE.
@@ -85,6 +97,17 @@ run/reports/               machine-readable verdicts
 
 `run/` is generated and gitignored. The private keys in it are demonstration
 keys; a real deployment holds them in an HSM and never in a working directory.
+
+## What this establishes, and what it does not
+
+Establishes: two parties with no shared state, no shared code path for verification and no shared trust
+store reach the same kind of verdict from one portable file; each expected `FAIL` and `INCONCLUSIVE`
+has a distinct cause; the receiver's own record of the order is what makes the effect comparison
+meaningful.
+
+Does not establish: that the delivery happened (A's account is `provider_claim_only`), that A was
+entitled to act for its principal, that either organisation exists, or that this is a deployment —
+both parties run on one machine and the out-of-band channel is a directory.
 
 ## Simulated versus real
 

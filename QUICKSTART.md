@@ -1,19 +1,33 @@
-# Neutral Trust Infrastructure (NTI) - Developer Quickstart Guide
+# Quickstart — the core runtime (`ube-foundation`)
 
-Get up and running with **Neutral Trust Infrastructure (NTI)** in minutes.
+This page gets the **decision engine and the post-quantum primitives** running in a few minutes: a
+policy decision, an ML-DSA-87 signature, and a capability token with caveats.
+
+It is not the whole of NTI. A policy decision is one input to a receipt, and a receipt is what
+another organisation can verify. If you want the cross-organisational part — receipts, bundles, a
+receiver verifying with its own trust material — start with the
+[first integration kit](docs/first-integration-kit.md) instead, or read
+[why the runtime alone is not evidence](docs/blog/what-an-agent-receipt-does-not-prove.md).
+
+> **Version note.** Use `ube-foundation>=0.5.0`. The 0.4.x line signs a pre-standard Dilithium
+> variant: correct key and signature sizes, valid under its own verifier, and rejected by every
+> FIPS 204 implementation. Receipts meant to be checked by someone else need 0.5.0 or later.
 
 ---
 
-## Fastest path (verified against `ube-foundation` 0.5.0)
-
-> Pin `ube-foundation>=0.5.0`. The 0.4.x line signs a pre-standard Dilithium
-> variant: correct key and signature sizes, valid under its own verifier, and
-> rejected by every FIPS 204 implementation. Receipts meant to be checked by
-> someone else need 0.5.0 or later.
+## Fastest path (verified against `ube-foundation` 0.5.0 (the version pinned in `requirements/receipt-conformance.txt`), Python 3.13)
 
 ```bash
-pip install ube-foundation
-python ube-foundation/examples/quickstart.py   # from a clone of this repo
+pip install "ube-foundation>=0.5.0"
+python ube-foundation/examples/quickstart.py   # from a clone of this repository
+```
+
+Output:
+
+```
+allowed  -> {'decision': 'Allow', 'reason': 'granted'}
+dilithium5 verify -> True
+caveats  -> {"id":"tok-1", …, "token_version":1}
 ```
 
 Copy-paste equivalent:
@@ -40,28 +54,20 @@ tok.value_limit(1000, "USD")
 print(tok.build_json())
 ```
 
-> `PqcKeyPair()` is the Python constructor. `.generate()` is the Rust name and is
-> not exposed on the Python class. `TokenBuilder` caveat methods mutate in place
-> and return `None`, so they cannot be chained.
+Two API details that cost people time:
 
+> `PqcKeyPair()` is the Python constructor. `.generate()` is the Rust name and is not exposed on the
+> Python class. `TokenBuilder` caveat methods mutate in place and return `None`, so they cannot be
+> chained.
 
-## Installation Options
+---
 
-### Option A: Rust Crate (`ube-foundation`)
+## Installation options
 
-Add `ube-foundation` to your `Cargo.toml`:
+### Python package (`pip`) — recommended
 
-```toml
-[dependencies]
-ube-foundation = { path = "./ube-foundation" }
-tokio = { version = "1", features = ["full"] }
-serde_json = "1.0"
-```
-
-### Option B: Python Package (`pip`)
-
-Prebuilt wheels are published for Linux (x86_64, aarch64, glibc and musl), macOS
-(universal2) and Windows (x86_64), Python 3.10+. No Rust toolchain needed:
+Prebuilt wheels are published for Linux (x86_64, aarch64, glibc and musl), macOS (universal2) and
+Windows (x86_64), Python 3.10+. No Rust toolchain needed:
 
 ```bash
 pip install "ube-foundation>=0.5.0"
@@ -74,23 +80,40 @@ cd ube-foundation
 pip install .
 ```
 
+### Rust crate (`ube-foundation`)
+
+```toml
+[dependencies]
+ube-foundation = { path = "./ube-foundation" }
+tokio = { version = "1", features = ["full"] }
+serde_json = "1.0"
+```
+
+The Rust examples in `ube-foundation/examples/` (`capability_demo`, `mesh_demo`, `planning_demo`,
+`trust_marketplace_demo`, `agent_demo`) are compiled and run with a Rust toolchain:
+
+```bash
+cd ube-foundation
+cargo run --example capability_demo
+cargo run --example mesh_demo
+```
+
+They were **not executed** during the documentation pass that produced this page: no Rust toolchain
+was available in that environment. The Python paths on this page were executed.
+
 ---
 
-## 1. Python SDK Quickstart
+## 1. Python SDK
 
-### Evaluate Agent Capability & Post-Quantum Signatures
+### Evaluate a capability and check a signature
 
 ```python
 import json
 from ube_foundation import TrustEngine, PqcKeyPair
 
-# 1. Initialize the Trust Engine
 engine = TrustEngine()
-
-# Grant capability to an AI agent
 engine.grant("agent_finance_bot", "transfer_funds")
 
-# 2. Create an Action Request
 request = {
     "id": "req-tx-1001",
     "actor": "agent_finance_bot",
@@ -102,43 +125,50 @@ request = {
     "public_key": None,
     "pqc_public_key": None,
     "token": None,
-    "identity_claim": None
+    "identity_claim": None,
 }
 
-# 3. Evaluate Request
-decision_json = engine.evaluate(json.dumps(request))
-decision = json.loads(decision_json)
+decision = json.loads(engine.evaluate(json.dumps(request)))
+print(f"Policy decision: {decision['decision']}")   # Allow
+print(f"Reason: {decision['reason']}")              # granted
 
-print(f"Policy Decision: {decision['decision']}")  # Output: Allow
-print(f"Reason: {decision['reason']}")              # Output: granted
-
-# 4. Generate Post-Quantum Cryptographic KeyPair (CRYSTALS-Dilithium5 & Kyber1024)
 pqc_keys = PqcKeyPair()
 message = b"Authorize High-Value Automated Agent Trade"
-
-# Sign with Dilithium5
 signature = pqc_keys.sign(message)
-is_valid = pqc_keys.verify(message, signature)
-print(f"Dilithium5 Signature Valid: {is_valid}")  # Output: True
+print(f"ML-DSA-87 signature valid: {pqc_keys.verify(message, signature)}")   # True
 ```
+
+`PqcKeyPair` carries an **ML-DSA-87** (FIPS 204, formerly CRYSTALS-Dilithium5) signing key and a
+**Kyber1024** key-encapsulation key that the crate labels as FIPS 203 ML-KEM-1024. The decision the
+engine returns is a policy answer: it says the capability was granted and the caveats held. It does
+not claim that the request was authorised by a person, or that the record of it can be verified by
+anybody else — that is the receipt layer.
+
+### What `evaluate()` does and does not do
+
+| Does | Does not |
+| :--- | :--- |
+| check the actor holds the capability | prove the actor's identity to a third party |
+| check token caveats (expiry, max executions, value limit, path) | decide whether the operation was lawful or wise |
+| return `Allow` / `Deny` with a reason, and an ancestor `chain` report when a token is presented | produce a signed, portable record — that is `nti.receipt.pq/4` in the [receipt layer](docs/three-domain-architecture.md) |
 
 ---
 
-## 2. Rust Crate Quickstart
+## 2. Rust crate
 
-### Core Trust Engine Evaluation & PQC Encryption
+The Rust API mirrors the Python one. `TrustEngine::evaluate(&ActionRequest)` returns a
+`PolicyDecision` with `decision: Decision` and `reason: String`; `PqcKeyPair::generate()` produces a
+key pair, and `encrypt` / `decrypt` wrap a hybrid AEAD over the Kyber1024 KEM.
 
 ```rust
-use ube_foundation::{TrustEngine, ActionRequest, PqcKeyPair, Decision};
+use ube_foundation::{ActionRequest, Decision, PqcKeyPair, TrustEngine};
 use serde_json::json;
 
 #[tokio::main]
 async fn main() {
-    // 1. Initialize Trust Engine
     let mut engine = TrustEngine::new();
     engine.grant("agent_alpha", "data_processing");
 
-    // 2. Build Action Request
     let req = ActionRequest {
         id: "req-1".into(),
         actor: "agent_alpha".into(),
@@ -153,55 +183,67 @@ async fn main() {
         identity_claim: None,
     };
 
-    // 3. Evaluate Request
     let decision = engine.evaluate(&req);
     assert_eq!(decision.decision, Decision::Allow);
-    println!("Evaluation Passed: {:?}", decision.reason);
+    println!("evaluation passed: {:?}", decision.reason);
 
-    // 4. Hybrid Post-Quantum Key Encapsulation (Kyber1024 + ChaCha20Poly1305)
     let alice = PqcKeyPair::generate();
     let bob = PqcKeyPair::generate();
-
-    let secret_payload = b"Top Secret Autonomous Agent Directive";
-    let encrypted = alice.encrypt(&bob.public_key, secret_payload).unwrap();
+    let payload = b"Top Secret Autonomous Agent Directive";
+    let encrypted = alice.encrypt(&bob.public_key, payload).unwrap();
     let decrypted = bob.decrypt(&encrypted).unwrap();
-
-    println!("Decrypted Payload: {}", String::from_utf8(decrypted).unwrap());
+    println!("decrypted payload: {}", String::from_utf8(decrypted).unwrap());
 }
 ```
 
+Compiled? Not in this repository's documentation pass — see the note in Installation options. The
+signature shapes match `src/lib.rs` (`evaluate`, `PolicyDecision`, `Decision`, `generate`, `encrypt`,
+`decrypt`) but the sample has not been run as written.
+
 ---
 
-## 3. Running Demos & Examples
-
-Run the included production examples in Rust:
+## 3. Running the examples
 
 ```bash
-# Capability & Token Governance Demo
-cargo run --example capability_demo
-
-# Inter-Agent Mesh Discovery & Handshake Demo
-cargo run --example mesh_demo
-
-# Autonomous Agent Multi-Step Plan Execution
-cargo run --example planning_demo
-
-# Decentralized Trust Marketplace Demo
-cargo run --example trust_marketplace_demo
+cd ube-foundation
+cargo run --example capability_demo          # capability and token governance
+cargo run --example mesh_demo                # inter-agent mesh discovery and handshake
+cargo run --example planning_demo            # multi-step plan execution
+cargo run --example trust_marketplace_demo   # trust marketplace
 ```
+
+These are demonstrations of the runtime's own behaviour, not deployments, and not evidence that
+anything happened outside the process. Requires a Rust toolchain.
 
 ---
 
-## 4. Running Test Suites
-
-Ensure 100% test pass rate across all security, fuzzing, and compliance tests:
+## 4. Running the tests
 
 ```bash
 cd ube-foundation
 
-# Run Rust unit, integration, and adversarial fuzz tests
+# Rust unit, integration and adversarial fuzz tests
 cargo test
 
-# Run Python SDK integration tests
-python3 python_tests/test_python_sdk.py
+# Python SDK tests
+python3 -m pytest python_tests -q     # 42 passed
 ```
+
+The Rust suite was not run in the documentation pass (no toolchain). The Python SDK tests were:
+`42 passed in 0.09s`.
+
+For the receipt layer, the verifier and the three domains — with the counts you should see — use the
+[technical evaluation guide](docs/technical-evaluation-guide.md#3-reproduction-commands). Skipped
+tests there say why they skipped; a skip is not a pass.
+
+---
+
+## Where next
+
+| Goal | Document |
+| :--- | :--- |
+| produce and verify a receipt end to end | [first integration kit](docs/first-integration-kit.md) |
+| integrate NTI into an application | [integration and evaluation](docs/integration-and-evaluation.md) |
+| understand the evidence layers | [three-domain architecture](docs/three-domain-architecture.md) |
+| know the boundary of what a receipt proves | [what a receipt does not prove](docs/blog/what-an-agent-receipt-does-not-prove.md) |
+| evaluate the repository as a whole | [technical evaluation guide](docs/technical-evaluation-guide.md) |

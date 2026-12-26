@@ -5,7 +5,7 @@
   "type": "module",
   "description": "An independent verifier for the NTI receipt formats, written from the specification rather than from the Python package.",
   "scripts": {
-    "test": "node --test test/*.mjs"
+    "parity": "cd ../.. && .venv/bin/python -m pytest tests/three-domain-interop/test_second_implementation.py -q"
   },
   "dependencies": {
     "@noble/curves": "^2.5.2",
