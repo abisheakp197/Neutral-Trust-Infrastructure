@@ -1,8 +1,9 @@
 {
-  "integrity_verdict": "PASS",
-  "authority_verdict": "PASS",
-  "final_verdict": "PASS",
-  "exit": 0,
   "args": [],
+  "authority_verdict": "PASS",
+  "exit": 0,
+  "final_verdict": "PASS",
+  "integrity_verdict": "PASS",
+  "reasons": [],
   "why": "the positive control: intact bytes, a fresh status read from a named source, one arrival, no revocation"
 }

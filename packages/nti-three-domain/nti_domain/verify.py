@@ -41,10 +41,16 @@ from . import trust as trust_layer
 from .epistemics import EffectClaim, PromotionError
 
 PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
+# A layer state, never an overall verdict: a layer that was not reached has no
+# answer, and an unasked question is not a favourable one.
 NOT_EVALUATED = "NOT EVALUATED"
-# NOT EVALUATED ranks above PASS because an unasked question is not an answer,
-# and below INCONCLUSIVE because the layer that did ask will carry that verdict.
-SEVERITY = {PASS: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
+# Why an overall INCONCLUSIVE came out that way.
+NOT_EVALUABLE = "NOT_EVALUABLE"
+STALE = "STALE"
+LAYER_SEVERITY = {PASS: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
+# Layer states collapse into the three overall verdicts here, in one place.
+OVERALL_FROM_LAYER = {PASS: PASS, NOT_EVALUATED: INCONCLUSIVE, INCONCLUSIVE: INCONCLUSIVE, FAIL: FAIL}
+SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
 REPORT_SCHEMA = "nti.three-domain.verdict/1"
 
 EXIT_VERIFIED, EXIT_REJECTED, EXIT_INCONCLUSIVE, EXIT_USAGE = 0, 1, 2, 64
@@ -55,7 +61,15 @@ class MalformedEvidence(ValueError):
 
 
 def combine(*verdicts: str) -> str:
-    return max(verdicts, key=SEVERITY.__getitem__)
+    """The most severe layer state, for callers that report layers, not verdicts."""
+    return max(verdicts, key=LAYER_SEVERITY.__getitem__)
+
+
+def overall(*layers: str) -> str:
+    """Collapse layer states into the three-valued overall evidence verdict."""
+    if not layers:
+        return INCONCLUSIVE
+    return max((OVERALL_FROM_LAYER[state] for state in layers), key=SEVERITY.__getitem__)
 
 
 def conformance_command() -> list[str]:
@@ -91,7 +105,25 @@ class Result:
 
     @property
     def final(self) -> str:
-        return combine(*[layer.verdict for layer in self.layers])
+        """The overall evidence verdict: PASS, FAIL or INCONCLUSIVE.
+
+        A layer that was never reached makes the evidence INCONCLUSIVE, with
+        NOT_EVALUABLE in `reasons`; it never becomes a fourth overall word.
+        """
+        return overall(*[layer.verdict for layer in self.layers])
+
+    @property
+    def reasons(self) -> list[str]:
+        """Why the overall verdict came out as it did, as codes."""
+        codes: list[str] = []
+        if any(layer.verdict == NOT_EVALUATED for layer in self.layers):
+            codes.append(NOT_EVALUABLE)
+        elif self.final == INCONCLUSIVE:
+            codes.append(NOT_EVALUABLE)
+        carried = {code for layer in self.layers for code in layer.detail.get("reasons") or []}
+        if STALE in carried:
+            codes.insert(0, STALE)
+        return codes
 
     @property
     def exit_code(self) -> int:
@@ -99,7 +131,6 @@ class Result:
             PASS: EXIT_VERIFIED,
             FAIL: EXIT_REJECTED,
             INCONCLUSIVE: EXIT_INCONCLUSIVE,
-            NOT_EVALUATED: EXIT_INCONCLUSIVE,
         }[self.final]
 
     @property
@@ -117,6 +148,9 @@ class Result:
             "receipt_id": self.receipt_id,
             "issuer": self.issuer,
             "final_verdict": self.final,
+            # Why the verdict came out as it did, as codes. Present even when
+            # empty, so a caller reads one key rather than inferring absence.
+            "reasons": self.reasons,
             "exit_code": self.exit_code,
             "policy": {
                 "decision": self.decision,
@@ -454,7 +488,16 @@ def verify_receipt(
         reasons = list(report.get(name, {}).get("failures") or []) + list(
             report.get(name, {}).get("undecidable") or []
         )
-        layers.append(Layer(name, verdict, reasons, {"from": "nti-conformance"}))
+        # The verifier's own reason codes travel with the layer, so this module
+        # reports the same cause the verifier did rather than re-deriving one.
+        layers.append(
+            Layer(
+                name,
+                verdict,
+                reasons,
+                {"from": "nti-conformance", "reasons": list(report.get("reasons") or [])},
+            )
+        )
 
     layers.extend(permission_layer(receipt, trust_store))
 

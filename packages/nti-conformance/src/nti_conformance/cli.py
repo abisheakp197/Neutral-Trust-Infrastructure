@@ -117,13 +117,31 @@ PROFILE_ALGORITHMS = {
     "nti.receipt.pq/3": PQ_ALGS,
 }
 
+# The overall evidence verdict is three-valued. A gate reads this, a report
+# quotes it, and a caller who compares strings against an older release must not
+# see a fourth word appear.
 PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
 # A layer that never ran has not passed. Reporting PASS for it would say the
 # question was answered when it was not asked, and reporting FAIL would invent a
-# finding. It gets its own word, ranked above PASS and below INCONCLUSIVE: an
-# unasked question cannot be outvoted into a clean answer.
+# finding. It gets its own word *at the layer*, ranked above PASS and below
+# INCONCLUSIVE: an unasked question cannot be outvoted into a clean answer. It is
+# never an overall verdict -- an applicable layer that was not evaluated makes
+# the evidence INCONCLUSIVE with the reason NOT_EVALUABLE below.
 NOT_EVALUATED = "NOT EVALUATED"
-SEVERITY = {PASS: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
+# Why the answer is not a clean PASS. NOT_EVALUABLE is "the evidence needed to
+# ask the question is absent or could not be bound to this receipt"; STALE is
+# "the evidence was read and does not describe the instant asked about". An
+# INCONCLUSIVE always carries at least one; a FAIL carries one only when a layer
+# above the refusing one never ran, so a code never tells a gate to take a FAIL
+# as repairable.
+NOT_EVALUABLE = "NOT_EVALUABLE"
+STALE = "STALE"
+REASON_CODES = (NOT_EVALUABLE, STALE)
+LAYER_SEVERITY = {PASS: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
+# Layer states collapse into the three overall verdicts here, in one place, so
+# no path can return a fourth overall word by accident.
+OVERALL_FROM_LAYER = {PASS: PASS, NOT_EVALUATED: INCONCLUSIVE, INCONCLUSIVE: INCONCLUSIVE, FAIL: FAIL}
+SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
 
 EXIT_VERIFIED = 0
 EXIT_REJECTED = 1
@@ -229,6 +247,11 @@ class Checks:
     clearing_failures: list[str] | None = None
     clearing_undecidable: list[str] | None = None
     notes: list[str] = field(default_factory=list)
+    # The undecidable findings that say "this answer does not describe the
+    # instant asked about" rather than "this answer is missing something". They
+    # are what turns a freshness gap into the STALE reason instead of the
+    # generic NOT_EVALUABLE one.
+    stale_findings: list[str] = field(default_factory=list)
     # What the receipt establishes beyond "the bytes are intact": filled in by
     # `authorization.evaluate`. It is a report, not a verdict, so a caller can
     # read each dimension instead of trusting one word.
@@ -280,7 +303,40 @@ class Checks:
 
     @property
     def final(self) -> str:
-        return combine(*[v for v in (self.integrity, self.authority, self.anchor, self.clearing) if v])
+        """The overall evidence verdict: PASS, FAIL or INCONCLUSIVE.
+
+        Layer states collapse through `OVERALL_FROM_LAYER`, so a layer that was
+        never reached makes the evidence INCONCLUSIVE rather than minting a
+        fourth overall word, and `reasons` says which of the two caused it.
+        """
+        return overall(self.integrity, self.authority, self.anchor, self.clearing)
+
+    @property
+    def reason_codes(self) -> list[str]:
+        """Why the answer is not a clean PASS, as codes rather than prose.
+
+        NOT_EVALUABLE means the evidence needed to ask the question is absent or
+        could not be bound to this receipt. STALE means the evidence was read and
+        does not describe the instant asked about. Only the two receipt layers
+        contribute: the anchor and clearing layers carry their own explanations
+        and are documented with their own vocabulary.
+        """
+        codes: list[str] = []
+        if self.integrity == INCONCLUSIVE:
+            codes.append(NOT_EVALUABLE)
+        if self.authority_applicable and self.authority in (NOT_EVALUATED, INCONCLUSIVE):
+            undecided = [
+                finding for finding in self.authority_undecidable
+                if finding not in self.stale_findings
+            ]
+            if self.authority == NOT_EVALUATED or undecided:
+                codes.append(NOT_EVALUABLE)
+            if self.stale_findings:
+                codes.append(STALE)
+        seen: dict[str, None] = {}
+        for code in codes:
+            seen.setdefault(code, None)
+        return list(seen)
 
     @property
     def failures(self) -> list[str]:
@@ -511,31 +567,38 @@ def _arrival_verdict(checks: Checks, decision, arrivals: int, sealed: bool, obse
     )
 
 
-def _check_freshness(recorded_at, issued_at, max_age: int) -> tuple[list[str], list[str]]:
-    """Return (failures, undecidable) for the age of a status read.
+def _check_freshness(recorded_at, issued_at, max_age: int) -> tuple[list[str], list[str], list[str]]:
+    """Return (failures, undecidable, reason) for the age of a status read.
 
     A status answer is evidence about an instant. Without a bound on how far
     that instant may sit from the decision, a receipt can present a read from
     last year as if it settled today, and every field still verifies.
+
+    The third return value names the subset of findings that are freshness
+    findings, so the caller can report later that the answer went STALE rather
+    than that it could not be evaluated at all. A timestamp that cannot be read
+    is not a freshness finding: nothing was placed on the timeline to be stale.
     """
     if max_age <= 0:
-        return [], []
+        return [], [], []
     recorded = _timestamp(recorded_at)
     issued = _timestamp(issued_at)
     if recorded is None or issued is None:
-        return [], ["recorded_at or issued_at is not an RFC 3339 timestamp, so status age is unknown"]
+        return [], ["recorded_at or issued_at is not an RFC 3339 timestamp, so status age is unknown"], []
     age = (issued - recorded).total_seconds()
     if age < 0:
-        return [], [
+        finding = (
             f"status was recorded {abs(int(age))}s after the receipt was issued: the ordering is "
             "impossible, so either a clock or the record is wrong and neither can be told apart"
-        ]
+        )
+        return [], [finding], [finding]
     if age > max_age:
-        return [], [
+        finding = (
             f"status was recorded {int(age)}s before issue, beyond the {max_age}s freshness window: "
             "the answer may have changed since it was read"
-        ]
-    return [], []
+        )
+        return [], [finding], [finding]
+    return [], [], []
 
 
 def _check_wimse_v1(receipt: dict, pk: bytes) -> Checks:
@@ -692,11 +755,12 @@ def _check_wimse_v2plus(receipt: dict, pk: bytes, max_age: int, profile: str) ->
             f"action is missing {', '.join(absent)}: the grant this decision rests on is not named"
         )
 
-    failures, undecidable = _check_freshness(
+    failures, undecidable, stale = _check_freshness(
         observation.get("recorded_at"), receipt["issued_at"], max_age
     )
     checks.authority_failures.extend(failures)
     checks.authority_undecidable.extend(undecidable)
+    checks.stale_findings.extend(stale)
 
     _arrival_verdict(checks, receipt["decision"], arrivals, sealed, observation.get("observed_through"))
     return checks
@@ -842,6 +906,7 @@ def _status_response_findings(
         )
         checks.authority_failures.extend(failures)
         checks.authority_undecidable.extend(undecidable)
+        checks.stale_findings.extend(loaded.stale)
         if loaded.verified:
             checks.notes.append(
                 f"status response verified: signed by {loaded.document.get('source_id')!r} under "
@@ -1113,11 +1178,12 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
                 "reason_code is revoked but revoked_at is null: when the revocation took effect "
                 "is not recorded, so a decision taken before it cannot be told from one after"
             )
-        failures, undecidable = _check_freshness(
+        failures, undecidable, stale = _check_freshness(
             status.get("recorded_at"), receipt["issued_at"], max_age
         )
         checks.authority_failures.extend(failures)
         checks.authority_undecidable.extend(undecidable)
+        checks.stale_findings.extend(stale)
         return checks
 
     if schema in V3_SCHEMAS:
@@ -1163,9 +1229,17 @@ def verdict(failures: list[str], undecidable: list[str]) -> str:
     return PASS
 
 
-def combine(*verdicts: str) -> str:
-    """The final answer is the most severe layer: FAIL beats INCONCLUSIVE beats PASS."""
-    return max(verdicts, key=SEVERITY.__getitem__)
+def overall(*layers: str | None) -> str:
+    """Collapse layer states into the three-valued overall evidence verdict.
+
+    A definite contradiction is FAIL. A layer that was not evaluated, or one
+    whose question could not be answered, is INCONCLUSIVE -- the evidence does
+    not settle it, which is not the same claim as "the receipt is wrong".
+    """
+    states = [state for state in layers if state]
+    if not states:
+        return INCONCLUSIVE
+    return max((OVERALL_FROM_LAYER[state] for state in states), key=SEVERITY.__getitem__)
 
 
 def report(
@@ -1191,6 +1265,9 @@ def report(
             "authority_applicable": checks.authority_applicable,
             "final_verdict": final,
             "exit_code": EXIT_FOR[final],
+            # Why the overall verdict came out as it did, as codes. Present even
+            # when empty, so a caller can read one key rather than infer absence.
+            "reasons": checks.reason_codes,
             "integrity": {
                 "failures": checks.integrity_failures,
                 "undecidable": checks.integrity_undecidable,
@@ -1240,6 +1317,8 @@ def report(
         if decision:
             head += f" decision={decision}"
         print(head)
+        if final != PASS and checks.reason_codes:
+            print(f"  reason: {', '.join(checks.reason_codes)}")
         layers = [
             ("integrity", checks.integrity, checks.integrity_failures, checks.integrity_undecidable),
             ("authority", checks.authority, checks.authority_failures, checks.authority_undecidable),

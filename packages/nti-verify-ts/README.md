@@ -57,12 +57,17 @@ if (report.verdict !== "PASS") {
 | `authority` | does the claim stand: fresh status, named source, sealed submission? |
 | `anchor` | is the redemption in a log this deployment accepts, with one answer? (revision 3) |
 | `clearing` | is this the only redemption of the token? (revision 3) |
-| `verdict` | the most severe of the layers that ran |
+| `verdict` | `PASS`, `FAIL` or `INCONCLUSIVE` for the receipt as a whole |
+| `reasons` | why the answer is not a clean `PASS`: `NOT_EVALUABLE` (the evidence needed is absent or unbound) or `STALE` (it was read and does not describe the instant); a `FAIL` can carry `NOT_EVALUABLE` when a layer above the refusing one never ran |
 | `authority_evaluated` | whether the authority questions were put at all |
 | `exit` | `0` PASS, `1` FAIL, `2` INCONCLUSIVE |
 
 A layer that was never reached reports `NOT EVALUATED` rather than `PASS`: an
 integrity failure means the status questions were never asked of this document.
+That is a layer state, never the overall `verdict`, which stays one of three
+values; `reasons` carries `NOT_EVALUABLE` there so a gate can tell "I could not
+ask" from "I asked and cannot tell".
+
 A definite contradiction in the authority material still fails, so a receipt that
 says two incompatible things is refused even when its bytes also fail. A receipt
 that carries no status block asks this layer nothing at all, so `authority` stays

@@ -1,0 +1,16 @@
+{
+  "args": [
+    "--status-evidence",
+    "status-response.json",
+    "--status-evidence-key",
+    "status-response.pub",
+    "--status-source",
+    "registry:example-lab:authority"
+  ],
+  "authority_verdict": "FAIL",
+  "exit": 1,
+  "final_verdict": "FAIL",
+  "integrity_verdict": "PASS",
+  "reasons": [],
+  "why": "the response was edited after signing, so it is not a statement by the source it names"
+}

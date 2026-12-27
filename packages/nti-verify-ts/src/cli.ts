@@ -342,11 +342,11 @@ async function main(argv: string[]): Promise<number> {
     if (json) {
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     } else {
-      const lines = [
-        `verdict: ${report.verdict}`,
-        `  integrity: ${report.integrity}`,
-        `  authority: ${report.authority}`,
-      ];
+      const lines = [`verdict: ${report.verdict}`];
+      if (report.verdict !== "PASS" && report.reasons.length > 0) {
+        lines.push(`  reason: ${report.reasons.join(", ")}`);
+      }
+      lines.push(`  integrity: ${report.integrity}`, `  authority: ${report.authority}`);
       if (report.anchor !== null) lines.push(`  anchor: ${report.anchor}`);
       if (report.clearing !== null) lines.push(`  clearing: ${report.clearing}`);
       for (const failure of report.failures) lines.push(`  failure: ${failure}`);

@@ -30,14 +30,23 @@ Four answers that were not true of the evidence:
   cannot be tied to it is INCONCLUSIVE. Without any of the flags a `PASS` on this layer carries a note
   saying it rests on the issuer's account of the status.
 
-Expected verdicts for the cases that pin this are in `interop/review-2026-12/cases.json`, and the
-TypeScript implementation is held to the same answers by the parity suite.
+- **The reason for a non-`PASS` is printed, not only carried in JSON.** Text output gains a
+  `reason:` line naming `NOT_EVALUABLE` or `STALE`, so a reader of the terminal sees which repair a
+  verdict needs. A `FAIL` that rests on a finding prints no code; one that also left a layer
+  unasked -- a receipt signed by a key its own root does not name -- prints `NOT_EVALUABLE` beside
+  the finding.
 
-Not changed here, and needed: the specification repository's
-`docs/interop/amep-mapping.md` still describes the layers as three-valued. The
-exit codes are unchanged, so a reader who only reads codes sees no difference;
-a reader who compares verdict strings sees a value the spec does not name. A spec
-PR naming `NOT EVALUATED` (and `authority_applicable`) is the follow-up.
+Expected verdicts for the cases that pin this are in `interop/review-2026-12/cases.json`, and
+`interop/review-2026-12/verify_cases.py` reproduces the whole table (verdicts, reason codes, exit
+codes) without pytest. The TypeScript implementation is held to the same answers by the parity
+suite, which now compares `reasons` as well as the verdict.
+
+The specification repository's interop notes now name `NOT EVALUATED` as a layer state and
+`NOT_EVALUABLE`/`STALE` as reason codes, in `docs/interop/amep-mapping.md`,
+`docs/interop/draft-abisheak-nti-execution-provenance-00.md` and
+`docs/interop/w3c-cg-contribution-nti-receipts.md`. That is a documentation change: no verdict, exit
+code, canonical form, Merkle root or signature rule moved, and a verifier that reports only the
+three verdicts is still conformant.
 
 ## 0.6.0 — 2026-12-24
 

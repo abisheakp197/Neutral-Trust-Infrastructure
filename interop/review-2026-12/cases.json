@@ -2,7 +2,10 @@
   "_comment": [
     "Expected verdicts for the review-2026-12 cases. Paths are relative to",
     "interop/review-2026-12/. NOT EVALUATED means the layer's questions were never put,",
-    "which is a different answer from PASS and from FAIL."
+    "which is a different answer from PASS and from FAIL. `reasons` carries the codes",
+    "saying why the answer is not a clean PASS: NOT_EVALUABLE (the evidence needed is",
+    "absent or unbound) or STALE (it was read and does not describe the instant asked",
+    "about). A FAIL carries a code only when a layer above the refusing one never ran."
   ],
   "allow-clean": {
     "authority_verdict": "PASS",
@@ -10,6 +13,7 @@
     "final_verdict": "PASS",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/allow-clean.json",
     "why": "the positive control: intact bytes, a fresh status read from a named source, one arrival, no revocation"
   },
@@ -19,6 +23,9 @@
     "final_verdict": "INCONCLUSIVE",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [
+      "NOT_EVALUABLE"
+    ],
     "receipt": "receipts/allow-clean.json",
     "require_status_evidence": true,
     "why": "requiring the source's signature and not having it leaves the authority question unanswered, not answered favourably"
@@ -29,6 +36,7 @@
     "final_verdict": "FAIL",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/allow-clean.json",
     "status_evidence": "receipts/status-response-tampered.json",
     "status_key": "keys/REGISTRY.pub",
@@ -41,6 +49,7 @@
     "final_verdict": "PASS",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/allow-clean.json",
     "status_evidence": "receipts/status-response-allow.json",
     "status_key": "keys/REGISTRY.pub",
@@ -53,11 +62,35 @@
     "final_verdict": "FAIL",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/allow-clean.json",
     "status_evidence": "receipts/status-response-allow.json",
     "status_key": "keys/REGISTRY.pub",
     "status_source": "registry:other:authority",
     "why": "a correctly signed answer from a source this receiver does not accept is still the wrong witness"
+  },
+  "allow-no-label": {
+    "authority_verdict": "PASS",
+    "authorization_status": "not_established",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/allow-no-label.json",
+    "why": "a status block that names no outcome leaves the decision unestablished; the bytes are intact and nothing is contradicted, so the verdict stands while the claim does not"
+  },
+  "allow-stale-status": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+      "STALE"
+    ],
+    "receipt": "receipts/allow-stale-status.json",
+    "why": "the read is 3605s older than the decision, beyond the 300s window: a readable answer that does not describe the instant asked about"
   },
   "deny-sealed-zero-arrivals": {
     "authority_verdict": "PASS",
@@ -65,6 +98,7 @@
     "final_verdict": "PASS",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/deny-sealed-zero-arrivals.json",
     "why": "a Deny over a sealed window with no arrival is the halt working, so the claim stands"
   },
@@ -74,6 +108,7 @@
     "final_verdict": "FAIL",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/deny-with-arrival.json",
     "why": "an arrival after the decision refused it is the halt contradicted"
   },
@@ -83,6 +118,7 @@
     "final_verdict": "FAIL",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/revoked-allow-executed.json",
     "why": "Allow while the status carries a revocation at 09:55, before issue at 10:00:02. The label says executed and the timestamp says otherwise"
   },
@@ -92,6 +128,7 @@
     "final_verdict": "FAIL",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/revoked-allow-executed.json",
     "require_status_evidence": true,
     "why": "requiring a signed response does not soften the receipt's own self-contradiction"
@@ -102,6 +139,7 @@
     "final_verdict": "FAIL",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/revoked-allow-executed.json",
     "status_evidence": "receipts/status-response-tampered.json",
     "status_key": "keys/REGISTRY.pub",
@@ -114,11 +152,22 @@
     "final_verdict": "FAIL",
     "integrity_verdict": "PASS",
     "key": "keys/ISSUER.pub",
+    "reasons": [],
     "receipt": "receipts/revoked-allow-executed.json",
     "status_evidence": "receipts/status-response-revoked.json",
     "status_key": "keys/REGISTRY.pub",
     "status_source": "registry:example-lab:authority",
     "why": "the source's own signed answer agrees the authority was gone, and the executed label contradicts it"
+  },
+  "revoked-allow-no-label": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/revoked-allow-no-label.json",
+    "why": "Allow with a revocation at 09:55 before issue at 10:00:02 and no label at all: the timestamp decides, so removing the label changes nothing"
   },
   "unsigned": {
     "authority_verdict": "NOT EVALUATED",
@@ -126,6 +175,9 @@
     "final_verdict": "INCONCLUSIVE",
     "integrity_verdict": "INCONCLUSIVE",
     "key": "keys/ISSUER.pub",
+    "reasons": [
+      "NOT_EVALUABLE"
+    ],
     "receipt": "receipts/unsigned.json",
     "why": "no signature was supplied, so nothing about the bytes is established and the status questions were never put"
   },
@@ -135,6 +187,9 @@
     "final_verdict": "FAIL",
     "integrity_verdict": "FAIL",
     "key": "keys/ISSUER.pub",
+    "reasons": [
+      "NOT_EVALUABLE"
+    ],
     "receipt": "receipts/wrong-signing-key.json",
     "why": "a real signature under a key the root does not name: the bytes are not this receipt"
   }

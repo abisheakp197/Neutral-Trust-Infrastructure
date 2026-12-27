@@ -37,9 +37,17 @@ export const PASS = "PASS";
 export const FAIL = "FAIL";
 export const INCONCLUSIVE = "INCONCLUSIVE";
 // A layer that never ran has not passed. Reporting PASS would say the question
-// was answered; reporting FAIL would invent a finding. It gets its own word,
-// ranked above PASS and below INCONCLUSIVE (see SEVERITY below).
+// was answered; reporting FAIL would invent a finding. It gets its own word at
+// the layer, ranked above PASS and below INCONCLUSIVE (see LAYER_SEVERITY). It
+// is never an overall verdict: an applicable layer that was not evaluated makes
+// the evidence INCONCLUSIVE with the reason NOT_EVALUABLE.
 export const NOT_EVALUATED = "NOT EVALUATED";
+// Why an overall INCONCLUSIVE came out that way: the evidence needed is absent
+// or unbound (NOT_EVALUABLE), or it was read and does not describe the instant
+// asked about (STALE).
+export const NOT_EVALUABLE = "NOT_EVALUABLE";
+export const STALE = "STALE";
+export const REASON_CODES = [NOT_EVALUABLE, STALE];
 
 export const EXIT_VERIFIED = 0;
 export const EXIT_REJECTED = 1;
@@ -180,6 +188,10 @@ export class Checks {
   anchor: Layer | null = null;
   clearing: Layer | null = null;
   notes: string[] = [];
+  // The undecidable findings that say "this answer does not describe the instant
+  // asked about" rather than "this answer is missing something". They turn a
+  // freshness gap into STALE instead of the generic NOT_EVALUABLE.
+  staleFindings: string[] = [];
   authorization: AuthorizationReport | null = null;
   requireAuthorizedExecution = false;
 
@@ -201,11 +213,24 @@ export class Checks {
   get clearingVerdict(): string | null {
     return this.clearing === null ? null : verdictOf(this.clearing.failures, this.clearing.undecidable);
   }
+  // The overall evidence verdict: PASS, FAIL or INCONCLUSIVE. Layer states
+  // collapse through OVERALL_FROM_LAYER, so a layer that was never reached makes
+  // the evidence INCONCLUSIVE rather than minting a fourth overall word.
   get finalVerdict(): string {
-    const parts = [this.integrityVerdict, this.authorityVerdict, this.anchorVerdict, this.clearingVerdict].filter(
-      (part): part is string => part !== null,
-    );
-    return combine(...parts);
+    return overall(this.integrityVerdict, this.authorityVerdict, this.anchorVerdict, this.clearingVerdict);
+  }
+  // Why the verdict came out as it did. Only the two receipt layers contribute:
+  // the anchor and clearing layers carry their own documented vocabulary.
+  get reasonCodes(): string[] {
+    const codes: string[] = [];
+    if (this.integrityVerdict === INCONCLUSIVE) codes.push(NOT_EVALUABLE);
+    const authority = this.authorityVerdict;
+    if (this.authorityApplicable && (authority === NOT_EVALUATED || authority === INCONCLUSIVE)) {
+      const undecided = this.authority.undecidable.filter((finding) => !this.staleFindings.includes(finding));
+      if (authority === NOT_EVALUATED || undecided.length > 0) codes.push(NOT_EVALUABLE);
+      if (this.staleFindings.length > 0) codes.push(STALE);
+    }
+    return [...new Set(codes)];
   }
   get failures(): string[] {
     return [
@@ -227,7 +252,15 @@ export class Checks {
 
 // A layer that never ran outranks PASS when the question is what the receipt as a
 // whole establishes: an unasked question cannot be outvoted into a clean answer.
-const SEVERITY: Record<string, number> = { [PASS]: 0, [NOT_EVALUATED]: 1, [INCONCLUSIVE]: 2, [FAIL]: 3 };
+const LAYER_SEVERITY: Record<string, number> = { [PASS]: 0, [NOT_EVALUATED]: 1, [INCONCLUSIVE]: 2, [FAIL]: 3 };
+// Layer states collapse into the three overall verdicts here, in one place.
+const OVERALL_FROM_LAYER: Record<string, string> = {
+  [PASS]: PASS,
+  [NOT_EVALUATED]: INCONCLUSIVE,
+  [INCONCLUSIVE]: INCONCLUSIVE,
+  [FAIL]: FAIL,
+};
+const SEVERITY: Record<string, number> = { [PASS]: 0, [INCONCLUSIVE]: 1, [FAIL]: 2 };
 
 export function verdictOf(failures: string[], undecidable: string[]): string {
   // A definite failure outranks an unknown: "I know it is wrong" beats "I could
@@ -240,7 +273,18 @@ export function verdictOf(failures: string[], undecidable: string[]): string {
 export function combine(...verdicts: string[]): string {
   let worst = PASS;
   for (const value of verdicts) {
-    if ((SEVERITY[value] ?? 0) > SEVERITY[worst]!) worst = value;
+    if ((LAYER_SEVERITY[value] ?? 0) > LAYER_SEVERITY[worst]!) worst = value;
+  }
+  return worst;
+}
+
+export function overall(...layers: Array<string | null>): string {
+  const states = layers.filter((state): state is string => state !== null && state !== undefined);
+  if (states.length === 0) return INCONCLUSIVE;
+  let worst = PASS;
+  for (const state of states) {
+    const mapped = OVERALL_FROM_LAYER[state] ?? INCONCLUSIVE;
+    if (SEVERITY[mapped]! > SEVERITY[worst]!) worst = mapped;
   }
   return worst;
 }
@@ -301,28 +345,34 @@ export function wimseLeaves(receipt: Obj, profile: string): string[] {
 function freshness(recordedAt: JsonValue | undefined, issuedAt: JsonValue | undefined, maxAge: number) {
   const failures: string[] = [];
   const undecidable: string[] = [];
-  if (maxAge <= 0) return { failures, undecidable };
+  // `stale` names the subset that is a freshness finding, so the caller can say
+  // the answer went STALE rather than that it could not be evaluated at all. A
+  // timestamp that cannot be read placed nothing on the timeline to be stale.
+  const stale: string[] = [];
+  if (maxAge <= 0) return { failures, undecidable, stale };
   const recorded = timestamp(recordedAt);
   const issued = timestamp(issuedAt);
   if (recorded === undefined || issued === undefined) {
     undecidable.push("recorded_at or issued_at is not an RFC 3339 timestamp, so status age is unknown");
-    return { failures, undecidable };
+    return { failures, undecidable, stale };
   }
   const age = (issued - recorded) / 1000;
   if (age < 0) {
-    undecidable.push(
+    const finding =
       `status was recorded ${Math.abs(Math.trunc(age))}s after the receipt was issued: the ordering is ` +
-        "impossible, so either a clock or the record is wrong and neither can be told apart",
-    );
-    return { failures, undecidable };
+      "impossible, so either a clock or the record is wrong and neither can be told apart";
+    undecidable.push(finding);
+    stale.push(finding);
+    return { failures, undecidable, stale };
   }
   if (age > maxAge) {
-    undecidable.push(
+    const finding =
       `status was recorded ${Math.trunc(age)}s before issue, beyond the ${maxAge}s freshness window: ` +
-        "the answer may have changed since it was read",
-    );
+      "the answer may have changed since it was read";
+    undecidable.push(finding);
+    stale.push(finding);
   }
-  return { failures, undecidable };
+  return { failures, undecidable, stale };
 }
 
 function outOfScope(declared: string | undefined, receipt: Obj, requested: string | undefined): string {
@@ -541,6 +591,7 @@ function checkWimseV2Plus(
   const age = freshness(observation.recorded_at, receipt.issued_at, maxAge);
   checks.authority.failures.push(...age.failures);
   checks.authority.undecidable.push(...age.undecidable);
+  checks.staleFindings.push(...age.stale);
 
   arrivalVerdict(checks, receipt.decision, num(arrivals)!, observation.submission_sealed as boolean, observation.observed_through);
   finishAuthorization(receipt, checks, options, PASS);
@@ -1001,6 +1052,7 @@ function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: 
     const age = freshness(status.recorded_at, receipt.issued_at, maxAge);
     checks.authority.failures.push(...age.failures);
     checks.authority.undecidable.push(...age.undecidable);
+    checks.staleFindings.push(...age.stale);
     finishAuthorization(receipt, checks, options, signatureVerdict);
     return;
   }
@@ -1063,6 +1115,7 @@ function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: 
     const age = freshness(status.recorded_at, receipt.issued_at, maxAge);
     checks.authority.failures.push(...age.failures);
     checks.authority.undecidable.push(...age.undecidable);
+    checks.staleFindings.push(...age.stale);
     finishAuthorization(receipt, checks, options, checks.integrity.failures.length > 0 ? FAIL : PASS);
     return;
   }
@@ -1101,6 +1154,9 @@ export interface Report {
   authority_applicable: boolean;
   anchor: string | null;
   clearing: string | null;
+  // Why the verdict came out as it did, as codes. Present even when empty, so a
+  // caller can read one key rather than infer absence.
+  reasons: string[];
   failures: string[];
   undecidable: string[];
   notes: string[];
@@ -1135,6 +1191,7 @@ function applyStatusResponse(checks: Checks, receipt: Obj, options: Options): vo
     });
     checks.authority.failures.push(...findings.failures);
     checks.authority.undecidable.push(...findings.undecidable);
+    checks.staleFindings.push(...findings.stale);
     if (loaded.verified && loaded.document !== null) {
       checks.notes.push(
         `status response verified: signed by ${JSON.stringify(loaded.document.source_id ?? null)} under ` +
@@ -1201,6 +1258,7 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
     authority_applicable: checks.authorityApplicable,
     anchor: checks.anchorVerdict,
     clearing: checks.clearingVerdict,
+    reasons: checks.reasonCodes,
     failures: checks.failures,
     undecidable: checks.undecidable,
     notes: [...checks.notes, ...checks.integrity.notes, ...checks.authority.notes, ...(checks.anchor?.notes ?? []), ...(checks.clearing?.notes ?? [])],

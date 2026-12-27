@@ -1,21 +1,111 @@
 {
  "by_mutation": {
+  "action-outside-scope": {
+   "FAIL": 1
+  },
+  "actor-different": {
+   "FAIL": 3
+  },
   "add-capability-spelling": {
+   "PASS": 3
+  },
+  "chain-two-links": {
+   "FAIL": 1
+  },
+  "chain-zero-links": {
+   "FAIL": 3
+  },
+  "evaluate-at-explicit": {
    "PASS": 1
   },
-  "statement-issued-before-instant": {
+  "fully-random": {
+   "FAIL": 28,
+   "no-report": 7
+  },
+  "grant-authorizer-key-unknown": {
+   "FAIL": 3
+  },
+  "grant-subject-absent": {
+   "INCONCLUSIVE": 3
+  },
+  "keyring-identity-wrong": {
+   "FAIL": 3
+  },
+  "keyring-key-dropped": {
+   "INCONCLUSIVE": 2
+  },
+  "keyring-requires-identity": {
+   "INCONCLUSIVE": 3
+  },
+  "max-depth-arg": {
+   "PASS": 6
+  },
+  "none": {
+   "PASS": 11
+  },
+  "parameter-not-a-number": {
+   "FAIL": 3
+  },
+  "policy-at-acceptance": {
+   "INCONCLUSIVE": 4
+  },
+  "policy-at-signing": {
+   "PASS": 1
+  },
+  "policy-depth-zero": {
+   "FAIL": 2
+  },
+  "policy-no-document": {
    "INCONCLUSIVE": 1
   },
+  "policy-unknown-refuse": {
+   "FAIL": 1
+  },
+  "revoked-after-instant": {
+   "PASS": 4
+  },
+  "revoked-at-instant": {
+   "FAIL": 4
+  },
+  "revoked-before-instant": {
+   "FAIL": 2
+  },
+  "script-unicode": {
+   "FAIL": 1
+  },
+  "statement-conflict": {
+   "FAIL": 2
+  },
+  "statement-dropped": {
+   "INCONCLUSIVE": 1
+  },
+  "statement-issued-before-instant": {
+   "INCONCLUSIVE": 4
+  },
+  "statement-later-revocation": {
+   "FAIL": 1
+  },
   "statement-names-grant-unsigned": {
-   "PASS": 1
+   "PASS": 3
+  },
+  "statement-stale": {
+   "INCONCLUSIVE": 3
+  },
+  "widen-link-amount": {
+   "FAIL": 3
+  },
+  "widen-link-capability": {
+   "FAIL": 2
   }
  },
- "cases": 3,
+ "cases": 120,
  "detail": [],
  "disagreements": 0,
- "seed": 99,
+ "seed": 20261226,
  "verdicts": {
-  "INCONCLUSIVE": 1,
-  "PASS": 2
+  "FAIL": 63,
+  "INCONCLUSIVE": 21,
+  "PASS": 29,
+  "no-report": 7
  }
 }

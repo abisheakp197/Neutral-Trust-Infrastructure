@@ -182,3 +182,12 @@ jobs:
           assert other["same_operator"] is False, other
           print("different operator:", other)
           PY
+
+      # The review set exists to pin answers a plausible verifier gets wrong, and
+      # to keep the reason codes attached to the answers that are not a clean
+      # PASS. Assert the pin first, so an edited vector is a failure and not a
+      # new expectation, then read every case with the same runner a reader uses.
+      - name: Assert the review vectors and their reason codes
+        run: |
+          cd interop/review-2026-12 && sha256sum -c MANIFEST.sha256 && cd -
+          python interop/review-2026-12/verify_cases.py

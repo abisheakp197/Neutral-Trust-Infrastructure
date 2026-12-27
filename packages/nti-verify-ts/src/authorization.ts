@@ -180,6 +180,9 @@ export function comparisonStatus(
   };
 }
 const show = (value: unknown): string => (value === undefined ? "null" : canonicalText(value as never));
+/** The status label as a sentence can use it: absent is not the string null. */
+const label = (value: string | undefined): string =>
+  value === undefined ? "no reason_code" : `reason_code=${show(value)}`;
 /**
  * A JSON number, however the caller's parser handed it over.
  *
@@ -1613,7 +1616,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
           [`reason_code=${show(reason)}`, `revoked_at=${fmt(revokedAt)}`, `issued_at=${fmt(issued)}`],
         );
         report.failures.push(
-          `the status records the authority revoked at ${fmt(revokedAt)}, at or before the receipt's own issued_at ${fmt(issued)} (reason_code=${show(reason)}): a decision that allowed the action cannot rest on a live authority, whatever the label says`,
+          `the status records the authority revoked at ${fmt(revokedAt)}, at or before the receipt's own issued_at ${fmt(issued)} (${label(reason)}): a decision that allowed the action cannot rest on a live authority, whatever the label says`,
         );
       } else if (reason !== undefined && REFUSED_CODES.includes(reason)) {
         set(
@@ -1662,14 +1665,26 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
           [`reason_code=${show(reason)}`, `revoked_at=${fmt(revokedAt)}`, `issued_at=${fmt(issued)}`],
         );
         report.notes.push(
-          `status carries reason_code=${show(reason)} and a revocation at ${fmt(revokedAt)}, after issue at ${fmt(issued)}: the decision stands for the instant it was taken`,
+          `status carries ${label(reason)} and a revocation at ${fmt(revokedAt)}, after issue at ${fmt(issued)}: the decision stands for the instant it was taken`,
         );
-      } else if (reason === undefined || EXECUTED_CODES.includes(reason)) {
+      } else if (EXECUTED_CODES.includes(reason ?? "")) {
         set(
           "authorization_decision",
           ESTABLISHED,
-          "decision is Allow and the status evidence does not contradict it",
-          [`reason_code=${show(reason)}`],
+          "decision is Allow and the status records that the action was permitted",
+          [`reason_code=${reason}`],
+        );
+      } else if (reason === undefined) {
+        // The WIMSE observation does not require a reason_code, so an absent
+        // label is not a malformed receipt -- but it is also not an answer.
+        // Reading the silence as agreement would be "no contrary evidence,
+        // therefore PASS" at the dimension level, where nothing was claimed.
+        set(
+          "authorization_decision",
+          NOT_ESTABLISHED,
+          "decision is Allow and the status records no reason_code: an answer that names no " +
+            "outcome does not establish that the authority was live at the instant",
+          ["reason_code=null"],
         );
       } else {
         set(

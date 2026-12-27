@@ -41,6 +41,10 @@ import nti_algorithms  # noqa: E402
 import nti_receipt  # noqa: E402
 from ube_foundation import PqcKeyPair  # noqa: E402
 
+# A sentinel, because `None` already means "the default label for this decision"
+# and the point of one case is that no label is recorded at all.
+_ABSENT = "__absent__"
+
 OPERATOR = "org:example-lab"
 ACTOR = f"agent:browser-01@{OPERATOR}"
 CAPABILITY = "contract:expense-approval"
@@ -82,16 +86,18 @@ def sign_status(body: dict, signer) -> dict:
     return document
 
 
-def status_block(body: dict, reason: str, revoked_at) -> dict:
-    return {
-        "reason_code": reason,
-        "recorded_at": "2026-12-26T10:00:00Z",
+def status_block(body: dict, reason, revoked_at, recorded_at: str = "2026-12-26T10:00:00Z") -> dict:
+    block = {
+        "recorded_at": recorded_at,
         "reported_mode": "status_read",
         "response_digest": nti_receipt.sha256_hex(nti_receipt.canonical_bytes(body)),
         "revoked_at": revoked_at,
         "source_id": SOURCE,
         "source_version": SOURCE_VERSION,
     }
+    if reason is not _ABSENT:
+        block["reason_code"] = reason
+    return block
 
 
 def v4_receipt(signer, *, decision: str, status: dict, issued_at: str = ISSUED_AT) -> dict:
@@ -127,23 +133,36 @@ def v4_receipt(signer, *, decision: str, status: dict, issued_at: str = ISSUED_A
 
 
 def wimse_v2_receipt(
-    signer, *, decision: str, arrivals: int, sealed: bool, issued_at: str, response: dict
+    signer,
+    *,
+    decision: str,
+    arrivals: int,
+    sealed: bool,
+    issued_at: str,
+    response: dict,
+    reason: str | None = None,
+    recorded_at: str = "2026-12-26T10:00:00Z",
+    revoked_at: str | None = None,
 ) -> dict:
+    # `reason_code` is not a required field of the WIMSE observation, so a case
+    # that omits it is still a well-formed receipt. It is also not an answer.
+    reason_code = ("denied" if decision == "Deny" else "executed") if reason is None else reason
     observation = {
         "arrivals": arrivals,
         "attempt_id": "attempt-0001",
         "log_id": LOG,
         "observation_id": "obs-0001",
         "observed_through": "2026-12-26T10:00:00Z",
-        "reason_code": "denied" if decision == "Deny" else "executed",
         "receipt_id": RECEIPT_ID,
-        "recorded_at": "2026-12-26T10:00:00Z",
+        "recorded_at": recorded_at,
         "response_digest": nti_receipt.sha256_hex(nti_receipt.canonical_bytes(response)),
-        "revoked_at": None,
+        "revoked_at": revoked_at,
         "source_id": SOURCE,
         "source_version": SOURCE_VERSION,
         "submission_sealed": sealed,
     }
+    if reason_code is not _ABSENT:
+        observation["reason_code"] = reason_code
     action = {
         "actor": ACTOR,
         "capability_id": CAPABILITY,
@@ -233,6 +252,40 @@ def main() -> int:
         ),
     }
     receipts["allow-clean"] = clean_allow
+    # Same receipt, no label in the status block. The WIMSE observation does not
+    # require one, so this is a well-formed receipt -- and a silent answer.
+    receipts["allow-no-label"] = wimse_v2_receipt(
+        issuer,
+        decision="Allow",
+        arrivals=1,
+        sealed=True,
+        issued_at="2026-12-26T10:00:05Z",
+        response=body_allow,
+        reason=_ABSENT,
+    )
+    # The same silence with a revocation recorded 62s before issue: the
+    # timestamp decides, and no label is needed to see the contradiction.
+    receipts["revoked-allow-no-label"] = wimse_v2_receipt(
+        issuer,
+        decision="Allow",
+        arrivals=1,
+        sealed=True,
+        issued_at=ISSUED_AT,
+        response=body_revoked,
+        reason=_ABSENT,
+        revoked_at=REVOKED_AT,
+    )
+    # A readable read that sits outside the freshness window: nothing is
+    # contradictory, and nothing establishes the authority at the instant.
+    receipts["allow-stale-status"] = wimse_v2_receipt(
+        issuer,
+        decision="Allow",
+        arrivals=1,
+        sealed=True,
+        issued_at="2026-12-26T10:00:05Z",
+        response=body_allow,
+        recorded_at="2026-12-26T09:00:00Z",
+    )
     receipts["wrong-signing-key"] = wrong_key
     unsigned = json.loads(json.dumps(clean_allow))
     unsigned.pop("signature")
@@ -259,7 +312,10 @@ def main() -> int:
         "_comment": [
             "Expected verdicts for the review-2026-12 cases. Paths are relative to",
             "interop/review-2026-12/. NOT EVALUATED means the layer's questions were never put,",
-            "which is a different answer from PASS and from FAIL.",
+            "which is a different answer from PASS and from FAIL. `reasons` carries the codes",
+            "saying why the answer is not a clean PASS: NOT_EVALUABLE (the evidence needed is",
+            "absent or unbound) or STALE (it was read and does not describe the instant asked",
+            "about). A FAIL carries a code only when a layer above the refusing one never ran.",
         ],
         "revoked-allow-executed": {
             "receipt": "receipts/revoked-allow-executed.json",
@@ -268,6 +324,7 @@ def main() -> int:
             "authority_verdict": "FAIL",
             "final_verdict": "FAIL",
             "exit": 1,
+            "reasons": [],
             "why": "Allow while the status carries a revocation at 09:55, before issue at 10:00:02. The label says executed and the timestamp says otherwise",
         },
         "revoked-allow-executed-with-response": {
@@ -280,6 +337,7 @@ def main() -> int:
             "authority_verdict": "FAIL",
             "final_verdict": "FAIL",
             "exit": 1,
+            "reasons": [],
             "why": "the source's own signed answer agrees the authority was gone, and the executed label contradicts it",
         },
         "revoked-allow-executed-tampered-response": {
@@ -292,6 +350,7 @@ def main() -> int:
             "authority_verdict": "FAIL",
             "final_verdict": "FAIL",
             "exit": 1,
+            "reasons": [],
             "why": "the response was edited after signing, so it is not a statement by the source it names",
         },
         "revoked-allow-executed-response-required": {
@@ -302,6 +361,7 @@ def main() -> int:
             "authority_verdict": "FAIL",
             "final_verdict": "FAIL",
             "exit": 1,
+            "reasons": [],
             "why": "requiring a signed response does not soften the receipt's own self-contradiction",
         },
         "allow-clean": {
@@ -311,6 +371,7 @@ def main() -> int:
             "authority_verdict": "PASS",
             "final_verdict": "PASS",
             "exit": 0,
+            "reasons": [],
             "why": "the positive control: intact bytes, a fresh status read from a named source, one arrival, no revocation",
         },
         "allow-clean-with-response": {
@@ -323,6 +384,7 @@ def main() -> int:
             "authority_verdict": "PASS",
             "final_verdict": "PASS",
             "exit": 0,
+            "reasons": [],
             "why": "the status source's own signed answer agrees with the receipt on the digest, the source, the version and the subject",
         },
         "allow-clean-tampered-response": {
@@ -335,6 +397,7 @@ def main() -> int:
             "authority_verdict": "FAIL",
             "final_verdict": "FAIL",
             "exit": 1,
+            "reasons": [],
             "why": "an answer edited after signing is not the source's statement, whatever it now says",
         },
         "allow-clean-wrong-source": {
@@ -347,7 +410,39 @@ def main() -> int:
             "authority_verdict": "FAIL",
             "final_verdict": "FAIL",
             "exit": 1,
+            "reasons": [],
             "why": "a correctly signed answer from a source this receiver does not accept is still the wrong witness",
+        },
+        "allow-no-label": {
+            "receipt": "receipts/allow-no-label.json",
+            "key": "keys/ISSUER.pub",
+            "integrity_verdict": "PASS",
+            "authority_verdict": "PASS",
+            "final_verdict": "PASS",
+            "reasons": [],
+            "authorization_status": "not_established",
+            "exit": 0,
+            "why": "a status block that names no outcome leaves the decision unestablished; the bytes are intact and nothing is contradicted, so the verdict stands while the claim does not",
+        },
+        "revoked-allow-no-label": {
+            "receipt": "receipts/revoked-allow-no-label.json",
+            "key": "keys/ISSUER.pub",
+            "integrity_verdict": "PASS",
+            "authority_verdict": "FAIL",
+            "final_verdict": "FAIL",
+            "reasons": [],
+            "exit": 1,
+            "why": "Allow with a revocation at 09:55 before issue at 10:00:02 and no label at all: the timestamp decides, so removing the label changes nothing",
+        },
+        "allow-stale-status": {
+            "receipt": "receipts/allow-stale-status.json",
+            "key": "keys/ISSUER.pub",
+            "integrity_verdict": "PASS",
+            "authority_verdict": "INCONCLUSIVE",
+            "final_verdict": "INCONCLUSIVE",
+            "reasons": ["STALE"],
+            "exit": 2,
+            "why": "the read is 3605s older than the decision, beyond the 300s window: a readable answer that does not describe the instant asked about",
         },
         "allow-clean-response-required-absent": {
             "receipt": "receipts/allow-clean.json",
@@ -356,6 +451,7 @@ def main() -> int:
             "integrity_verdict": "PASS",
             "authority_verdict": "INCONCLUSIVE",
             "final_verdict": "INCONCLUSIVE",
+            "reasons": ["NOT_EVALUABLE"],
             "exit": 2,
             "why": "requiring the source's signature and not having it leaves the authority question unanswered, not answered favourably",
         },
@@ -366,6 +462,7 @@ def main() -> int:
             "authority_verdict": "PASS",
             "final_verdict": "PASS",
             "exit": 0,
+            "reasons": [],
             "why": "a Deny over a sealed window with no arrival is the halt working, so the claim stands",
         },
         "deny-with-arrival": {
@@ -375,6 +472,7 @@ def main() -> int:
             "authority_verdict": "FAIL",
             "final_verdict": "FAIL",
             "exit": 1,
+            "reasons": [],
             "why": "an arrival after the decision refused it is the halt contradicted",
         },
         "wrong-signing-key": {
@@ -384,6 +482,7 @@ def main() -> int:
             "authority_verdict": "NOT EVALUATED",
             "final_verdict": "FAIL",
             "exit": 1,
+            "reasons": ["NOT_EVALUABLE"],
             "why": "a real signature under a key the root does not name: the bytes are not this receipt",
         },
         "unsigned": {
@@ -393,13 +492,65 @@ def main() -> int:
             "authority_verdict": "NOT EVALUATED",
             "final_verdict": "INCONCLUSIVE",
             "exit": 2,
+            "reasons": ["NOT_EVALUABLE"],
             "why": "no signature was supplied, so nothing about the bytes is established and the status questions were never put",
         },
     }
     (HERE / "cases.json").write_text(json.dumps(cases, indent=2, sort_keys=True) + "\n")
+    write_parity(cases)
     write_manifest()
     print(f"wrote {len(receipts)} receipts, {len(responses)} status responses and cases.json")
     return 0
+
+
+def write_parity(cases: dict) -> None:
+    """Copy every case into `parity/`, with the arguments that read it.
+
+    The two implementations are held to the same bytes and the same argument
+    list, so a case that is only checked in one language cannot exist here.
+    """
+    root = HERE / "parity"
+    root.mkdir(exist_ok=True)
+    for name, case in cases.items():
+        if name.startswith("_"):
+            continue
+        directory = root / name
+        directory.mkdir(exist_ok=True)
+        for existing in directory.iterdir():
+            existing.unlink()
+        receipt = json.loads((HERE / case["receipt"]).read_text(encoding="utf-8"))
+        (directory / "receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+        (directory / "receipt.pub").write_text((HERE / case["key"]).read_text(encoding="utf-8"))
+        arguments: list[str] = []
+        if case.get("status_evidence"):
+            (directory / "status-response.json").write_text(
+                (HERE / case["status_evidence"]).read_text(encoding="utf-8")
+            )
+            (directory / "status-response.pub").write_text(
+                (HERE / case["status_key"]).read_text(encoding="utf-8")
+            )
+            arguments += [
+                "--status-evidence",
+                "status-response.json",
+                "--status-evidence-key",
+                "status-response.pub",
+            ]
+        if case.get("status_source"):
+            arguments += ["--status-source", case["status_source"]]
+        if case.get("require_status_evidence"):
+            arguments.append("--require-status-evidence")
+        expected = {
+            "args": arguments,
+            "integrity_verdict": case["integrity_verdict"],
+            "authority_verdict": case["authority_verdict"],
+            "final_verdict": case["final_verdict"],
+            "reasons": case["reasons"],
+            "exit": case["exit"],
+            "why": case["why"],
+        }
+        if "authorization_status" in case:
+            expected["authorization_status"] = case["authorization_status"]
+        (directory / "expected.json").write_text(json.dumps(expected, indent=2, sort_keys=True) + "\n")
 
 
 def write_manifest() -> None:

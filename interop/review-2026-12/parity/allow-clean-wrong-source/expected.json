@@ -1,8 +1,4 @@
 {
-  "integrity_verdict": "PASS",
-  "authority_verdict": "FAIL",
-  "final_verdict": "FAIL",
-  "exit": 1,
   "args": [
     "--status-evidence",
     "status-response.json",
@@ -11,5 +7,10 @@
     "--status-source",
     "registry:other:authority"
   ],
+  "authority_verdict": "FAIL",
+  "exit": 1,
+  "final_verdict": "FAIL",
+  "integrity_verdict": "PASS",
+  "reasons": [],
   "why": "a correctly signed answer from a source this receiver does not accept is still the wrong witness"
 }

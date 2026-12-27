@@ -1,0 +1,9 @@
+{
+  "args": [],
+  "authority_verdict": "FAIL",
+  "exit": 1,
+  "final_verdict": "FAIL",
+  "integrity_verdict": "PASS",
+  "reasons": [],
+  "why": "Allow with a revocation at 09:55 before issue at 10:00:02 and no label at all: the timestamp decides, so removing the label changes nothing"
+}

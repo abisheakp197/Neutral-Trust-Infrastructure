@@ -21,6 +21,19 @@ Every case is on disk under `interop/differential-fuzz/run-20261215/` with its
 `summary.json`, so the run can be replayed byte for byte. The seed reproduces the
 whole sequence.
 
+Re-run after the verdict split (2026-12-26): 120 cases, seed `20261226`, 0
+disagreements (29 PASS, 63 FAIL, 21 INCONCLUSIVE, 7 cases where both verifiers
+refused the command line). The comparison now also requires the two `reasons`
+arrays to match, so a difference in *why* an INCONCLUSIVE came out is recorded
+as a disagreement, not only a difference in the final word:
+
+```console
+$ python tools/fuzz/differential_authorization.py --cases 120 --seed 20261226
+```
+
+The 200-case run above predates the comparison and the run directory for it is
+kept unchanged.
+
 ## How the cases are made
 
 Three quarters of them start from one receipt that passes: a grant of

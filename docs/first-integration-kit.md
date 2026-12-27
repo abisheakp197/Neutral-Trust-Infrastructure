@@ -190,13 +190,21 @@ PASS: org-to-org receipt=5f2c1a10-1000-4000-8000-000000000001
 
 `--json` gives the machine-readable report; the exit code is `0` PASS, `1` FAIL, `2` INCONCLUSIVE.
 
+The overall verdict is always one of those three words. `reasons` says why the answer is not a clean
+`PASS` and which repair it needs: `NOT_EVALUABLE` (the evidence to ask the question is absent or not
+bound to this receipt, so supply it) or `STALE` (it was read and does not describe the instant, so ask
+the source again). A layer the tool never reached reads `NOT EVALUATED`, which is a layer state and
+not a fourth verdict. A `FAIL` usually carries `reasons: []`; it also carries `NOT_EVALUABLE` when a
+layer above it refused the document, so the report names both the contradiction and the unasked
+question.
+
 ### A.9 Expected output
 
 | Case | Expected verdict | What it demonstrates |
 | :--- | :--- | :--- |
 | `clean` | `PASS` | intact bytes, accepted issuer, key valid at signing, receipt commits to the order B placed, not seen before |
 | `modified` | `FAIL` | the effect was changed after signing; root and signature both fail |
-| `missing-evidence` | `INCONCLUSIVE` | the observation B requires is absent: incomplete, not wrong |
+| `missing-evidence` | `INCONCLUSIVE`, `reasons: ["NOT_EVALUABLE"]` | the observation B requires is absent: incomplete, not wrong |
 | `untrusted` | `FAIL` | genuine signature from a key B never accepted |
 | `replay` | `PASS` then `FAIL` | the same receipt twice; refused under the default `reject` policy |
 | `replay-warn` | `PASS` | the same second delivery under a `warn` policy |

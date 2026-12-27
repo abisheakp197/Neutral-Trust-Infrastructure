@@ -66,8 +66,16 @@ than about behaviour.
 
 ## 2. The layers, and why they are separate
 
-A verdict is a list of layers, each with its own answer. The final verdict is the
-most severe: `FAIL` beats `INCONCLUSIVE` beats `PASS`.
+A verdict is a list of layers, each with its own answer. The final verdict is one
+of three words, and it is the most severe of the layers that answered:
+`FAIL` beats `INCONCLUSIVE` beats `PASS`.
+
+A layer whose questions were never put -- because a layer above it refused the
+document -- reports `NOT EVALUATED` rather than `PASS`. That is a layer state, not
+a fourth verdict: it makes the evidence `INCONCLUSIVE`, so a receipt never reads
+`PASS` while one of its layers went unasked. The overall `reasons` array then
+carries `NOT_EVALUABLE`, which distinguishes "nothing to read" from `STALE`,
+"read, and not about the instant".
 
 | Layer | Question | Owner | Failure means |
 |---|---|---|---|

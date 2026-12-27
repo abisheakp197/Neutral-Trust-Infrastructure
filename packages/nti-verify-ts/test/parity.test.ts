@@ -180,13 +180,25 @@ test("the Python verifier and this one agree on every vector", (t) => {
   let compared = 0;
   for (const job of jobs) {
     if (!existsSync(job.receipt)) continue;
+    // The exit code is the coarse agreement; the verdict, the layers and the
+    // reason codes are the agreement a reader actually relies on. A layer word
+    // that one implementation reports and the other does not is exactly the
+    // drift this test exists to catch.
+    let pythonJson: Record<string, unknown> = {};
     let pythonExit = 0;
     try {
-      execFileSync(python[0]!, [...python.slice(1), "--public-key", job.key, "--receipt", job.receipt, ...job.options], {
-        stdio: "pipe",
-      });
+      const output = execFileSync(
+        python[0]!,
+        [...python.slice(1), "--public-key", job.key, "--receipt", job.receipt, ...job.options, "--json"],
+        { stdio: "pipe" },
+      ).toString();
+      pythonJson = JSON.parse(output) as Record<string, unknown>;
     } catch (error) {
-      pythonExit = (error as { status?: number }).status ?? 1;
+      const failure = error as { status?: number; stdout?: Buffer };
+      pythonExit = failure.status ?? 1;
+      if (failure.stdout && failure.stdout.length > 0) {
+        pythonJson = JSON.parse(failure.stdout.toString()) as Record<string, unknown>;
+      }
     }
     const report = verify(read(job.receipt), readKey(job.key), {
       mode: job.options.includes("--mode") ? job.options[job.options.indexOf("--mode") + 1] : undefined,
@@ -198,6 +210,16 @@ test("the Python verifier and this one agree on every vector", (t) => {
         : undefined,
     } as never);
     assert.equal(report.exit, pythonExit, `${job.label}: this verifier said ${report.verdict}, Python exited ${pythonExit}`);
+    if (pythonJson.final_verdict !== undefined) {
+      assert.equal(report.verdict, pythonJson.final_verdict, `${job.label}: final verdict`);
+      assert.equal(report.integrity, pythonJson.integrity_verdict, `${job.label}: integrity verdict`);
+      assert.equal(report.authority, pythonJson.authority_verdict, `${job.label}: authority verdict`);
+      assert.deepEqual(
+        report.reasons,
+        pythonJson.reasons ?? [],
+        `${job.label}: reason codes`,
+      );
+    }
     compared += 1;
   }
   assert.ok(compared >= 20, `expected to compare the whole vector set, compared ${compared}`);

@@ -62,13 +62,15 @@ Run each of these and compare against the counts below. These numbers were produ
 
 | Command | Expected (measured 2026-12-26) |
 | :--- | :--- |
-| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `387 passed, 13 skipped` |
+| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `397 passed, 13 skipped` |
 | `.venv/bin/python -m pytest packages/nti-three-domain/tests -q` | `119 passed, 7 skipped` |
+| `.venv/bin/python -m pytest examples/firecrawl-evaluation -q` | `49 passed` |
 | `.venv/bin/python -m pytest integrations/agentic-datacenter -q` | `81 passed` |
 | `.venv/bin/python -m pytest reports/participant-evaluations -q` | `29 passed` |
-| `.venv/bin/python -m pytest examples/firecrawl-evaluation -q` | `49 passed` |
 | `PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q` | `34 passed` |
 | `.venv/bin/python interop/external/njal-2026-12/run_all.py "$(pwd)/.venv/bin/nti-conformance"` | 31 lines `ok`, ends `31/31 as expected` |
+| `cd interop/review-2026-12 && sha256sum -c MANIFEST.sha256` | every line `OK` |
+| `.venv/bin/python interop/review-2026-12/verify_cases.py` (16 cases) | `16/16 as expected`, each line showing its reason code |
 | `cd packages/nti-verify-ts && npm test` | `112 tests, 111 pass, 1 skipped` |
 | `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` (same directory) | `112 tests, 112 pass, 0 skipped` |
 | `cd packages/nti-verify-ts && npx tsc --noEmit -p tsconfig.json` | no output, exit 0 |
@@ -164,18 +166,38 @@ Machine-readable:
 
 Read it in this order:
 
-1. `final_verdict` and `exit_code`. The verdict is the most severe layer's verdict.
-2. `layers[*].verdict` — which layer refused. `integrity`/`authority` came from `nti-conformance`;
+1. `final_verdict` and `exit_code`. The verdict is one of three words:
+
+   | `final_verdict` | Meaning | Exit |
+   | :--- | :--- | :--- |
+   | `PASS` | every layer that applies answered, and none found a contradiction | 0 |
+   | `FAIL` | a layer established that the condition is absent | 1 |
+   | `INCONCLUSIVE` | a layer could not answer, including one that was never reached | 2 |
+
+2. `reasons` — the codes that say why the verdict came out as it did: `NOT_EVALUABLE` (the evidence
+   needed to ask is absent or not bound to this receipt) or `STALE` (it was read and does not
+   describe the instant). `[]` for `PASS`, and for a `FAIL` that rests only on a finding: a `FAIL`
+   carries `NOT_EVALUABLE` as well when a layer above it refused the document before this layer's
+   questions could be put.
+3. `layers[*].verdict` — which layer refused. `integrity`/`authority` came from `nti-conformance`;
    the rest are receiver-side. `NOT EVALUATED` means the layer's questions were never put, because a
-   layer above it refused the document; it is neither a pass nor a finding, and it ranks above `PASS`
-   when the layers combine, so a receipt never reads `PASS` while one of its layers went unasked.
-3. `layers[*].reasons` — the sentence that names what was wrong, with the digests involved.
-4. `evidence.effect.status` — `provider_claim_only` or `confirmed_by_observation`.
-5. `policy.decision` — always `accept`/`reject` derived from the verdict, with the note that the
+   layer above it refused the document. That is a layer state, not a fourth verdict: it makes the
+   overall answer `INCONCLUSIVE`, so a receipt never reads `PASS` while one of its layers went
+   unasked.
+4. `layers[*].reasons` — the sentences that name what was wrong in that layer, with the digests
+   involved. At the top of the report `reasons` holds codes; inside a layer it holds sentences.
+   Four vocabularies are kept apart: the overall verdict (three words), the layer state (four,
+   including `NOT EVALUATED` for a layer that was never asked), the `/7` dimension state
+   (`established`/`contradicted`/`not_established`/`not_applicable`) and the reason code (two).
+   Collapsing any two of them is how a refusal turns into a pass; see
+   [../README.md](../README.md) §7.
+5. `evidence.effect.status` — `provider_claim_only` or `confirmed_by_observation`.
+6. `policy.decision` — always `accept`/`reject` derived from the verdict, with the note that the
    tool does not decide what your application does next.
 
 With the verifier alone: `nti-conformance --receipt r.json --public-key k.pub --json`, which reports
-`integrity_verdict`, `authority_verdict`, their reasons, and `claims.authorized_execution`.
+`integrity_verdict`, `authority_verdict`, their reasons, `final_verdict`, `reasons` and
+`claims.authorized_execution`.
 
 ## 6. How to report an interoperability issue
 

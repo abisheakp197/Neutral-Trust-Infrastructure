@@ -499,6 +499,8 @@ def compare(python_result, node_result) -> str | None:
         return f"exit differs: python={py_code} node={node_code}"
     if py["final_verdict"] != node["verdict"]:
         return f"verdict differs: python={py['final_verdict']} node={node['verdict']}"
+    if sorted(py.get("reasons") or []) != sorted(node.get("reasons") or []):
+        return f"reasons differ: python={py.get('reasons')} node={node.get('reasons')}"
     if py["claims"]["authorized_execution"] != node["claims"]["authorized_execution"]:
         return (
             "authorized_execution differs: "

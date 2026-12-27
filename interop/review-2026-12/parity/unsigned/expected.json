@@ -1,8 +1,11 @@
 {
-  "integrity_verdict": "INCONCLUSIVE",
-  "authority_verdict": "NOT EVALUATED",
-  "final_verdict": "INCONCLUSIVE",
-  "exit": 2,
   "args": [],
+  "authority_verdict": "NOT EVALUATED",
+  "exit": 2,
+  "final_verdict": "INCONCLUSIVE",
+  "integrity_verdict": "INCONCLUSIVE",
+  "reasons": [
+    "NOT_EVALUABLE"
+  ],
   "why": "no signature was supplied, so nothing about the bytes is established and the status questions were never put"
 }

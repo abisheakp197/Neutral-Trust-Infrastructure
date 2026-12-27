@@ -218,9 +218,10 @@ that is the authorization layer's question, and it is Ed25519.
 | bytes changed after signing | `FAIL` (`integrity`) | refuse and raise an incident: the document is contradicted |
 | signature valid, issuer not accepted | `FAIL` (`issuer_trust`) | refuse, and treat it as an onboarding or trust-store problem, not fraud |
 | receipt commits to a different effect than yours | `FAIL` (`integrity`, `effect_binding`) | refuse: this is the substitution case |
-| required attachment absent | `INCONCLUSIVE` (`required_evidence`) | hold; nothing was contradicted, something is missing |
-| no authority presented | `INCONCLUSIVE` (`authorization`) | hold or refuse by policy; do not treat as pass |
-| status claim stale or sourceless | `INCONCLUSIVE` (`authority`) | hold; check clocks and `--max-status-age` |
+| required attachment absent | `INCONCLUSIVE` (`required_evidence`) with `reasons: ["NOT_EVALUABLE"]` | hold and request it; nothing was contradicted, something is missing |
+| no authority presented | `INCONCLUSIVE` (`authorization`) with `reasons: ["NOT_EVALUABLE"]` | hold or refuse by policy; do not treat as pass |
+| status claim stale | `INCONCLUSIVE` (`authority`) with `reasons: ["STALE"]` | hold and re-read the status; check clocks and `--max-status-age` |
+| status claim has no provenance | `INCONCLUSIVE` (`authority`) with `reasons: ["NOT_EVALUABLE"]` | hold; the receipt does not name where the status came from |
 | already acted on | `FAIL` (`replay`) | refuse; this is a duplicate, and possibly an attack |
 | unparsable bundle or receipt | exit `64`/`65`, no verdict | refuse to adjudicate: fix the pipeline, do not record a finding |
 

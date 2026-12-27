@@ -47,7 +47,7 @@ Every receipt is checked in layers, and the answers are reported apart:
 | `authority_verdict` | Does the claim stand? | status provenance, freshness, the grant that authorised it, the arrival conclusion (and, with a signed status response, the source's own answer) | every profile |
 | `anchor_verdict` | Is the redemption in a log this deployment accepts, and did that log give one answer? | inclusion proof, checkpoint signature, pinned checkpoint key, equivocation | revision 3 |
 | `clearing_verdict` | Is this the only redemption of the token? | the leaf's jti, attempt and receipt, and the observed clearing view | revision 3 |
-| `final_verdict` | What should a gate do? | the most severe of the layers present, with exit code 0, 1 or 2 | every profile |
+| `final_verdict` | What should a gate do? | `PASS`, `FAIL` or `INCONCLUSIVE`, with exit code 0, 1 or 2 | every profile |
 
 The point is that a reader can see which layer refused. A receipt whose status
 read does not name its source is intact and unadjudicable; a receipt whose
@@ -58,20 +58,45 @@ An integrity failure means the bytes are not the receipt they claim to be, so th
 authority questions -- fresh status? named source? was the grant live? -- were
 never asked of this document, and answering "passed" would claim they were. A
 definite contradiction found in the authority material outranks that: a receipt
-that says two incompatible things fails even when the bytes also fail. The exit
-code follows `final_verdict`, so `NOT EVALUATED` never exits 0 on its own: an
-integrity failure exits 1, an undecidable one exits 2.
+that says two incompatible things fails even when the bytes also fail.
+
+`NOT EVALUATED` is a **layer state**, never an overall verdict. The overall
+answer is three-valued, so a caller that compares `final_verdict` against
+`PASS`/`FAIL`/`INCONCLUSIVE` keeps working:
+
+| `final_verdict` | When | Exit |
+| --- | --- | --- |
+| `PASS` | every layer that applies answered, and none found a contradiction | 0 |
+| `FAIL` | some layer established that the condition is absent: a finding | 1 |
+| `INCONCLUSIVE` | a layer could not answer, including one that was never reached | 2 |
+
+`reasons` says why the answer is not a clean `PASS`, as codes rather than prose:
+
+| Code | Meaning |
+| --- | --- |
+| `NOT_EVALUABLE` | the evidence needed to ask the question is absent or could not be bound to this receipt: no signature to check, no signed status response where the policy requires one, an integrity failure that stopped the run |
+| `STALE` | the evidence was read and does not describe the instant asked about: a status read outside the freshness window, or one recorded after the receipt was issued |
+
+`reasons` is `[]` for `PASS`. A `FAIL` normally carries `[]` too, because a
+contradiction is a finding and the finding is in `failures`; it carries
+`NOT_EVALUABLE` when a layer above the refusing one never ran, as with a receipt
+signed by a key its own root does not name -- there the bytes fail and the status
+questions were never put. The anchor and clearing layers have their own
+documented vocabularies and do not contribute codes.
 
 Ask the other question and the answer is `PASS`: a receipt that carries no status
 block at all asks this layer nothing. That is `authority_applicable: false` with
 `authority_evaluated: false` — nothing was skipped, so nothing is missing. The
 JSON report carries both flags, and the profile decides which one applies.
 
-`NOT EVALUATED` is a fourth value in fields the published interop note describes
-as three (`PASS`/`FAIL`/`INCONCLUSIVE`) — see `docs/interop/amep-mapping.md` in
-the specification repository. The raw exit codes are unchanged (0 verified, 1
-rejected, 2 undecidable). Reading a report that predates this change, treat the
-absence of the two flags as unknown rather than as `true`.
+A layer field (`integrity_verdict`, `authority_verdict`, `anchor_verdict`,
+`clearing_verdict`) can carry that fourth value, so a report written against the
+published interop note -- which describes the *verdict* as three-valued, see
+`docs/interop/amep-mapping.md` in the specification repository -- can still see a
+layer it must not read as an answer. The raw exit codes are unchanged (0
+verified, 1 rejected, 2 undecidable). Reading a report that predates Mission 2,
+treat the absence of `reasons`, `authority_applicable` and `authority_evaluated`
+as unknown rather than as `true`, `[]` and `false`.
 
 ```console
 $ nti-conformance --receipt receipt-v2-no-source-version.json --public-key pub.bin
@@ -83,10 +108,10 @@ INCONCLUSIVE: nti.wimse.interop/2 decision=Allow
 ```
 
 `--json` carries the same split: `integrity_verdict`, `authority_verdict`,
-`final_verdict`, `exit_code`, and a `{failures, undecidable}` object per layer.
-`anchor_verdict` and `clearing_verdict` appear only for revision 3 receipts, so a
-consumer written against 0.4.0 reads the same fields it did before.
-`evidence_verdict` is kept as an alias for `final_verdict`.
+`final_verdict`, `reasons`, `exit_code`, and a `{failures, undecidable}` object
+per layer. `anchor_verdict` and `clearing_verdict` appear only for revision 3
+receipts, so a consumer written against 0.4.0 reads the same fields it did
+before. `evidence_verdict` is kept as an alias for `final_verdict`.
 
 When the claims block is present, the JSON also carries `authorization_status`
 (`established`, `contradicted` or `not_established`) and `authorization_comparison`

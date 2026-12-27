@@ -58,6 +58,10 @@ export interface StatusResponseView {
   why: string;
   failures: string[];
   undecidable: string[];
+  // Findings that say "this answer does not describe the instant asked about"
+  // rather than "this answer is missing a field". The caller turns them into the
+  // STALE reason.
+  stale: string[];
   signer_key_id: string | null;
 }
 
@@ -73,6 +77,7 @@ export function loadStatusResponse(
     why: "",
     failures: [],
     undecidable: [],
+    stale: [],
     signer_key_id: null,
   };
   if (response.document === null) {
@@ -134,10 +139,15 @@ export function checkAgainstReceipt(
     expectedSource?: string | null;
     acceptedVersions?: string[] | null;
   } = {},
-): { failures: string[]; undecidable: string[] } {
+): { failures: string[]; undecidable: string[]; stale: string[] } {
   const failures = [...response.failures];
   const undecidable = [...response.undecidable];
-  if (!response.verified || response.document === null) return { failures, undecidable };
+  const stale: string[] = [];
+  const markStale = (finding: string) => {
+    undecidable.push(finding);
+    stale.push(finding);
+  };
+  if (!response.verified || response.document === null) return { failures, undecidable, stale };
   const document = response.document;
   const observationRaw = receipt.receiver_observation ?? receipt.observed_status;
   const observation = obj(observationRaw);
@@ -220,12 +230,12 @@ export function checkAgainstReceipt(
     } else {
       const age = (issued.getTime() - observed.getTime()) / 1000;
       if (age < 0) {
-        undecidable.push(
+        markStale(
           `the signed response was observed ${Math.trunc(Math.abs(age))}s after the receipt was issued: ` +
             "the ordering is impossible, so one clock or one record is wrong",
         );
       } else if (maxAge > 0 && age > maxAge) {
-        undecidable.push(
+        markStale(
           `the signed response was observed ${Math.trunc(age)}s before issue, beyond the ${maxAge}s ` +
             "freshness window: the answer may have changed since it was read",
         );
@@ -271,7 +281,7 @@ export function checkAgainstReceipt(
       );
     }
   }
-  return { failures, undecidable };
+  return { failures, undecidable, stale };
 }
 
 export { number as statusNumber };

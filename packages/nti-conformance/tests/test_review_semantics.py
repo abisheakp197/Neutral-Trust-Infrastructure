@@ -56,7 +56,31 @@ def test_each_review_case_answers_as_expected(name, capsys):
     assert out["integrity_verdict"] == case["integrity_verdict"], out["integrity"]
     assert out["authority_verdict"] == case["authority_verdict"], out["authority"]
     assert out["final_verdict"] == case["final_verdict"]
+    # The overall verdict is three-valued; NOT EVALUATED is a layer state.
+    assert out["final_verdict"] in (cli.PASS, cli.FAIL, cli.INCONCLUSIVE), out["final_verdict"]
+    assert out["reasons"] == case["reasons"], out["reasons"]
+    if "authorization_status" in case:
+        assert out["authorization_status"] == case["authorization_status"]
     assert code == case["exit"], case["why"]
+
+
+def test_a_stale_read_is_inconclusive_with_a_reason_rather_than_a_pass(capsys):
+    """Readable, bound, and too old: the answer exists and does not describe the
+    instant, which is STALE, not NOT_EVALUABLE and certainly not PASS."""
+    code, out = run_case(capsys, "allow-stale-status")
+    assert (out["authority_verdict"], out["final_verdict"], code) == ("INCONCLUSIVE", "INCONCLUSIVE", 2)
+    assert out["reasons"] == ["STALE"]
+    assert "freshness window" in " ".join(out["authority"]["undecidable"])
+
+
+def test_a_silent_status_is_not_read_as_agreement(capsys):
+    """No label and no revocation: the bytes are intact, so the verdict is PASS,
+    but the authority question is not answered and the claim says so."""
+    code, out = run_case(capsys, "allow-no-label")
+    assert (out["final_verdict"], code) == ("PASS", 0)
+    assert out["reasons"] == []
+    assert out["authorization_status"] == "not_established"
+    assert "no reason_code" in out["claims"]["dimensions"]["authorization_decision"]["basis"]
 
 
 def test_a_deny_honoured_is_a_pass_and_a_deny_breached_is_a_failure(capsys):

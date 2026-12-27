@@ -83,6 +83,10 @@ class StatusResponse:
     why: str = ""
     failures: list[str] = field(default_factory=list)
     undecidable: list[str] = field(default_factory=list)
+    # Findings that say "this answer does not describe the instant asked about"
+    # rather than "this answer is missing a field". The caller turns them into
+    # the STALE reason so a reader can tell the two apart without reading prose.
+    stale: list[str] = field(default_factory=list)
     signer_key_id: str | None = None
     source: str | None = None
 
@@ -240,6 +244,10 @@ def check_against_receipt(
                 f"{actual!r}: the answer belongs to a different action"
             )
 
+    def stale(finding: str) -> None:
+        undecidable.append(finding)
+        response.stale.append(finding)
+
     observed = response.observed_at
     if observed is None:
         undecidable.append(
@@ -256,12 +264,12 @@ def check_against_receipt(
         else:
             age = (issued - observed).total_seconds()
             if age < 0:
-                undecidable.append(
+                stale(
                     f"the signed response was observed {abs(int(age))}s after the receipt was issued: "
                     "the ordering is impossible, so one clock or one record is wrong"
                 )
             elif max_age > 0 and age > max_age:
-                undecidable.append(
+                stale(
                     f"the signed response was observed {int(age)}s before issue, beyond the {max_age}s "
                     "freshness window: the answer may have changed since it was read"
                 )

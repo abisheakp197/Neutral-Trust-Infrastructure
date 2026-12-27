@@ -195,8 +195,34 @@ checks the signature against the key it was given, and reports layers:
 | `required_evidence` | is the evidence the receiver's policy requires present? | receiver |
 | `replay` | have I already acted on this receipt? | receiver |
 
-The final verdict is the most severe layer verdict, and a layer that did not run is never reported
-as passed. Malformed input is not a verdict: the tool exits `64`/`65` and says so, because a CI gate
+The final verdict is one of three words, and a layer that did not answer is never reported as
+passed:
+
+| `final_verdict` | Meaning | Exit |
+| :--- | :--- | :--- |
+| `PASS` | every layer that applies answered, and none found a contradiction | 0 |
+| `FAIL` | a layer established that the condition is absent | 1 |
+| `INCONCLUSIVE` | a layer could not answer, including one that was never reached | 2 |
+
+`NOT EVALUATED` is a *layer* state, never a fourth word in `final_verdict`. `reasons` says why the
+answer is not a clean `PASS` and which repair it needs: `NOT_EVALUABLE` (the evidence needed to ask
+is absent or could not be bound to this receipt, so supply it) or `STALE` (it was read and does not
+describe the instant, so refresh it). Those are different repairs, and a gate that only sees one
+word cannot tell them apart. A `FAIL` normally carries `reasons: []` because a finding speaks for
+itself; it carries `NOT_EVALUABLE` too when a layer above it refused the document, so the report
+shows both the contradiction and the question that was never put.
+
+Four vocabularies are kept apart on purpose, because collapsing any two of them is how a refusal
+turns into a pass:
+
+| Vocabulary | Values | What it answers |
+| :--- | :--- | :--- |
+| overall verdict | `PASS`, `FAIL`, `INCONCLUSIVE` | what a gate should do with this evidence |
+| layer state | `PASS`, `FAIL`, `INCONCLUSIVE`, `NOT EVALUATED` | what one layer could say, including "I was never asked" |
+| dimension state | `established`, `contradicted`, `not_established`, `not_applicable` | what one named question in the `/7` rule set could say |
+| reason code | `NOT_EVALUABLE`, `STALE` | which repair an answer that is not a clean `PASS` needs |
+
+Malformed input is not a verdict: the tool exits `64`/`65` and says so, because a CI gate
 that maps "I could not read this" to "the evidence is bad" will eventually turn a typo into a
 finding.
 
@@ -210,6 +236,8 @@ Common outcomes, all reproducible in this repository:
 | `INCONCLUSIVE` on `required_evidence` | nothing was contradicted; something is absent |
 | `INCONCLUSIVE` on `authorization` | no authority was presented, so permission is unknown |
 | `NOT EVALUATED` on `authority` | an earlier layer refused the document, so the status questions were never put |
+| `INCONCLUSIVE` with `reasons: ["STALE"]` | the status read is outside the freshness window: ask the source again |
+| `INCONCLUSIVE` with `reasons: ["NOT_EVALUABLE"]` | nothing to read, or nothing bound to this receipt: supply the evidence |
 | `PASS` on `authority` with `authority_applicable: false` | the receipt asks no status question at all, so nothing was skipped |
 | exit `65` | the bundle or receipt could not be parsed; not an adjudication |
 
@@ -372,6 +400,7 @@ is an endorsement, a certification, or an adoption.
 | :--- | :--- | :--- |
 | Seven participant evaluation packages | One directory per external party that sent a technical question, with the request, fixtures, commands, expected results and a `LIMITATIONS.md`. Run by the maintainer; none was sent, and no participant has agreed with or adopted anything. | [reports/participant-evaluations/DELIVERY_READINESS.md](reports/participant-evaluations/DELIVERY_READINESS.md) |
 | Findings and their fixes | Six findings from those evaluations (canonicalisation mislabelled as JCS, a self-contradicting status passing, Ed25519 receipts uncheckable, a bare `PASS` not labelling itself non-authorising, a lenient inclusion-proof reading, a wheel that did not match its tag), with what changed and what remains open. | [reports/STATUS.md](reports/STATUS.md) |
+| Review vectors, 16 cases | One directory per case an intuitive verifier gets wrong: a receipt refused for the wrong reason, a revocation whose label contradicts its own timestamp, a status read that is signed, bound and 3605s stale, a layer that never ran reported as `NOT EVALUATED`. Each case ships the receipt, the key, the expected layer verdicts and reason codes, and `verify_cases.py` reproduces the table without pytest. | [interop/review-2026-12](interop/review-2026-12) |
 | Reciprocal vector bundle, 31 cases | An external party's cases across receipt revisions 1–3, run against one verifier build: 11 expected `PASS`, 9 `INCONCLUSIVE`, 11 `FAIL`; `run_all.py` exits non-zero on any difference. | [interop/external/njal-2026-12](interop/external/njal-2026-12) |
 | Independent clean-environment reproduction | A third party re-ran `nti-conformance` 0.5.0 and `ube-foundation` 0.5.1 on their own machine and published the result, including a broken link they found. Reproduction, not endorsement. | [ADOPTERS.md](ADOPTERS.md) |
 | Registered test case | One evidence bundle registered in a SAG-CTR / SCITT ledger on 2026-12-20 after a third-party risk assessment. | [interop/external/sag-ctr-2026-12](interop/external/sag-ctr-2026-12) |

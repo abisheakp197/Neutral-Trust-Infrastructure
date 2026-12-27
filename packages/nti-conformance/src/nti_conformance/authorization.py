@@ -213,6 +213,11 @@ def parse_instant(value) -> datetime | None:
     return parsed if parsed.tzinfo is not None else None
 
 
+def _label(reason) -> str:
+    """The status label as a sentence can use it: absent is not the string None."""
+    return "no reason_code" if reason is None else f"reason_code={reason!r}"
+
+
 def _fmt(moment: datetime | None) -> str:
     return moment.isoformat().replace("+00:00", "Z") if moment else "unknown"
 
@@ -284,7 +289,7 @@ def _status_consistency(report: Report, receipt: dict, instant: datetime | None)
             )
             report.failures.append(
                 f"the status records the authority revoked at {_fmt(revoked_at)}, at or before the "
-                f"receipt's own issued_at {_fmt(issued)} (reason_code={reason!r}): a decision that "
+                f"receipt's own issued_at {_fmt(issued)} ({_label(reason)}): a decision that "
                 "allowed the action cannot rest on a live authority, whatever the label says"
             )
             return
@@ -333,22 +338,36 @@ def _status_consistency(report: Report, receipt: dict, instant: datetime | None)
                 [f"reason_code={reason}", f"revoked_at={_fmt(revoked_at)}", f"issued_at={_fmt(issued)}"],
             )
             report.notes.append(
-                f"status carries reason_code={reason!r} and a revocation at {_fmt(revoked_at)}, after "
+                f"status carries {_label(reason)} and a revocation at {_fmt(revoked_at)}, after "
                 f"issue at {_fmt(issued)}: the decision stands for the instant it was taken"
             )
             return
-        if reason in EXECUTED_CODES or reason is None:
+        if reason in EXECUTED_CODES:
             report.set(
                 "authorization_decision",
                 ESTABLISHED,
-                "decision is Allow and the status evidence does not contradict it",
+                "decision is Allow and the status records that the action was permitted",
                 [f"reason_code={reason}"],
+            )
+            return
+        if reason is None:
+            # The WIMSE observation does not require a reason_code, so an absent
+            # label is not a malformed receipt -- but it is also not an answer.
+            # Reading the silence as agreement would be "no contrary evidence,
+            # therefore PASS" at the dimension level, where nothing was claimed.
+            report.set(
+                "authorization_decision",
+                NOT_ESTABLISHED,
+                "decision is Allow and the status records no reason_code: an answer that names no "
+                "outcome does not establish that the authority was live at the instant",
+                ["reason_code=null"],
             )
             return
         report.set(
             "authorization_decision",
             NOT_ESTABLISHED,
-            f"decision is Allow with an unrecognised reason_code {reason!r}",
+            f"decision is Allow with an unrecognised reason_code {reason!r}: this receiver cannot "
+            "tell whether that label claims execution, withdrawal or neither",
             [f"reason_code={reason}"],
         )
         return

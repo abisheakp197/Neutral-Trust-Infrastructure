@@ -143,6 +143,9 @@ def test_both_implementations_agree(case: Path, capsys) -> None:
         f"{case.name}: integrity layer is {py['integrity_verdict']} in Python and {node['integrity']} "
         f"in TypeScript"
     )
+    assert node["reasons"] == py["reasons"], (
+        f"{case.name}: reason codes are {py['reasons']} in Python and {node['reasons']} in TypeScript"
+    )
 
     py_dims = py["claims"]["dimensions"]
     node_dims = node["claims"]["dimensions"]

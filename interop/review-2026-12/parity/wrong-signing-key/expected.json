@@ -1,8 +1,11 @@
 {
-  "integrity_verdict": "FAIL",
-  "authority_verdict": "NOT EVALUATED",
-  "final_verdict": "FAIL",
-  "exit": 1,
   "args": [],
+  "authority_verdict": "NOT EVALUATED",
+  "exit": 1,
+  "final_verdict": "FAIL",
+  "integrity_verdict": "FAIL",
+  "reasons": [
+    "NOT_EVALUABLE"
+  ],
   "why": "a real signature under a key the root does not name: the bytes are not this receipt"
 }
