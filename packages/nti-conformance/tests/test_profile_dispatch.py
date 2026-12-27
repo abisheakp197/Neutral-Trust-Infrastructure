@@ -67,10 +67,14 @@ def test_zero_arrivals_over_an_open_window_is_inconclusive(capsys):
 
 
 def test_zero_arrivals_over_a_sealed_submission_fails(capsys):
+    """The decision was Allow, so a sealed window with no arrival says the
+    permitted action never happened. The same count under a Deny is the halt
+    working, which is why the fixture's decision is part of the reading."""
     code, out = run(capsys, "--receipt", str(SEALED), "--public-key", str(KEY))
     assert out["evidence_verdict"] == "FAIL"
+    assert out["authority_verdict"] == "FAIL"
     assert code == cli.EXIT_REJECTED
-    assert "non-arrival is established" in out["failures"][0]
+    assert "zero arrivals over a sealed submission" in out["failures"][0]
 
 
 def test_the_pair_is_distinguished_and_the_exit_follows_the_failure(capsys):

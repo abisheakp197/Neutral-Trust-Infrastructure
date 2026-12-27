@@ -209,6 +209,8 @@ Common outcomes, all reproducible in this repository:
 | `FAIL` on `replay` | this receiver already acted on this receipt |
 | `INCONCLUSIVE` on `required_evidence` | nothing was contradicted; something is absent |
 | `INCONCLUSIVE` on `authorization` | no authority was presented, so permission is unknown |
+| `NOT EVALUATED` on `authority` | an earlier layer refused the document, so the status questions were never put |
+| `PASS` on `authority` with `authority_applicable: false` | the receipt asks no status question at all, so nothing was skipped |
 | exit `65` | the bundle or receipt could not be parsed; not an adjudication |
 
 ## 8. Security and trust boundaries
@@ -228,7 +230,10 @@ Common outcomes, all reproducible in this repository:
    it.
 6. **TLS is pinned, not public.** The demonstration service uses a self-signed certificate the
    producer pins by delivery. There is no public key infrastructure here.
-7. **An independent observation is still a third party's claim.** It is attributable, not true.
+7. **An independent observation is still a third party's claim.** It is attributable, not true. The
+   verifier can check the observer's own signed answer against the receipt rather than the issuer's
+   account of it (`--status-evidence`), and it reports `NOT EVALUATED` when it never reached the
+   question. What no verifier here can do is turn a correctly signed claim into a true one.
 
 Threat model, with a named demonstration case per threat:
 [docs/three-domain-threat-model.md](docs/three-domain-threat-model.md).
@@ -313,13 +318,24 @@ json.dump(bundle['receipt'], open('/tmp/receipt.json', 'w'))"
 PASS: nti.receipt.pq/4 decision=Allow
   integrity: PASS
   authority: PASS
+  note authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are root-bound, so they cannot be edited; they are still the issuer's account. Pass --status-evidence to require the status source's own signature
+  authorized execution: not_established
+    not_established signer_identity: no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding
+    not_established expected_effect_match: the receipt carries no authority object, so nothing authoriser-bound names the effect that was approved
+    not_established authority_validity: the receipt carries no authority object: nothing states who authorised the effect
+  NOT-AN-AUTHORIZATION-CLAIM: the verdict above answers whether these bytes are intact and attributable. It does not answer whether the effect was authorised; the dimensions listed are what stands between this receipt and that claim.
   signer org:alpha (same operator as actor)
 ```
+
+The `note` line is the one to read first: this receipt carries the issuer's account of
+the status, not the status source's own signature. `--status-evidence` replaces the
+account with a document the source signed; without it the layer reports what the
+evidence actually is.
 
 ### Verify the published vectors
 
 ```bash
-.venv/bin/python -m pytest packages/nti-conformance/tests -q      # 355 passed, 13 skipped
+.venv/bin/python -m pytest packages/nti-conformance/tests -q      # 387 passed, 13 skipped
 .venv/bin/python -m pytest tests/three-domain-interop -q           # 52 passed
 PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q
 ```

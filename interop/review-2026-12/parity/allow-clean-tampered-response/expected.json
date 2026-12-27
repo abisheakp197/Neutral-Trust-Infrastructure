@@ -1,0 +1,15 @@
+{
+  "integrity_verdict": "PASS",
+  "authority_verdict": "FAIL",
+  "final_verdict": "FAIL",
+  "exit": 1,
+  "args": [
+    "--status-evidence",
+    "status-response.json",
+    "--status-evidence-key",
+    "status-response.pub",
+    "--status-source",
+    "registry:example-lab:authority"
+  ],
+  "why": "an answer edited after signing is not the source's statement, whatever it now says"
+}

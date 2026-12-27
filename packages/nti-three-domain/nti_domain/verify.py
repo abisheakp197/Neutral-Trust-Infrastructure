@@ -41,7 +41,10 @@ from . import trust as trust_layer
 from .epistemics import EffectClaim, PromotionError
 
 PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
-SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
+NOT_EVALUATED = "NOT EVALUATED"
+# NOT EVALUATED ranks above PASS because an unasked question is not an answer,
+# and below INCONCLUSIVE because the layer that did ask will carry that verdict.
+SEVERITY = {PASS: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
 REPORT_SCHEMA = "nti.three-domain.verdict/1"
 
 EXIT_VERIFIED, EXIT_REJECTED, EXIT_INCONCLUSIVE, EXIT_USAGE = 0, 1, 2, 64
@@ -92,7 +95,12 @@ class Result:
 
     @property
     def exit_code(self) -> int:
-        return {PASS: EXIT_VERIFIED, FAIL: EXIT_REJECTED, INCONCLUSIVE: EXIT_INCONCLUSIVE}[self.final]
+        return {
+            PASS: EXIT_VERIFIED,
+            FAIL: EXIT_REJECTED,
+            INCONCLUSIVE: EXIT_INCONCLUSIVE,
+            NOT_EVALUATED: EXIT_INCONCLUSIVE,
+        }[self.final]
 
     @property
     def decision(self) -> str:

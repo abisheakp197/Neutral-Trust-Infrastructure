@@ -29,6 +29,7 @@ CLI_JS = TS / "dist" / "cli.js"
 
 V7 = ROOT / "interop" / "authorization-v7-vectors"
 V5 = ROOT / "interop" / "authorization-vectors"
+REVIEW = ROOT / "interop" / "review-2026-12" / "parity"
 
 LOCAL_FILES = {
     "keyring.json",
@@ -37,6 +38,8 @@ LOCAL_FILES = {
     "authority-state.json",
     "authorizer.pub",
     "receipt.pub",
+    "status-response.json",
+    "status-response.pub",
 }
 
 
@@ -52,7 +55,7 @@ needs_node = pytest.mark.skipif(
 
 def cases() -> list[Path]:
     found = []
-    for root in (V7, V5):
+    for root in (V7, V5, REVIEW):
         if root.is_dir():
             found.extend(
                 path for path in sorted(root.iterdir()) if path.is_dir() and (path / "expected.json").is_file()
@@ -114,6 +117,14 @@ def test_both_implementations_agree(case: Path, capsys) -> None:
         f"{case.name}: python verdict {py['final_verdict']}, node {node['verdict']}. "
         f"python failures={py['failures']}\nnode failures={node['failures']}"
     )
+    if py["claims"] is None or node["claims"] is None:
+        # A receipt with no signature reaches neither implementation's dimension
+        # answers. Agreement here is that both say so, not that both stay quiet.
+        assert py["claims"] is None and node["claims"] is None, (
+            f"{case.name}: python claims {py['claims'] is not None}, node claims "
+            f"{node['claims'] is not None}"
+        )
+        return
     assert node["claims"]["authorized_execution"] == py["claims"]["authorized_execution"], (
         f"{case.name}: python {py['claims']['authorized_execution']}, "
         f"node {node['claims']['authorized_execution']}"
@@ -123,6 +134,14 @@ def test_both_implementations_agree(case: Path, capsys) -> None:
     )
     assert node["authorization_comparison"] == py["authorization_comparison"], (
         f"{case.name}: python {py['authorization_comparison']}, node {node['authorization_comparison']}"
+    )
+    assert node["authority"] == py["authority_verdict"], (
+        f"{case.name}: authority layer is {py['authority_verdict']} in Python and {node['authority']} "
+        f"in TypeScript"
+    )
+    assert node["integrity"] == py["integrity_verdict"], (
+        f"{case.name}: integrity layer is {py['integrity_verdict']} in Python and {node['integrity']} "
+        f"in TypeScript"
     )
 
     py_dims = py["claims"]["dimensions"]

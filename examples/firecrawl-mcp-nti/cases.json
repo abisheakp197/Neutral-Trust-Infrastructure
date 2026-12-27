@@ -14,23 +14,23 @@
   },
   "tampered-response-digest": {
     "integrity_verdict": "FAIL",
-    "authority_verdict": "PASS",
+    "authority_verdict": "NOT EVALUATED",
     "final_verdict": "FAIL",
     "exit": 1,
-    "why": "response_digest is inside receiver_observation, Merkle slot 3, so changing it breaks the root and the signature"
+    "why": "response_digest is inside receiver_observation, Merkle slot 3, so changing it breaks the root and the signature. integrity failed, so the status questions were never put: the authority layer reports NOT EVALUATED rather than PASS"
   },
   "tampered-payload-hash": {
     "integrity_verdict": "FAIL",
-    "authority_verdict": "PASS",
+    "authority_verdict": "NOT EVALUATED",
     "final_verdict": "FAIL",
     "exit": 1,
-    "why": "payload_hash is inside action, Merkle slot 1, so re-pointing the call at another URL breaks the root"
+    "why": "payload_hash is inside action, Merkle slot 1, so re-pointing the call at another URL breaks the root. integrity failed, so the status questions were never put: the authority layer reports NOT EVALUATED rather than PASS"
   },
   "missing-observation": {
     "integrity_verdict": "INCONCLUSIVE",
-    "authority_verdict": "PASS",
+    "authority_verdict": "NOT EVALUATED",
     "final_verdict": "INCONCLUSIVE",
     "exit": 2,
-    "why": "no receiver_observation, so what the server returned is not established; fail-closed, never PASS"
+    "why": "no receiver_observation, so what the server returned is not established and the status questions were never put; fail-closed, never PASS"
   }
 }

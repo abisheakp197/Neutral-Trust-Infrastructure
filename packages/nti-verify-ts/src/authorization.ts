@@ -1601,7 +1601,21 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
     const revokedAt = parseInstant(status.revoked_at);
     const issued = parseInstant(receipt.issued_at);
     if (decision === "Allow") {
-      if (reason !== undefined && REFUSED_CODES.includes(reason) && reason !== "revoked") {
+      // The effective revocation time decides this, not the label beside it: an
+      // answer that carries a revocation timestamp says the authority was gone
+      // from that instant whether it calls itself "revoked", "executed" or
+      // nothing at all, so the comparison runs before any reason_code branch.
+      if (revokedAt !== null && issued !== null && revokedAt.getTime() <= issued.getTime()) {
+        set(
+          "authorization_decision",
+          CONTRADICTED,
+          "decision is Allow, but the status evidence says the authority was revoked no later than the receipt was issued",
+          [`reason_code=${show(reason)}`, `revoked_at=${fmt(revokedAt)}`, `issued_at=${fmt(issued)}`],
+        );
+        report.failures.push(
+          `the status records the authority revoked at ${fmt(revokedAt)}, at or before the receipt's own issued_at ${fmt(issued)} (reason_code=${show(reason)}): a decision that allowed the action cannot rest on a live authority, whatever the label says`,
+        );
+      } else if (reason !== undefined && REFUSED_CODES.includes(reason)) {
         set(
           "authorization_decision",
           NOT_ESTABLISHED,
@@ -1640,6 +1654,16 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
             `authority was revoked at ${fmt(revokedAt)}, after this receipt was issued at ${fmt(issued)}: the decision stands for the instant it was taken`,
           );
         }
+      } else if (revokedAt !== null) {
+        set(
+          "authorization_decision",
+          ESTABLISHED,
+          "decision is Allow and the only revocation timestamp in the status follows the decision, so the authority was live when it was taken",
+          [`reason_code=${show(reason)}`, `revoked_at=${fmt(revokedAt)}`, `issued_at=${fmt(issued)}`],
+        );
+        report.notes.push(
+          `status carries reason_code=${show(reason)} and a revocation at ${fmt(revokedAt)}, after issue at ${fmt(issued)}: the decision stands for the instant it was taken`,
+        );
       } else if (reason === undefined || EXECUTED_CODES.includes(reason)) {
         set(
           "authorization_decision",

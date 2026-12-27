@@ -14,6 +14,7 @@ from dilithium_py.ml_dsa import ML_DSA_44, ML_DSA_65, ML_DSA_87
 from . import anchor as anchor_policy
 from . import authorization as authz
 from . import authorization_v7 as authz_v7
+from . import status_evidence
 from . import jcs
 from .authority_publication import PUBLICATION_SCHEMA
 from .authority_state_lookup import (
@@ -117,7 +118,12 @@ PROFILE_ALGORITHMS = {
 }
 
 PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
-SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
+# A layer that never ran has not passed. Reporting PASS for it would say the
+# question was answered when it was not asked, and reporting FAIL would invent a
+# finding. It gets its own word, ranked above PASS and below INCONCLUSIVE: an
+# unasked question cannot be outvoted into a clean answer.
+NOT_EVALUATED = "NOT EVALUATED"
+SEVERITY = {PASS: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
 
 EXIT_VERIFIED = 0
 EXIT_REJECTED = 1
@@ -207,6 +213,15 @@ class Checks:
     signature_ok: bool | None = None
     authority_failures: list[str] = field(default_factory=list)
     authority_undecidable: list[str] = field(default_factory=list)
+    # Whether the authority questions were actually put. False when an earlier
+    # rule refused the receipt or could not read it, in which case the layer
+    # reports NOT EVALUATED rather than borrowing the integrity answer.
+    authority_evaluated: bool = False
+    # Whether this receipt poses those questions at all. A signature-only receipt
+    # asks nothing of this layer, so an unevaluated layer there is a vacuous answer
+    # and not a missing one. A WIMSE profile or a /6 receipt does ask, whether or
+    # not the block is present: its absence is the gap, not the question.
+    authority_applicable: bool = False
     # None means the layer is not part of this receipt's rule set. An empty list
     # means the layer was checked and found nothing, which is a different claim.
     anchor_failures: list[str] | None = None
@@ -239,7 +254,17 @@ class Checks:
 
     @property
     def authority(self) -> str:
-        return verdict(self.authority_failures, self.authority_undecidable)
+        # A definite contradiction outranks everything below it: the receipt
+        # says two incompatible things, and that stands whether or not the rest
+        # of the layer could be reached.
+        if self.authority_failures:
+            return FAIL
+        # With no contradiction found, a layer that was never put to its
+        # questions has no answer -- not a favourable one. An integrity failure
+        # stops here, and reporting PASS would claim the question was answered.
+        if self.authority_applicable and not self.authority_evaluated:
+            return NOT_EVALUATED
+        return INCONCLUSIVE if self.authority_undecidable else PASS
 
     @property
     def anchor(self) -> str | None:
@@ -448,6 +473,44 @@ def _timestamp(value) -> datetime | None:
     return parsed if parsed.tzinfo is not None else None
 
 
+def _arrival_verdict(checks: Checks, decision, arrivals: int, sealed: bool, observed_through) -> None:
+    """What the arrival count establishes, given what the decision was.
+
+    The two decisions ask opposite questions of the same number. A Deny that was
+    honoured is a sealed window with no arrival in it; an arrival after a Deny is
+    the violation. An Allow is the reverse: it expects an arrival, and a sealed
+    window with none shows the permitted action never happened. Reading the count
+    without the decision turns both of those into the wrong answer, which is what
+    an undifferentiated "non-arrival is established" failure did.
+    """
+    if decision == "Deny":
+        if arrivals > 0:
+            checks.authority_failures.append(
+                f"{arrivals} arrival(s) after a Deny: the submission was refused and evidence of it "
+                "arriving anyway contradicts the halt"
+            )
+            return
+        if sealed:
+            return
+        checks.authority_undecidable.append(
+            "zero arrivals after a Deny but the submission is not sealed: the observation covers "
+            f"only up to {observed_through}, so a later arrival cannot be ruled out"
+        )
+        return
+    if arrivals > 0:
+        return
+    if sealed:
+        checks.authority_failures.append(
+            "decision Allow with zero arrivals over a sealed submission: the action was permitted "
+            "and the closed window records that it never arrived"
+        )
+        return
+    checks.authority_undecidable.append(
+        "zero arrivals with the submission not sealed: the observation covers only up to "
+        f"{observed_through}, so the absence of an arrival is not established"
+    )
+
+
 def _check_freshness(recorded_at, issued_at, max_age: int) -> tuple[list[str], list[str]]:
     """Return (failures, undecidable) for the age of a status read.
 
@@ -537,17 +600,8 @@ def _check_wimse_v1(receipt: dict, pk: bytes) -> Checks:
     if checks.integrity_failures:
         return checks
 
-    if arrivals > 0:
-        return checks
-    if sealed:
-        checks.authority_failures.append(
-            "zero arrivals over a sealed submission: non-arrival is established"
-        )
-        return checks
-    checks.authority_undecidable.append(
-        "zero arrivals but the submission is not sealed: the observation covers only up to "
-        f"{observation.get('observed_through')}, so non-arrival is not established"
-    )
+    checks.authority_evaluated = True
+    _arrival_verdict(checks, receipt["decision"], arrivals, sealed, observation.get("observed_through"))
     return checks
 
 
@@ -618,6 +672,7 @@ def _check_wimse_v2plus(receipt: dict, pk: bytes, max_age: int, profile: str) ->
     if checks.integrity_failures:
         return checks
 
+    checks.authority_evaluated = True
     absent = [key for key in WIMSE_V2_AUTHORITY_OBSERVATION_KEYS if key not in observation]
     if absent:
         checks.authority_undecidable.append(
@@ -643,17 +698,7 @@ def _check_wimse_v2plus(receipt: dict, pk: bytes, max_age: int, profile: str) ->
     checks.authority_failures.extend(failures)
     checks.authority_undecidable.extend(undecidable)
 
-    if arrivals > 0:
-        return checks
-    if sealed:
-        checks.authority_failures.append(
-            "zero arrivals over a sealed submission: non-arrival is established"
-        )
-        return checks
-    checks.authority_undecidable.append(
-        "zero arrivals but the submission is not sealed: the observation covers only up to "
-        f"{observation.get('observed_through')}, so non-arrival is not established"
-    )
+    _arrival_verdict(checks, receipt["decision"], arrivals, sealed, observation.get("observed_through"))
     return checks
 
 
@@ -761,6 +806,62 @@ def _check_expected_effect(receipt: dict, expected: str | None) -> tuple[list[st
     return [], []
 
 
+def _status_response_findings(
+    checks: Checks,
+    receipt: dict,
+    *,
+    status_response,
+    status_key: bytes | None,
+    status_source: str | None,
+    accepted_versions,
+    max_age: int,
+    keys,
+    require: bool,
+) -> None:
+    """Place a signed status response into the authority layer.
+
+    Three states, not two. A response that is supplied and contradicts the
+    receipt is a failure. A response that is supplied and cannot be tied to the
+    receipt is an unknown. And when none is supplied, the receiver has to be told
+    which of two questions it just answered: the issuer's account of the status,
+    or the status source's own statement. A PASS resting on the first is worth
+    keeping -- the fields are root-bound -- but it is not the second, and saying
+    so is the difference between a verdict a reader can weigh and one they
+    cannot.
+    """
+    if status_response is not None:
+        loaded = status_evidence.load_status_response(
+            status_response, _signature_ok, status_key, keys, source="supplied status response"
+        )
+        failures, undecidable = status_evidence.check_against_receipt(
+            loaded,
+            receipt,
+            max_age=max_age,
+            expected_source=status_source,
+            accepted_versions=accepted_versions,
+        )
+        checks.authority_failures.extend(failures)
+        checks.authority_undecidable.extend(undecidable)
+        if loaded.verified:
+            checks.notes.append(
+                f"status response verified: signed by {loaded.document.get('source_id')!r} under "
+                f"{loaded.signer_key_id}, hashing to {status_evidence.status_digest(loaded.document)}"
+            )
+        return
+    if require:
+        checks.authority_undecidable.append(
+            "a signed status response was required and none was supplied: the authority question "
+            "was answered, if at all, from the issuer's own account of what the source said"
+        )
+        return
+    if checks.authority == PASS:
+        checks.notes.append(
+            "authority PASS rests on status provenance the issuer wrote into the receipt. Those "
+            "fields are root-bound, so they cannot be edited; they are still the issuer's account. "
+            "Pass --status-evidence to require the status source's own signature"
+        )
+
+
 def check_receipt(
     receipt: dict,
     pk: bytes,
@@ -786,6 +887,11 @@ def check_receipt(
     publication_log_id: str | None = None,
     require_append_only: bool = False,
     publication_error: str | None = None,
+    status_response=None,
+    status_key: bytes | None = None,
+    status_source: str | None = None,
+    accepted_status_versions=None,
+    require_status_response: bool = False,
 ) -> Checks:
     """Check a receipt and report each layer separately.
 
@@ -803,6 +909,13 @@ def check_receipt(
     """
     declared = receipt.get("profile")
     checks = _dispatch(receipt, pk, profile, max_status_age, mode, trust_store, state)
+    checks.authority_applicable = bool(
+        receipt.get("observed_status")
+        or receipt.get("receiver_observation")
+        or status_response
+        or declared in (PROFILE_WIMSE_V1, PROFILE_WIMSE_V2, PROFILE_WIMSE_V3)
+        or receipt.get("schema") == V6
+    )
     failures, undecidable = _check_expected_effect(receipt, expected_payload_hash)
     checks.integrity_failures.extend(failures)
     checks.integrity_undecidable.extend(undecidable)
@@ -850,6 +963,19 @@ def check_receipt(
             )
     else:
         checks.authority_undecidable.extend(report.undecidable)
+    # Last, so the note about what an unaccompanied PASS rests on sees the
+    # authority layer as it will be reported rather than as it stood midway.
+    _status_response_findings(
+        checks,
+        receipt,
+        status_response=status_response,
+        status_key=status_key,
+        status_source=status_source,
+        accepted_versions=accepted_status_versions,
+        max_age=max_status_age,
+        keys=keys,
+        require=require_status_response,
+    )
     checks.notes.extend(report.notes)
     return checks
 
@@ -974,6 +1100,7 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
             return checks
 
         status = receipt["observed_status"]
+        checks.authority_evaluated = True
         if status.get("reported_mode") == "policy_constant":
             empty = [key for key in ("source_id", "response_digest") if not status.get(key)]
             if empty:
@@ -1014,7 +1141,12 @@ def _check_base(receipt: dict, pk: bytes, max_age: int = STATUS_MAX_AGE_SECONDS)
     return checks
 
 
-EXIT_FOR = {PASS: EXIT_VERIFIED, FAIL: EXIT_REJECTED, INCONCLUSIVE: EXIT_INCONCLUSIVE}
+EXIT_FOR = {
+    PASS: EXIT_VERIFIED,
+    FAIL: EXIT_REJECTED,
+    INCONCLUSIVE: EXIT_INCONCLUSIVE,
+    NOT_EVALUATED: EXIT_INCONCLUSIVE,
+}
 
 
 def verdict(failures: list[str], undecidable: list[str]) -> str:
@@ -1055,6 +1187,8 @@ def report(
             "decision": decision,
             "integrity_verdict": checks.integrity,
             "authority_verdict": checks.authority,
+            "authority_evaluated": checks.authority_evaluated,
+            "authority_applicable": checks.authority_applicable,
             "final_verdict": final,
             "exit_code": EXIT_FOR[final],
             "integrity": {
@@ -1125,6 +1259,11 @@ def report(
             )
         for label, layer, failures, undecidable in layers:
             print(f"  {label}: {layer}")
+            if layer == NOT_EVALUATED:
+                print(
+                    "    -    not evaluated: the receipt did not reach this layer's questions, "
+                    "so its answer is absent rather than favourable"
+                )
             for item in failures:
                 print(f"    FAIL {item}")
             for item in undecidable:
@@ -1324,6 +1463,29 @@ def main(argv: list[str] | None = None) -> int:
         "have signed",
     )
     parser.add_argument(
+        "--status-evidence",
+        metavar="PATH",
+        help=f"a status source's own signed answer ({status_evidence.STATUS_RESPONSE_SCHEMA}), checked "
+        "against the receipt instead of trusting the receipt's account of it",
+    )
+    parser.add_argument(
+        "--status-evidence-key",
+        metavar="KEY",
+        help="public key of the status source's signer: file path, hex, or -. Without it the key id "
+        "in the response must resolve through --keyring",
+    )
+    parser.add_argument(
+        "--status-source",
+        metavar="ID",
+        help="the only status source this receiver accepts an answer from",
+    )
+    parser.add_argument(
+        "--require-status-evidence",
+        action="store_true",
+        help="refuse to answer the authority question from the issuer's own status fields: without a "
+        "signed status response the authority layer is INCONCLUSIVE",
+    )
+    parser.add_argument(
         "--keyring",
         metavar="PATH",
         help=f"the signers this receiver accepts, by key id ({authz.KEYRING_SCHEMA}); the key id is "
@@ -1437,6 +1599,22 @@ def main(argv: list[str] | None = None) -> int:
         keys.setdefault("sha256:" + authz.sha256_hex(authorizer_key), authorizer_key)
 
     verifier = lambda alg, key, sig_hex, body: _signature_ok(alg, key, sig_hex, body)
+    status_response = None
+    status_key = _read_key(args.status_evidence_key) if args.status_evidence_key else None
+    accepted_status_versions = None
+    if args.status_evidence:
+        try:
+            status_response = loads_strict(Path(args.status_evidence).read_text(encoding="utf-8"))
+        except DuplicateKeyError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_MALFORMED
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"error: {args.status_evidence}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        if isinstance(status_response, dict) and trust_store is not None:
+            source = anchor_policy.accepted_status_source(trust_store, status_response.get("source_id"))
+            if source is not None:
+                accepted_status_versions = source.get("source_versions") or None
     authority_state = []
     for path in args.authority_state or ():
         try:
@@ -1601,6 +1779,11 @@ def main(argv: list[str] | None = None) -> int:
                     publication_log_id=args.authority_publication_log_id,
                     require_append_only=args.require_append_only_revocation,
                     publication_error=publication_error,
+                    status_response=status_response,
+                    status_key=status_key,
+                    status_source=args.status_source,
+                    accepted_status_versions=accepted_status_versions,
+                    require_status_response=args.require_status_evidence,
                 ),
             )
             for receipt in receipts

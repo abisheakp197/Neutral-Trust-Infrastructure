@@ -16,6 +16,7 @@
  */
 
 import { canonicalBytes, canonicalText } from "./canonical.ts";
+import { checkAgainstReceipt, loadStatusResponse, statusDigest } from "./status-evidence.ts";
 import { DuplicateKeyError, JsonNumber, JsonSyntaxError, isIntegerValue, num, parseStrict, type JsonValue } from "./json-strict.ts";
 import { bytesToHex, hexToBytes, merkleRoot, sha256Hex, verifyInclusion } from "./merkle.ts";
 import {
@@ -35,6 +36,10 @@ export const VERSION = "0.1.0";
 export const PASS = "PASS";
 export const FAIL = "FAIL";
 export const INCONCLUSIVE = "INCONCLUSIVE";
+// A layer that never ran has not passed. Reporting PASS would say the question
+// was answered; reporting FAIL would invent a finding. It gets its own word,
+// ranked above PASS and below INCONCLUSIVE (see SEVERITY below).
+export const NOT_EVALUATED = "NOT EVALUATED";
 
 export const EXIT_VERIFIED = 0;
 export const EXIT_REJECTED = 1;
@@ -165,6 +170,13 @@ export class Layer {
 export class Checks {
   integrity = new Layer();
   authority = new Layer();
+  // Whether the authority questions were put. False when an earlier rule
+  // refused the receipt or could not read it.
+  authorityEvaluated = false;
+  // Whether the receipt poses the status questions at all: an observation block,
+  // or a status response the receiver supplied. A receipt that poses none leaves
+  // this layer with nothing to answer, which is not the same as not answering.
+  authorityApplicable = false;
   anchor: Layer | null = null;
   clearing: Layer | null = null;
   notes: string[] = [];
@@ -175,7 +187,13 @@ export class Checks {
     return verdictOf(this.integrity.failures, this.integrity.undecidable);
   }
   get authorityVerdict(): string {
-    return verdictOf(this.authority.failures, this.authority.undecidable);
+    // A definite contradiction outranks everything below it: the receipt says
+    // two incompatible things, and that stands whether or not the rest of the
+    // layer could be reached. With no contradiction, an unreached layer has no
+    // answer -- not a favourable one.
+    if (this.authority.failures.length > 0) return FAIL;
+    if (this.authorityApplicable && !this.authorityEvaluated) return NOT_EVALUATED;
+    return this.authority.undecidable.length > 0 ? INCONCLUSIVE : PASS;
   }
   get anchorVerdict(): string | null {
     return this.anchor === null ? null : verdictOf(this.anchor.failures, this.anchor.undecidable);
@@ -207,7 +225,9 @@ export class Checks {
   }
 }
 
-const SEVERITY: Record<string, number> = { [PASS]: 0, [INCONCLUSIVE]: 1, [FAIL]: 2 };
+// A layer that never ran outranks PASS when the question is what the receipt as a
+// whole establishes: an unasked question cannot be outvoted into a clean answer.
+const SEVERITY: Record<string, number> = { [PASS]: 0, [NOT_EVALUATED]: 1, [INCONCLUSIVE]: 2, [FAIL]: 3 };
 
 export function verdictOf(failures: string[], undecidable: string[]): string {
   // A definite failure outranks an unknown: "I know it is wrong" beats "I could
@@ -328,13 +348,59 @@ function outOfScope(declared: string | undefined, receipt: Obj, requested: strin
   return `unrecognised profile ${declared}: refusing to fall back to base rules`;
 }
 
+function arrivalVerdict(
+  checks: Checks,
+  decision: JsonValue | undefined,
+  arrivals: number,
+  sealed: boolean,
+  observedThrough: JsonValue | undefined,
+): void {
+  // The two decisions ask opposite questions of the same number. A Deny that was
+  // honoured is a sealed window with no arrival in it; an arrival after a Deny is
+  // the violation. An Allow expects an arrival, so a sealed window with none
+  // shows the permitted action never happened.
+  if (decision === "Deny") {
+    if (arrivals > 0) {
+      checks.authority.failures.push(
+        `${arrivals} arrival(s) after a Deny: the submission was refused and evidence of it arriving ` +
+          "anyway contradicts the halt",
+      );
+      return;
+    }
+    if (sealed) return;
+    checks.authority.undecidable.push(
+      "zero arrivals after a Deny but the submission is not sealed: the observation covers only up to " +
+        `${canonicalText(observedThrough ?? null)}, so a later arrival cannot be ruled out`,
+    );
+    return;
+  }
+  if (arrivals > 0) return;
+  if (sealed) {
+    checks.authority.failures.push(
+      "decision Allow with zero arrivals over a sealed submission: the action was permitted and the " +
+        "closed window records that it never arrived",
+    );
+    return;
+  }
+  checks.authority.undecidable.push(
+    "zero arrivals with the submission not sealed: the observation covers only up to " +
+      `${canonicalText(observedThrough ?? null)}, so the absence of an arrival is not established`,
+  );
+}
+
 function checkWimseV1(receipt: Obj, publicKey: Uint8Array, checks: Checks, options: Options = {}): void {
   checks.notes.push(
     `${PROFILE_WIMSE_V1} predates the status-provenance requirement: it carries no ` +
       `source_version and no signing_key_id. ${PROFILE_WIMSE_V2} requires both`,
   );
   const { algorithm, value } = signatureBlock(receipt);
-  if (!admitAlgorithm(algorithm, receipt, checks)) return;
+  if (!admitAlgorithm(algorithm, receipt, checks)) {
+    // A refused algorithm is not a missing receipt. The authorization
+    // questions still have an answer -- "not checked" -- and the receipt
+    // gets it, the same way checkBase gives one to a /4 receipt.
+    finishAuthorization(receipt, checks, options, null);
+    return;
+  }
   const missing = WIMSE_V1_TOP_LEVEL.filter((key) => !(key in receipt));
   if (missing.length > 0) {
     checks.integrity.undecidable.push(`receipt is missing ${missing.join(", ")}`);
@@ -375,20 +441,8 @@ function checkWimseV1(receipt: Obj, publicKey: Uint8Array, checks: Checks, optio
     checks.integrity.failures.push(`${algorithm} signature does not verify over the receipt body`);
   }
   if (checks.integrity.failures.length > 0) return;
-  const count = num(arrivals)!;
-  if (count > 0) {
-    finishAuthorization(receipt, checks, options, PASS);
-    return;
-  }
-  if (observation.submission_sealed === true) {
-    checks.authority.failures.push("zero arrivals over a sealed submission: non-arrival is established");
-    finishAuthorization(receipt, checks, options, PASS);
-    return;
-  }
-  checks.authority.undecidable.push(
-    "zero arrivals but the submission is not sealed: the observation covers only up to " +
-      `${canonicalText(observation.observed_through ?? null)}, so non-arrival is not established`,
-  );
+  checks.authorityEvaluated = true;
+  arrivalVerdict(checks, receipt.decision, num(arrivals)!, observation.submission_sealed as boolean, observation.observed_through);
   finishAuthorization(receipt, checks, options, PASS);
 }
 
@@ -401,7 +455,13 @@ function checkWimseV2Plus(
   options: Options = {},
 ): void {
   const { algorithm, value } = signatureBlock(receipt);
-  if (!admitAlgorithm(algorithm, receipt, checks)) return;
+  if (!admitAlgorithm(algorithm, receipt, checks)) {
+    // A refused algorithm is not a missing receipt. The authorization
+    // questions still have an answer -- "not checked" -- and the receipt
+    // gets it, the same way checkBase gives one to a /4 receipt.
+    finishAuthorization(receipt, checks, options, null);
+    return;
+  }
   const topLevel = profile === PROFILE_WIMSE_V3 ? WIMSE_V3_TOP_LEVEL : WIMSE_V2_TOP_LEVEL;
   const missing = topLevel.filter((key) => !(key in receipt));
   if (missing.length > 0) {
@@ -455,6 +515,7 @@ function checkWimseV2Plus(
     return;
   }
 
+  checks.authorityEvaluated = true;
   const absentAuthority = WIMSE_V2_AUTHORITY_OBSERVATION.filter((key) => !(key in observation));
   if (absentAuthority.length > 0) {
     checks.authority.undecidable.push(
@@ -481,20 +542,7 @@ function checkWimseV2Plus(
   checks.authority.failures.push(...age.failures);
   checks.authority.undecidable.push(...age.undecidable);
 
-  const count = num(arrivals)!;
-  if (count > 0) {
-    finishAuthorization(receipt, checks, options, PASS);
-    return;
-  }
-  if (observation.submission_sealed === true) {
-    checks.authority.failures.push("zero arrivals over a sealed submission: non-arrival is established");
-    finishAuthorization(receipt, checks, options, PASS);
-    return;
-  }
-  checks.authority.undecidable.push(
-    "zero arrivals but the submission is not sealed: the observation covers only up to " +
-      `${canonicalText(observation.observed_through ?? null)}, so non-arrival is not established`,
-  );
+  arrivalVerdict(checks, receipt.decision, num(arrivals)!, observation.submission_sealed as boolean, observation.observed_through);
   finishAuthorization(receipt, checks, options, PASS);
 }
 
@@ -510,6 +558,16 @@ interface Options {
   policyDocument?: Obj;
   /** The receiver's admission requirements (`nti.admission/1`). */
   admission?: Obj;
+  /** A status source's own signed answer (`nti.status-response/1`). */
+  statusResponse?: unknown;
+  /** The status source's key, when it is not resolved through the keyring. */
+  statusKey?: Uint8Array | null;
+  /** The only status source this receiver accepts an answer from. */
+  statusSource?: string | null;
+  /** The source versions this receiver accepts. */
+  acceptedStatusVersions?: string[] | null;
+  /** Refuse to answer the authority question from the issuer's own status fields. */
+  requireStatusResponse?: boolean;
   /** A signed statement about the grant's window and revocation. */
   snapshotDocument?: unknown;
   /** More than one statement about the same grant; each is loaded and verified. */
@@ -926,6 +984,7 @@ function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: 
       return;
     }
 
+    checks.authorityEvaluated = true;
     if (status.reported_mode === "policy_constant") {
       const empty = ["source_id", "response_digest"].filter((key) => !present(status[key]));
       if (empty.length > 0) {
@@ -986,6 +1045,7 @@ function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: 
     }
     if (checks.integrity.failures.length > 0) return;
 
+    checks.authorityEvaluated = true;
     if (status.reported_mode === "policy_constant") {
       const empty = ["source_id", "response_digest"].filter((key) => !present(status[key]));
       if (empty.length > 0) {
@@ -1037,6 +1097,8 @@ export interface Report {
   verdict: string;
   integrity: string;
   authority: string;
+  authority_evaluated: boolean;
+  authority_applicable: boolean;
   anchor: string | null;
   clearing: string | null;
   failures: string[];
@@ -1048,6 +1110,53 @@ export interface Report {
   authorization_comparison: string;
   authorization_comparison_basis: string;
   requires_authorized_execution: boolean;
+}
+
+function applyStatusResponse(checks: Checks, receipt: Obj, options: Options): void {
+  // Three states, not two. A supplied response that contradicts the receipt is a
+  // failure; one that cannot be tied to it is an unknown; and when none is
+  // supplied the receiver is told which question it answered -- the issuer's
+  // account of the status, or the source's own statement.
+  if (options.statusResponse !== undefined && options.statusResponse !== null) {
+    const keyring =
+      options.keyring === undefined
+        ? { keys: {} as Record<string, Uint8Array> }
+        : loadKeyring(options.keyring);
+    const loaded = loadStatusResponse(
+      options.statusResponse,
+      (alg, key, sigHex, message) => signatureVerifies(alg, key, sigHex, message),
+      options.statusKey ?? null,
+      keyring.keys,
+    );
+    const findings = checkAgainstReceipt(loaded, receipt as never, {
+      maxAge: options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS,
+      expectedSource: options.statusSource ?? null,
+      acceptedVersions: options.acceptedStatusVersions ?? null,
+    });
+    checks.authority.failures.push(...findings.failures);
+    checks.authority.undecidable.push(...findings.undecidable);
+    if (loaded.verified && loaded.document !== null) {
+      checks.notes.push(
+        `status response verified: signed by ${JSON.stringify(loaded.document.source_id ?? null)} under ` +
+          `${JSON.stringify(loaded.signer_key_id)}, hashing to ${statusDigest(loaded.document)}`,
+      );
+    }
+    return;
+  }
+  if (options.requireStatusResponse === true) {
+    checks.authority.undecidable.push(
+      "a signed status response was required and none was supplied: the authority question was " +
+        "answered, if at all, from the issuer's own account of what the source said",
+    );
+    return;
+  }
+  if (checks.authorityVerdict === PASS) {
+    checks.notes.push(
+      "authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are " +
+        "root-bound, so they cannot be edited; they are still the issuer's account. Pass " +
+        "--status-evidence to require the status source's own signature",
+    );
+  }
 }
 
 export function verify(receiptText: string, publicKey: Uint8Array, options: Options = {}): Report {
@@ -1075,6 +1184,12 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
     checkBase(parsed, publicKey, options.maxStatusAgeSeconds ?? STATUS_MAX_AGE_SECONDS, checks, options);
   }
 
+  const wimseProfile = [PROFILE_WIMSE_V1, PROFILE_WIMSE_V2, PROFILE_WIMSE_V3].includes(declared ?? "");
+  checks.authorityApplicable =
+    wimseProfile ||
+    parsed.schema === V6 ||
+    Boolean(parsed.observed_status ?? parsed.receiver_observation ?? options.statusResponse);
+  applyStatusResponse(checks, parsed, options);
   const verdict = checks.finalVerdict;
   const comparison = comparisonStatus(parsed, options.expectedPayloadHash ?? null);
   return {
@@ -1082,6 +1197,8 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
     verdict,
     integrity: checks.integrityVerdict,
     authority: checks.authorityVerdict,
+    authority_evaluated: checks.authorityEvaluated,
+    authority_applicable: checks.authorityApplicable,
     anchor: checks.anchorVerdict,
     clearing: checks.clearingVerdict,
     failures: checks.failures,

@@ -44,7 +44,7 @@ Every receipt is checked in layers, and the answers are reported apart:
 | Layer | Question | Answers | Present in |
 | --- | --- | --- | --- |
 | `integrity_verdict` | Are the bytes intact? | structure, canonicalisation, Merkle root, signature, key identifier | every profile |
-| `authority_verdict` | Does the claim stand? | status provenance, freshness, the grant that authorised it, the arrival conclusion | every profile |
+| `authority_verdict` | Does the claim stand? | status provenance, freshness, the grant that authorised it, the arrival conclusion (and, with a signed status response, the source's own answer) | every profile |
 | `anchor_verdict` | Is the redemption in a log this deployment accepts, and did that log give one answer? | inclusion proof, checkpoint signature, pinned checkpoint key, equivocation | revision 3 |
 | `clearing_verdict` | Is this the only redemption of the token? | the leaf's jti, attempt and receipt, and the observed clearing view | revision 3 |
 | `final_verdict` | What should a gate do? | the most severe of the layers present, with exit code 0, 1 or 2 | every profile |
@@ -52,6 +52,26 @@ Every receipt is checked in layers, and the answers are reported apart:
 The point is that a reader can see which layer refused. A receipt whose status
 read does not name its source is intact and unadjudicable; a receipt whose
 observation was edited after signing is false. Both used to be one word.
+
+A layer that was never put to its question reports `NOT EVALUATED`, not `PASS`.
+An integrity failure means the bytes are not the receipt they claim to be, so the
+authority questions -- fresh status? named source? was the grant live? -- were
+never asked of this document, and answering "passed" would claim they were. A
+definite contradiction found in the authority material outranks that: a receipt
+that says two incompatible things fails even when the bytes also fail. The exit
+code follows `final_verdict`, so `NOT EVALUATED` never exits 0 on its own: an
+integrity failure exits 1, an undecidable one exits 2.
+
+Ask the other question and the answer is `PASS`: a receipt that carries no status
+block at all asks this layer nothing. That is `authority_applicable: false` with
+`authority_evaluated: false` — nothing was skipped, so nothing is missing. The
+JSON report carries both flags, and the profile decides which one applies.
+
+`NOT EVALUATED` is a fourth value in fields the published interop note describes
+as three (`PASS`/`FAIL`/`INCONCLUSIVE`) — see `docs/interop/amep-mapping.md` in
+the specification repository. The raw exit codes are unchanged (0 verified, 1
+rejected, 2 undecidable). Reading a report that predates this change, treat the
+absence of the two flags as unknown rather than as `true`.
 
 ```console
 $ nti-conformance --receipt receipt-v2-no-source-version.json --public-key pub.bin
@@ -262,6 +282,48 @@ against. When those two disagree, the anchor layer says so instead of picking on
 `issued_at` a status read may have been recorded. A read outside the window is
 INCONCLUSIVE, not FAIL: the answer may have changed, which is different from
 knowing it was wrong.
+
+## The status is the issuer's account until the source signs it
+
+`receiver_observation` (or `observed_status`) sits inside the signed receipt, so
+its fields cannot be edited after the fact. That makes them reliable about what
+the issuer wrote and says nothing about whether the source said it. A verifier
+that reads only those fields is checking that the issuer was self-consistent.
+
+`--status-evidence FILE` supplies the status source's own signed answer
+(`nti.status-response/1`), and the receipt is checked against it instead:
+
+```bash
+nti-conformance --receipt receipt.json --public-key issuer.pub \
+  --status-evidence status-response.json \
+  --status-evidence-key registry.pub \
+  --status-source registry:example-lab:authority
+```
+
+| Question | How it is answered |
+| --- | --- |
+| Is the answer authentic? | its signature verifies under the key this receiver pinned, and `key_id` names that key |
+| Is it about this action? | `subject.receipt_id`, `capability_id` and `capability_token_ref` match the receipt |
+| Is it the same answer? | the receipt's `response_digest` equals sha256 of the canonical response body (minus the signature) |
+| Same source and version? | `source_id` / `source_version` match; `--status-source` and the trust store's `source_versions` narrow what is accepted |
+| Was it read recently enough? | `observed_at` against `issued_at` inside `--max-status-age` |
+| Did the authority survive the decision? | the effective revocation time against `issued_at`, never the reason label |
+
+Four timestamps are kept apart because they answer different questions:
+`requested_at` (when the asker asked, never evidence of freshness), `observed_at`
+(when the registry formed the answer, the freshness clock), `effective_at` (when
+the reported status took effect, often earlier, and the one compared against a
+decision) and `status.revoked_at` (the effective time of a withdrawal). A response
+whose signature fails, whose digest differs, whose subject names another action,
+or whose source this receiver does not accept is a FAIL. A response that cannot be
+tied to the receipt -- no bound digest, an unreadable instant, an impossible
+ordering, a missing key -- is INCONCLUSIVE.
+
+`--require-status-evidence` refuses to answer the authority question from the
+issuer's own fields: without a signed response the authority layer is
+INCONCLUSIVE, so a gate that wants the source's word does not get a PASS from the
+issuer's word. Without either flag, a PASS on this layer carries a note saying
+which of the two questions was answered.
 
 ## Two receipts that share a receiver log
 

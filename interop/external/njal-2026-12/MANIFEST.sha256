@@ -1,6 +1,6 @@
 63e36c92ce12435f4446b99d7fc06b9129d3b7fdae7cff2d92204c6a07ae557c  ./README.md
 822ce3c4c41ea968e8ff3dace89789a5d36da1d21895d599d52888eb79699a74  ./receiver-nti-open-agent-audit.pub
-89f0fe6ae291047fb14e29ae60b7d4e2071ba69a99bbd9f1137f12a0da542579  ./results.json
+c42a9f5559027b512e183ffd3db96a8a956ab0262937b1f2e7894fe34dd110aa  ./results.json
 7363443300cb4eafd3c98ead65cb5b27df2027286a031e1d42bf2f10fb04b497  ./run-20261222-late/README.md
 47264b3c63b04026596ab10a1e3ff8f38c1ff3d99c3b3dec485740086e01c992  ./run-20261222-late/case1-mutated-effect.json
 f88aab6781002fe3314f232141b32e40dfdbf890058860e545607a3c7787fcde  ./run-20261222-late/case2-authorised-baseline-effect.json
@@ -30,7 +30,7 @@ c257344dc6beef8c4e620b6c7f54e04e8ca1416a47fa2113486d42aff419e39a  ./vectors/wims
 be104aebb36725e9fd851dec455cb6d523d1b06e9502875ed6da459d5a899d55  ./vectors/wimse-v1/WIMSE-EX-01-execution-observed.json
 436569c8a3d42e3a5da6ae836ddfd9ceb7609194f6797113e8b050a862a1a615  ./vectors/wimse-v1/WIMSE-EX-01.pub
 81fae4668839d2be2145c172e86a412690403c8053be1b8e2974351a8d182435  ./vectors/wimse-v2/README.md
-fc1fc67f9a1d1fb7ca802e22e932d8c337ea721bd73387fcd051e2e1f395a54f  ./vectors/wimse-v2/cases.json
+4f3749b2c78dda5e2c229b262f7818e0ac79b45e517891b34c57f14a189c6803  ./vectors/wimse-v2/cases.json
 6130aaea780e01439355ca037e0e7d5e6b0f0b8b5cdad5eb34d69cd186bac640  ./vectors/wimse-v2/generate.py
 e777063c2465f05ba574849fc4c1523a30bd6bdf43e055118a2b43f1d2628e6c  ./vectors/wimse-v2/keys/WIMSE-V2-EX-01.pub
 b3a029f14682c16a1ddd73a935953075e7a907bcf6e16bb23d2383938545b6c5  ./vectors/wimse-v2/receipts/receipt-v2-clean.json
@@ -40,7 +40,7 @@ b3a029f14682c16a1ddd73a935953075e7a907bcf6e16bb23d2383938545b6c5  ./vectors/wims
 fa92dc34b9bbde11b5e116cc9a43ac09f3521395c6eab1be6437965bab922173  ./vectors/wimse-v2/receipts/receipt-v2-swapped-capability.json
 6b504a369318ad85e95ebdf662c15c697001f7f96ef1c06cd0acaa4313b9391e  ./vectors/wimse-v2/receipts/receipt-v2-swapped-key-id.json
 401a76d053dead4a55ef26e590db1f273aa42c0fefc997cc2d3667c11a10ed8e  ./vectors/wimse-v3/README.md
-cd2714cc51e6bf67c2eda8e8c2a92f6768277544f37902a06022cb4cceda8e75  ./vectors/wimse-v3/cases.json
+578d2a32a00030e97a1dea94e5289477acfaa65c459a687582e8d46b5017bed2  ./vectors/wimse-v3/cases.json
 47da415825b3c86759715a33f96ab4086f197f8104da02e8ade6b1d3114eaa84  ./vectors/wimse-v3/generate.py
 6785a4e9dd5a97b1e61a7e8486b75661398b7515a364bf4419d4050fbd924776  ./vectors/wimse-v3/keys/WIMSE-V3-EX-01.pub
 eb592dfb9c1a31f4b80a322ba708f328431bf99685392f01f245084b9e292d95  ./vectors/wimse-v3/policy/trust-store-other-log.json

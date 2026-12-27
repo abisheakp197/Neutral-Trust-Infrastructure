@@ -1,0 +1,10 @@
+{
+  "integrity_verdict": "PASS",
+  "authority_verdict": "INCONCLUSIVE",
+  "final_verdict": "INCONCLUSIVE",
+  "exit": 2,
+  "args": [
+    "--require-status-evidence"
+  ],
+  "why": "requiring the source's signature and not having it leaves the authority question unanswered, not answered favourably"
+}

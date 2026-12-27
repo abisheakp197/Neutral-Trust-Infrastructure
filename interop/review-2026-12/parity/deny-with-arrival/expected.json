@@ -1,0 +1,8 @@
+{
+  "integrity_verdict": "PASS",
+  "authority_verdict": "FAIL",
+  "final_verdict": "FAIL",
+  "exit": 1,
+  "args": [],
+  "why": "an arrival after the decision refused it is the halt contradicted"
+}

@@ -7,9 +7,9 @@ Case B exposed a receipt that says `decision: Allow` while its own `observed_sta
 PASS on those bytes. It now returns FAIL with:
 
 ```
-decision Allow contradicts the receipt's own status: revoked at 2027-02-10T10:15:00Z, no later
-than the receipt's own issued_at 2027-02-10T10:30:00Z. The gate allowed an action its own evidence
-shows was no longer authorised
+the status records the authority revoked at 2027-02-10T10:15:00Z, at or before the receipt's own
+issued_at 2027-02-10T10:30:00Z (reason_code='revoked'): a decision that allowed the action cannot
+rest on a live authority, whatever the label says
 ```
 
 The transcript in `../../emilia/transcripts/conformance-acceptance.txt` is the current FAIL and is

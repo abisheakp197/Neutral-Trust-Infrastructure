@@ -1,0 +1,31 @@
+{
+  "action": {
+    "actor": "agent:browser-01@org:example-lab",
+    "capability_id": "contract:expense-approval",
+    "capability_token_ref": "del-7f3a91",
+    "payload_hash": "eaa1f091ceee990cef2b89fb796ae2cff29f7b9b7dca62c23487d8734b44acd8"
+  },
+  "decision": "Allow",
+  "issued_at": "2026-12-26T10:00:05Z",
+  "merkle_root": "aaf786844084f7670bcfd4bcac1d59c5132a6f44a08dd3d9233831e4c82f3b09",
+  "profile": "nti.wimse.interop/2",
+  "receipt_id": "9a3c1f20-0001-4000-8000-000000000004",
+  "receiver_observation": {
+    "arrivals": 1,
+    "attempt_id": "attempt-0001",
+    "log_id": "log:receiver:tool-host:example-lab:2026-12-26",
+    "observation_id": "obs-0001",
+    "observed_through": "2026-12-26T10:00:00Z",
+    "reason_code": "executed",
+    "receipt_id": "9a3c1f20-0001-4000-8000-000000000004",
+    "recorded_at": "2026-12-26T10:00:00Z",
+    "response_digest": "1253b007b6cef6db0564ec9b79de228577a45c0f9d87ff425643f712502c471d",
+    "revoked_at": null,
+    "source_id": "registry:example-lab:authority",
+    "source_version": "status/2.3.0",
+    "submission_sealed": true
+  },
+  "schema": "nti.receipt.pq/4",
+  "signer_id": "org:example-lab",
+  "signing_key_id": "sha256:25bb9e4f2b20ac00b38b9c9eb77ab02b382d99513548f885a65b067c33706021"
+}

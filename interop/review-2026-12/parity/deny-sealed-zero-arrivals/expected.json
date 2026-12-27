@@ -1,0 +1,8 @@
+{
+  "integrity_verdict": "PASS",
+  "authority_verdict": "PASS",
+  "final_verdict": "PASS",
+  "exit": 0,
+  "args": [],
+  "why": "a Deny over a sealed window with no arrival is the halt working, so the claim stands"
+}

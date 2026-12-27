@@ -232,6 +232,7 @@ worth arguing about, with the compatibility consequences written down.
 | --- | --- |
 | `run_matrix.py` | the eleven cases, run against any interpreter |
 | `results-source-main.json`, `results-published-0.5.1.json` | full output per case, both builds |
+| `results-source-2026-12-26.json` | the same matrix recorded from the tree that reports `NOT EVALUATED` for a layer it never reached; 11 agree, 0 disagree, verdicts unchanged from 0.6.0 |
 | `inputs/` | their receipts and fixture, byte for byte, with digests in `inputs/PROVENANCE.md` |
 | `generated/` | the missing-reference receipt and its throwaway public key |
 | `RESPONSE.md` | the reply, ready to send |

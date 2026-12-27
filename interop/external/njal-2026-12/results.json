@@ -106,7 +106,7 @@
     "ok": true,
     "layers": {
       "integrity_verdict": "FAIL",
-      "authority_verdict": "PASS",
+      "authority_verdict": "NOT EVALUATED",
       "anchor_verdict": null,
       "clearing_verdict": null
     }
@@ -120,7 +120,7 @@
     "ok": true,
     "layers": {
       "integrity_verdict": "FAIL",
-      "authority_verdict": "PASS",
+      "authority_verdict": "NOT EVALUATED",
       "anchor_verdict": null,
       "clearing_verdict": null
     }
@@ -302,7 +302,7 @@
     "ok": true,
     "layers": {
       "integrity_verdict": "FAIL",
-      "authority_verdict": "PASS",
+      "authority_verdict": "NOT EVALUATED",
       "anchor_verdict": "PASS",
       "clearing_verdict": "PASS"
     }
@@ -316,7 +316,7 @@
     "ok": true,
     "layers": {
       "integrity_verdict": "FAIL",
-      "authority_verdict": "PASS",
+      "authority_verdict": "NOT EVALUATED",
       "anchor_verdict": "PASS",
       "clearing_verdict": "PASS"
     }
@@ -372,7 +372,7 @@
     "ok": true,
     "layers": {
       "integrity_verdict": "FAIL",
-      "authority_verdict": "PASS",
+      "authority_verdict": "NOT EVALUATED",
       "anchor_verdict": null,
       "clearing_verdict": null
     }
@@ -428,7 +428,7 @@
     "ok": true,
     "layers": {
       "integrity_verdict": "INCONCLUSIVE",
-      "authority_verdict": "PASS",
+      "authority_verdict": "NOT EVALUATED",
       "anchor_verdict": null,
       "clearing_verdict": null
     }

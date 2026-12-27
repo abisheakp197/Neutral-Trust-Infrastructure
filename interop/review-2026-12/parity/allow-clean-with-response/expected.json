@@ -1,0 +1,15 @@
+{
+  "integrity_verdict": "PASS",
+  "authority_verdict": "PASS",
+  "final_verdict": "PASS",
+  "exit": 0,
+  "args": [
+    "--status-evidence",
+    "status-response.json",
+    "--status-evidence-key",
+    "status-response.pub",
+    "--status-source",
+    "registry:example-lab:authority"
+  ],
+  "why": "the status source's own signed answer agrees with the receipt on the digest, the source, the version and the subject"
+}

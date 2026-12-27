@@ -266,13 +266,26 @@ def _status_consistency(report: Report, receipt: dict, instant: datetime | None)
     issued = parse_instant(receipt.get("issued_at"))
 
     if decision == "Allow":
-        if reason in REFUSED_CODES and reason != "revoked":
+        # The effective revocation time decides this, not the label beside it.
+        # An answer that carries a revocation timestamp says the authority was
+        # gone from that instant whether it calls itself "revoked", "executed" or
+        # nothing at all, so the comparison runs before any reason_code branch.
+        if revoked_at is not None and issued is not None and revoked_at <= issued:
             report.set(
                 "authorization_decision",
-                NOT_ESTABLISHED,
-                f"decision is Allow while the status records {reason!r}: the two records do not "
-                "describe the same outcome, and neither is contradicted by the other",
-                [f"reason_code={reason}"],
+                CONTRADICTED,
+                "decision is Allow, but the status evidence says the authority was revoked no "
+                "later than the receipt was issued",
+                [
+                    f"reason_code={reason}",
+                    f"revoked_at={_fmt(revoked_at)}",
+                    f"issued_at={_fmt(issued)}",
+                ],
+            )
+            report.failures.append(
+                f"the status records the authority revoked at {_fmt(revoked_at)}, at or before the "
+                f"receipt's own issued_at {_fmt(issued)} (reason_code={reason!r}): a decision that "
+                "allowed the action cannot rest on a live authority, whatever the label says"
             )
             return
         if reason == "revoked":
@@ -290,20 +303,6 @@ def _status_consistency(report: Report, receipt: dict, instant: datetime | None)
                     "withdrawal against the decision is unknown"
                 )
                 return
-            if issued is not None and revoked_at <= issued:
-                report.set(
-                    "authorization_decision",
-                    CONTRADICTED,
-                    "decision is Allow, but the receipt's own status evidence says the authority was "
-                    "revoked no later than the receipt was issued",
-                    [f"revoked_at={_fmt(revoked_at)}", f"issued_at={_fmt(issued)}"],
-                )
-                report.failures.append(
-                    f"decision Allow contradicts the receipt's own status: revoked at {_fmt(revoked_at)}, "
-                    f"no later than the receipt's own issued_at {_fmt(issued)}. The gate allowed an action "
-                    "its own evidence shows was no longer authorised"
-                )
-                return
             report.set(
                 "authorization_decision",
                 ESTABLISHED,
@@ -314,6 +313,28 @@ def _status_consistency(report: Report, receipt: dict, instant: datetime | None)
             report.notes.append(
                 f"authority was revoked at {_fmt(revoked_at)}, after this receipt was issued at "
                 f"{_fmt(issued)}: the decision stands for the instant it was taken"
+            )
+            return
+        if reason in REFUSED_CODES:
+            report.set(
+                "authorization_decision",
+                NOT_ESTABLISHED,
+                f"decision is Allow while the status records {reason!r}: the two records do not "
+                "describe the same outcome, and neither is contradicted by the other",
+                [f"reason_code={reason}"],
+            )
+            return
+        if revoked_at is not None:
+            report.set(
+                "authorization_decision",
+                ESTABLISHED,
+                "decision is Allow and the only revocation timestamp in the status follows the "
+                "decision, so the authority was live when it was taken",
+                [f"reason_code={reason}", f"revoked_at={_fmt(revoked_at)}", f"issued_at={_fmt(issued)}"],
+            )
+            report.notes.append(
+                f"status carries reason_code={reason!r} and a revocation at {_fmt(revoked_at)}, after "
+                f"issue at {_fmt(issued)}: the decision stands for the instant it was taken"
             )
             return
         if reason in EXECUTED_CODES or reason is None:

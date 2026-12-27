@@ -1,5 +1,44 @@
 # Changelog — nti-conformance
 
+## Unreleased
+
+Four answers that were not true of the evidence:
+
+- **A layer that never ran no longer reports `PASS`.** When an integrity check fails, the receipt's
+  own status questions were never put, so `authority_verdict` is `NOT EVALUATED`. The same holds for
+  a receipt whose signature is absent (`integrity_verdict: INCONCLUSIVE`): nothing about its status
+  claim was established. A definite contradiction found in the authority material still fails, so a
+  receipt that says two incompatible things is refused even when the bytes also fail. The exit code
+  follows `final_verdict`, so `NOT EVALUATED` never exits 0 on its own.
+  `NOT EVALUATED` ranks above `PASS` and below `INCONCLUSIVE` when the layers combine, so a receipt
+  can never read `PASS` while one of its layers went unasked. A receipt that poses no status question
+  at all — a `/3` receipt with no observation block and no `--status-evidence` — is a different case:
+  `authority_applicable` is `false`, nothing was skipped, and the layer still reads `PASS`. The report
+  carries both flags so a reader can tell the two apart.
+- **The effective revocation time decides, not the label.** `decision: Allow` with a status carrying
+  `revoked_at` at or before `issued_at` is a failure whatever `reason_code` says, and the single
+  message the verifier prints says so. Previously only `reason_code: "revoked"` was compared, so an
+  `"executed"` status with an earlier revocation passed. A `Deny` after the withdrawal is the refusal
+  working and is not a failure.
+- **The arrival count is read with the decision.** A sealed window with zero arrivals is a failure
+  under `Allow` (the permitted action never happened) and a pass under `Deny` (the halt worked). An
+  arrival after a `Deny` is now a failure; it was previously treated as an ordinary arrival.
+- **A status source's own answer can be required.** `--status-evidence`, `--status-evidence-key`,
+  `--status-source` and `--require-status-evidence` check a signed `nti.status-response/1` against the
+  receipt: signature, subject binding, `response_digest`, source and version, freshness, and the
+  effective revocation time. A supplied response that contradicts the receipt is a failure; one that
+  cannot be tied to it is INCONCLUSIVE. Without any of the flags a `PASS` on this layer carries a note
+  saying it rests on the issuer's account of the status.
+
+Expected verdicts for the cases that pin this are in `interop/review-2026-12/cases.json`, and the
+TypeScript implementation is held to the same answers by the parity suite.
+
+Not changed here, and needed: the specification repository's
+`docs/interop/amep-mapping.md` still describes the layers as three-valued. The
+exit codes are unchanged, so a reader who only reads codes sees no difference;
+a reader who compares verdict strings sees a value the spec does not name. A spec
+PR naming `NOT EVALUATED` (and `authority_applicable`) is the follow-up.
+
 ## 0.6.0 — 2026-12-24
 
 Corrects six findings from the participant evaluations. Two of them changed a

@@ -128,11 +128,15 @@
       "verdict": "PASS",
       "integrity": "PASS",
       "authority": "PASS",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": "PASS",
       "clearing": "PASS",
       "failures": [],
       "undecidable": [],
-      "notes": [],
+      "notes": [
+        "authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are root-bound, so they cannot be edited; they are still the issuer's account. Pass --status-evidence to require the status source's own signature"
+      ],
       "exit": 0,
       "profile": "nti.wimse.interop/3",
       "authorization_status": "not_established",
@@ -270,13 +274,17 @@
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "PASS",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": "PASS",
       "clearing": "FAIL",
       "failures": [
         "duplicate redemption: jti \"del-7f3a91\" is already anchored by receipt \"5f2c1a10-0003-4000-8000-0000000000ff\" at global sequence 88124"
       ],
       "undecidable": [],
-      "notes": [],
+      "notes": [
+        "authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are root-bound, so they cannot be edited; they are still the issuer's account. Pass --status-evidence to require the status source's own signature"
+      ],
       "exit": 1,
       "profile": "nti.wimse.interop/3",
       "authorization_status": "not_established",
@@ -414,13 +422,17 @@
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "PASS",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": "FAIL",
       "clearing": "PASS",
       "failures": [
         "log \"log:transparency:example-a\" presented two different heads at size 4: the append-only property is violated, which is equivocation"
       ],
       "undecidable": [],
-      "notes": [],
+      "notes": [
+        "authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are root-bound, so they cannot be edited; they are still the issuer's account. Pass --status-evidence to require the status source's own signature"
+      ],
       "exit": 1,
       "profile": "nti.wimse.interop/3",
       "authorization_status": "not_established",
@@ -558,13 +570,17 @@
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "PASS",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": "FAIL",
       "clearing": "PASS",
       "failures": [
         "inclusion proof does not rebuild the checkpoint head: the redemption is not in the log this receipt names"
       ],
       "undecidable": [],
-      "notes": [],
+      "notes": [
+        "authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are root-bound, so they cannot be edited; they are still the issuer's account. Pass --status-evidence to require the status source's own signature"
+      ],
       "exit": 1,
       "profile": "nti.wimse.interop/3",
       "authorization_status": "not_established",
@@ -700,6 +716,8 @@
       "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
       "authority": "PASS",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": "INCONCLUSIVE",
       "clearing": "INCONCLUSIVE",
       "failures": [],
@@ -707,7 +725,9 @@
         "no anchor: the receipt is self-asserted, and this mode requires a checkpoint from an accepted neutral log",
         "no global ordering proof: single use of the capability token is not established"
       ],
-      "notes": [],
+      "notes": [
+        "authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are root-bound, so they cannot be edited; they are still the issuer's account. Pass --status-evidence to require the status source's own signature"
+      ],
       "exit": 2,
       "profile": "nti.wimse.interop/3",
       "authorization_status": "not_established",
@@ -900,11 +920,15 @@
       "verdict": "PASS",
       "integrity": "PASS",
       "authority": "PASS",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [],
       "undecidable": [],
-      "notes": [],
+      "notes": [
+        "authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are root-bound, so they cannot be edited; they are still the issuer's account. Pass --status-evidence to require the status source's own signature"
+      ],
       "exit": 0,
       "profile": null,
       "authorization_status": "established",
@@ -1107,6 +1131,8 @@
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "FAIL",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [
@@ -1321,6 +1347,8 @@
       "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
       "authority": "INCONCLUSIVE",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [],
@@ -1524,6 +1552,8 @@
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "FAIL",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [
@@ -1735,6 +1765,8 @@
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "FAIL",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [
@@ -1940,6 +1972,8 @@
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "FAIL",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [
@@ -2147,6 +2181,8 @@
       "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
       "authority": "INCONCLUSIVE",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [],
@@ -2357,6 +2393,8 @@
       "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
       "authority": "INCONCLUSIVE",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [],
@@ -2571,6 +2609,8 @@
       "verdict": "FAIL",
       "integrity": "PASS",
       "authority": "FAIL",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [
@@ -2760,6 +2800,8 @@
       "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
       "authority": "INCONCLUSIVE",
+      "authority_evaluated": true,
+      "authority_applicable": true,
       "anchor": null,
       "clearing": null,
       "failures": [],

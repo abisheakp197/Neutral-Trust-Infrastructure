@@ -28,17 +28,17 @@
     "why": "signed and intact, but the status read is an hour old"
   },
   "receipt-v2-swapped-capability": {
-    "authority_verdict": "PASS",
+    "authority_verdict": "NOT EVALUATED",
     "exit": 1,
     "final_verdict": "FAIL",
     "integrity_verdict": "FAIL",
-    "why": "capability_token_ref is inside action, slot 1, so re-pointing it breaks the root"
+    "why": "capability_token_ref is inside action, slot 1, so re-pointing it breaks the root. integrity failed, so the status questions were never put: the authority layer reports NOT EVALUATED rather than PASS"
   },
   "receipt-v2-swapped-key-id": {
-    "authority_verdict": "PASS",
+    "authority_verdict": "NOT EVALUATED",
     "exit": 1,
     "final_verdict": "FAIL",
     "integrity_verdict": "FAIL",
-    "why": "signing_key_id is slot 5, so renaming the key breaks the root and the signature"
+    "why": "signing_key_id is slot 5, so renaming the key breaks the root and the signature. integrity failed, so the status questions were never put: the authority layer reports NOT EVALUATED rather than PASS"
   }
 }

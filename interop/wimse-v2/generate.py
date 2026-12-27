@@ -186,17 +186,25 @@ def main() -> int:
         },
         "receipt-v2-swapped-key-id": {
             "integrity_verdict": "FAIL",
-            "authority_verdict": "PASS",
+            "authority_verdict": "NOT EVALUATED",
             "final_verdict": "FAIL",
             "exit": 1,
-            "why": "signing_key_id is slot 5, so renaming the key breaks the root and the signature",
+            "why": (
+                "signing_key_id is slot 5, so renaming the key breaks the root and the signature. "
+                "The status questions were never put, so the authority layer reports NOT EVALUATED "
+                "rather than PASS"
+            ),
         },
         "receipt-v2-swapped-capability": {
             "integrity_verdict": "FAIL",
-            "authority_verdict": "PASS",
+            "authority_verdict": "NOT EVALUATED",
             "final_verdict": "FAIL",
             "exit": 1,
-            "why": "capability_token_ref is inside action, slot 1, so re-pointing it breaks the root",
+            "why": (
+                "capability_token_ref is inside action, slot 1, so re-pointing it breaks the root. "
+                "The status questions were never put, so the authority layer reports NOT EVALUATED "
+                "rather than PASS"
+            ),
         },
     }
     (HERE / "cases.json").write_text(json.dumps(expected, indent=2, sort_keys=True) + "\n")

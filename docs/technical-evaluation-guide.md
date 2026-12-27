@@ -62,7 +62,7 @@ Run each of these and compare against the counts below. These numbers were produ
 
 | Command | Expected (measured 2026-12-26) |
 | :--- | :--- |
-| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `355 passed, 13 skipped` |
+| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `387 passed, 13 skipped` |
 | `.venv/bin/python -m pytest packages/nti-three-domain/tests -q` | `119 passed, 7 skipped` |
 | `.venv/bin/python -m pytest integrations/agentic-datacenter -q` | `81 passed` |
 | `.venv/bin/python -m pytest reports/participant-evaluations -q` | `29 passed` |
@@ -166,7 +166,9 @@ Read it in this order:
 
 1. `final_verdict` and `exit_code`. The verdict is the most severe layer's verdict.
 2. `layers[*].verdict` — which layer refused. `integrity`/`authority` came from `nti-conformance`;
-   the rest are receiver-side.
+   the rest are receiver-side. `NOT EVALUATED` means the layer's questions were never put, because a
+   layer above it refused the document; it is neither a pass nor a finding, and it ranks above `PASS`
+   when the layers combine, so a receipt never reads `PASS` while one of its layers went unasked.
 3. `layers[*].reasons` — the sentence that names what was wrong, with the digests involved.
 4. `evidence.effect.status` — `provider_claim_only` or `confirmed_by_observation`.
 5. `policy.decision` — always `accept`/`reject` derived from the verdict, with the note that the

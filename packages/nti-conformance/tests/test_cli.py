@@ -231,3 +231,8 @@ def test_a_v3_receipt_still_verifies_under_its_own_shape(tmp_path, key, pub_hex,
     assert out["schema"] == "nti.receipt.pq/3"
     assert code == cli.EXIT_VERIFIED
     assert out["evidence_verdict"] == "PASS"
+    # A /3 receipt carries no status block, so the authority layer has nothing to
+    # answer. That is not the same as a question it never reached: NOT EVALUATED
+    # here would report every signature-only receipt as inconclusive.
+    assert out["authority_applicable"] is False
+    assert out["authority_verdict"] == "PASS"

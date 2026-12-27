@@ -1,0 +1,8 @@
+{
+  "integrity_verdict": "PASS",
+  "authority_verdict": "FAIL",
+  "final_verdict": "FAIL",
+  "exit": 1,
+  "args": [],
+  "why": "Allow while the status carries a revocation at 09:55, before issue at 10:00:02. The label says executed and the timestamp says otherwise"
+}

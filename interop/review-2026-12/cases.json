@@ -1,0 +1,141 @@
+{
+  "_comment": [
+    "Expected verdicts for the review-2026-12 cases. Paths are relative to",
+    "interop/review-2026-12/. NOT EVALUATED means the layer's questions were never put,",
+    "which is a different answer from PASS and from FAIL."
+  ],
+  "allow-clean": {
+    "authority_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/allow-clean.json",
+    "why": "the positive control: intact bytes, a fresh status read from a named source, one arrival, no revocation"
+  },
+  "allow-clean-response-required-absent": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/allow-clean.json",
+    "require_status_evidence": true,
+    "why": "requiring the source's signature and not having it leaves the authority question unanswered, not answered favourably"
+  },
+  "allow-clean-tampered-response": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/allow-clean.json",
+    "status_evidence": "receipts/status-response-tampered.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "an answer edited after signing is not the source's statement, whatever it now says"
+  },
+  "allow-clean-with-response": {
+    "authority_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/allow-clean.json",
+    "status_evidence": "receipts/status-response-allow.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the status source's own signed answer agrees with the receipt on the digest, the source, the version and the subject"
+  },
+  "allow-clean-wrong-source": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/allow-clean.json",
+    "status_evidence": "receipts/status-response-allow.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:other:authority",
+    "why": "a correctly signed answer from a source this receiver does not accept is still the wrong witness"
+  },
+  "deny-sealed-zero-arrivals": {
+    "authority_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/deny-sealed-zero-arrivals.json",
+    "why": "a Deny over a sealed window with no arrival is the halt working, so the claim stands"
+  },
+  "deny-with-arrival": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/deny-with-arrival.json",
+    "why": "an arrival after the decision refused it is the halt contradicted"
+  },
+  "revoked-allow-executed": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/revoked-allow-executed.json",
+    "why": "Allow while the status carries a revocation at 09:55, before issue at 10:00:02. The label says executed and the timestamp says otherwise"
+  },
+  "revoked-allow-executed-response-required": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/revoked-allow-executed.json",
+    "require_status_evidence": true,
+    "why": "requiring a signed response does not soften the receipt's own self-contradiction"
+  },
+  "revoked-allow-executed-tampered-response": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/revoked-allow-executed.json",
+    "status_evidence": "receipts/status-response-tampered.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the response was edited after signing, so it is not a statement by the source it names"
+  },
+  "revoked-allow-executed-with-response": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/revoked-allow-executed.json",
+    "status_evidence": "receipts/status-response-revoked.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the source's own signed answer agrees the authority was gone, and the executed label contradicts it"
+  },
+  "unsigned": {
+    "authority_verdict": "NOT EVALUATED",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "INCONCLUSIVE",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/unsigned.json",
+    "why": "no signature was supplied, so nothing about the bytes is established and the status questions were never put"
+  },
+  "wrong-signing-key": {
+    "authority_verdict": "NOT EVALUATED",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "FAIL",
+    "key": "keys/ISSUER.pub",
+    "receipt": "receipts/wrong-signing-key.json",
+    "why": "a real signature under a key the root does not name: the bytes are not this receipt"
+  }
+}

@@ -146,21 +146,23 @@
     "trust_store": "policy/trust-store.json",
     "mode": "high-assurance",
     "integrity_verdict": "FAIL",
-    "authority_verdict": "PASS",
+    "authority_verdict": "NOT EVALUATED",
     "anchor_verdict": "PASS",
     "clearing_verdict": "PASS",
     "final_verdict": "FAIL",
-    "exit": 1
+    "exit": 1,
+    "why": "integrity failed, so the status questions were never put: the authority layer reports NOT EVALUATED rather than PASS"
   },
   "swapped-capability": {
     "receipt": "receipts/receipt-v3-swapped-capability.json",
     "trust_store": "policy/trust-store.json",
     "mode": "high-assurance",
     "integrity_verdict": "FAIL",
-    "authority_verdict": "PASS",
+    "authority_verdict": "NOT EVALUATED",
     "anchor_verdict": "PASS",
     "clearing_verdict": "PASS",
     "final_verdict": "FAIL",
-    "exit": 1
+    "exit": 1,
+    "why": "integrity failed, so the status questions were never put: the authority layer reports NOT EVALUATED rather than PASS"
   }
 }

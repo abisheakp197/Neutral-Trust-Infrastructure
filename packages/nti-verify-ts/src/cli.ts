@@ -32,7 +32,8 @@ function usage(message?: string): never {
       "       [--authority-publication-log-id LOG]\n" +
       "       [--policy NAME] [--evaluate-at RFC3339] [--signer-key-id sha256:...]\n" +
       "       [--expected-payload-hash sha256:...] [--max-delegation-depth N]\n" +
-      "       [--require-authorized-execution]\n" +
+      "       [--require-authorized-execution] [--status-evidence file]\n" +
+      "       [--status-evidence-key key] [--status-source ID] [--require-status-evidence]\n" +
       "       [--version]\n",
   );
   process.exit(EXIT_USAGE);
@@ -92,6 +93,10 @@ async function main(argv: string[]): Promise<number> {
   let authorityPublicationMaxBytes = DEFAULT_LOOKUP_MAX_BYTES;
   let requireAppendOnlyRevocation = false;
   let requireAuthorizedExecution = false;
+  let statusEvidence: string | undefined;
+  let statusEvidenceKey: string | undefined;
+  let statusSource: string | undefined;
+  let requireStatusEvidence = false;
   let json = false;
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -200,6 +205,18 @@ async function main(argv: string[]): Promise<number> {
       case "--require-authorized-execution":
         requireAuthorizedExecution = true;
         break;
+      case "--status-evidence":
+        statusEvidence = next();
+        break;
+      case "--status-evidence-key":
+        statusEvidenceKey = next();
+        break;
+      case "--status-source":
+        statusSource = next();
+        break;
+      case "--require-status-evidence":
+        requireStatusEvidence = true;
+        break;
       case "--json":
         json = true;
         break;
@@ -302,6 +319,23 @@ async function main(argv: string[]): Promise<number> {
   if (expectedPayloadHash) options.expectedPayloadHash = expectedPayloadHash;
   if (maxDepth !== undefined) options.maxDepth = maxDepth;
   if (requireAuthorizedExecution) options.requireAuthorizedExecution = true;
+  if (statusEvidence) options.statusResponse = parseStrict(readJsonFile(statusEvidence));
+  if (statusEvidenceKey) options.statusKey = readKey(statusEvidenceKey);
+  if (statusSource) options.statusSource = statusSource;
+  if (requireStatusEvidence) options.requireStatusResponse = true;
+  if (statusEvidence && trustStore) {
+    // A source this receiver accepts may name the versions it will read; the
+    // response is refused against that list when it declares another.
+    const store = options.trustStore as Record<string, unknown>;
+    const sources = Array.isArray(store.status_sources) ? store.status_sources : [];
+    const document = options.statusResponse as Record<string, unknown>;
+    const match = sources.find(
+      (entry) => entry !== null && typeof entry === "object" && (entry as Record<string, unknown>).source_id === document?.source_id,
+    ) as Record<string, unknown> | undefined;
+    if (match && Array.isArray(match.source_versions) && match.source_versions.length > 0) {
+      options.acceptedStatusVersions = match.source_versions.filter((v): v is string => typeof v === "string");
+    }
+  }
 
   try {
     const report = verify(readJsonFile(positional[0]!), readKey(key), options);

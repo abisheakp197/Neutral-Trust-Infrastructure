@@ -1,10 +1,11 @@
 """The recorded matrix must be what the current code prints.
 
-`results-source-0.6.0.json` is evidence handed to a participant, so it cannot be
-allowed to drift from the verifier. This replays every case and compares the
-recorded `observed` block with a fresh run. Verdicts and exit codes are compared
-too: a change that only alters an explanation is still a change to what the file
-claims the tool said.
+`results-source-0.6.0.json` is evidence handed to a participant at that version
+and is left as it was delivered. `results-source-2026-12-26.json` is the same
+matrix recorded from the current tree, and that is the file this test holds to
+the code. This replays every case and compares the recorded `observed` block with
+a fresh run. Verdicts and exit codes are compared too: a change that only alters
+an explanation is still a change to what the file claims the tool said.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import pytest
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-RECORDED = HERE / "results-source-0.6.0.json"
+RECORDED = HERE / "results-source-2026-12-26.json"
 
 CASES = json.loads(RECORDED.read_text(encoding="utf-8"))["cases"]
 

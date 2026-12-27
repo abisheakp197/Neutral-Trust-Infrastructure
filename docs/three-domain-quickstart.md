@@ -128,8 +128,17 @@ Expected output:
 PASS: nti.receipt.pq/4 decision=Allow
   integrity: PASS
   authority: PASS
+  note authority PASS rests on status provenance the issuer wrote into the receipt. Those fields are root-bound, so they cannot be edited; they are still the issuer's account. Pass --status-evidence to require the status source's own signature
+  authorized execution: not_established
+    not_established signer_identity: no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding
+    not_established expected_effect_match: the receipt carries no authority object, so nothing authoriser-bound names the effect that was approved
+    not_established authority_validity: the receipt carries no authority object: nothing states who authorised the effect
+  NOT-AN-AUTHORIZATION-CLAIM: the verdict above answers whether these bytes are intact and attributable. It does not answer whether the effect was authorised; the dimensions listed are what stands between this receipt and that claim.
   signer org:alpha (same operator as actor)
 ```
+
+Read the `note` line before the verdict: the authority layer here rests on the
+issuer's account of the status, and on nothing the status source signed.
 
 Add `--json` for the machine-readable form, and
 `--expected-payload-hash <digest>` to make the verifier compare the effect the

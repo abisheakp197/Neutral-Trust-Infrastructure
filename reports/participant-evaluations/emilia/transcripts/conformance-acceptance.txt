@@ -2,10 +2,10 @@ $ .venv/bin/python -m nti_conformance.cli --receipt reports/participant-evaluati
 FAIL: nti.receipt.pq/5 decision=Allow
   integrity: PASS
   authority: FAIL
-    FAIL decision Allow contradicts the receipt's own status: revoked at 2027-02-10T10:15:00Z, no later than the receipt's own issued_at 2027-02-10T10:30:00Z. The gate allowed an action its own evidence shows was no longer authorised
+    FAIL the status records the authority revoked at 2027-02-10T10:15:00Z, at or before the receipt's own issued_at 2027-02-10T10:30:00Z (reason_code='revoked'): a decision that allowed the action cannot rest on a live authority, whatever the label says
   authorized execution: contradicted
     not_established signer_identity: no expected signer key id was supplied, and the receipt's own key id is a claim by the signer rather than an identity binding
-    contradicted    authorization_decision: decision is Allow, but the receipt's own status evidence says the authority was revoked no later than the receipt was issued
+    contradicted    authorization_decision: decision is Allow, but the status evidence says the authority was revoked no later than the receipt was issued
     not_established authority_validity: no public key was supplied for the authority's signer, so the authority's own signature was not checked
     not_established evaluation_time_validity: the revocation time is only in the receipt's own status field, which the issuer writes; no independently signed authority-state evidence was supplied
   NOT-AN-AUTHORIZATION-CLAIM: the verdict above answers whether these bytes are intact and attributable. It does not answer whether the effect was authorised; the dimensions listed are what stands between this receipt and that claim.

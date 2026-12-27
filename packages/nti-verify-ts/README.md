@@ -58,7 +58,27 @@ if (report.verdict !== "PASS") {
 | `anchor` | is the redemption in a log this deployment accepts, with one answer? (revision 3) |
 | `clearing` | is this the only redemption of the token? (revision 3) |
 | `verdict` | the most severe of the layers that ran |
+| `authority_evaluated` | whether the authority questions were put at all |
 | `exit` | `0` PASS, `1` FAIL, `2` INCONCLUSIVE |
+
+A layer that was never reached reports `NOT EVALUATED` rather than `PASS`: an
+integrity failure means the status questions were never asked of this document.
+A definite contradiction in the authority material still fails, so a receipt that
+says two incompatible things is refused even when its bytes also fail. A receipt
+that carries no status block asks this layer nothing at all, so `authority` stays
+`PASS` there: `authority_applicable` is `false` and nothing was skipped.
+
+The status block inside a receipt is the issuer's account of what a registry
+said. Pass the registry's own signed answer to be checked against it instead:
+
+```ts
+const report = verify(receiptText, publicKey, {
+  statusResponse: JSON.parse(readFileSync("status-response.json", "utf8")),
+  statusKey: registryPublicKey,
+  statusSource: "registry:example-lab:authority",
+  // requireStatusResponse: true,  // no signed answer means INCONCLUSIVE, not PASS
+});
+```
 
 Revision 3 needs the deployment's policy, not just a key:
 

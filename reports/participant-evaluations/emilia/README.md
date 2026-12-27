@@ -180,7 +180,7 @@ $ .venv/bin/python -m nti_conformance.cli --receipt reports/participant-evaluati
 FAIL: nti.receipt.pq/5 decision=Allow
   integrity: PASS
   authority: FAIL
-    FAIL decision Allow contradicts the receipt's own status: revoked at 2027-02-10T10:15:00Z, no later than the receipt's own issued_at 2027-02-10T10:30:00Z
+    FAIL the status records the authority revoked at 2027-02-10T10:15:00Z, at or before the receipt's own issued_at 2027-02-10T10:30:00Z (reason_code='revoked'): a decision that allowed the action cannot rest on a live authority, whatever the label says
 EXIT=1
 ```
 
