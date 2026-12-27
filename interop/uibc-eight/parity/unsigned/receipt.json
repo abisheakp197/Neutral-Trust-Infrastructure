@@ -1,0 +1,23 @@
+{
+  "action": {
+    "actor": "agent:browser-01@org:example-lab",
+    "capability_id": "contract:expense-approval",
+    "capability_token_ref": "del-7f3a91",
+    "payload_hash": "eaa1f091ceee990cef2b89fb796ae2cff29f7b9b7dca62c23487d8734b44acd8",
+    "signer_id": "org:example-lab"
+  },
+  "decision": "Allow",
+  "issued_at": "2026-12-26T10:00:05Z",
+  "merkle_root": "4385806ea8dae777514a98c7598797acd8950e2fe08aa965fb8d35a53bb4d2ae",
+  "observed_status": {
+    "reason_code": "executed",
+    "recorded_at": "2026-12-26T10:00:00Z",
+    "reported_mode": "status_read",
+    "response_digest": "5cf5f04cc6acb1f9918daabe6a579f70382bffc7ec1f3a52c14c000aa2447f7b",
+    "revoked_at": null,
+    "source_id": "registry:example-lab:authority",
+    "source_version": "status/2.3.0"
+  },
+  "receipt_id": "9a3c1f20-0001-4000-8000-00000000000a",
+  "schema": "nti.receipt.pq/4"
+}

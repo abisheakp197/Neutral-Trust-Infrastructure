@@ -1,0 +1,15 @@
+{
+  "args": [
+    "--require-status-evidence"
+  ],
+  "authority_verdict": "INCONCLUSIVE",
+  "authorization_status": "not_established",
+  "exit": 2,
+  "final_verdict": "INCONCLUSIVE",
+  "integrity_verdict": "PASS",
+  "reasons": [
+    "NOT_EVALUABLE"
+  ],
+  "signer_identity": "not_established",
+  "why": "the receipt names a status source and the receiver requires that source's own answer; the answer is absent, so nothing is contradicted and nothing is established"
+}

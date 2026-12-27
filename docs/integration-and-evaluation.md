@@ -183,6 +183,24 @@ observation (`nti.anchor.state/1`). A receiver that needs anchored evidence supp
   (`nti_domain.keys.FileKeyProvider`). A PKCS#11 path exists and is tested against SoftHSM 2.6.1
   (`keys_hsm.py`); it has not been run against a hardware module and there is no ML-DSA-87 token.
 
+**Silence is the default, so the receiver has to speak.** Unless you pin the key, the verifier
+reports `claims.dimensions.signer_identity.state` as `not_established` even for a receipt whose
+bytes are perfectly intact. That is not the verifier being unhelpful: the bytes carry a key id and a
+`signer_id` string, and neither of them is a statement about who that is. Pinning is one argument:
+
+```bash
+# the id is sha256 over the public key bytes, printed in hex in the .pub file
+KEY_ID="sha256:$(python3 -c "import hashlib;print(hashlib.sha256(bytes.fromhex(open('k.pub').read().strip())).hexdigest())")"
+.venv/bin/python -m nti_conformance.cli --receipt r.json --public-key k.pub \
+    --signer-key-id "$KEY_ID" --json
+```
+
+Against the same receipt, that turns `not_established` into `established` or `contradicted`. The
+eight combinations — pinned and unpinned, intact and edited, attacker-signed, unsigned, self-declared
+— are pinned as signed artifacts in `interop/uibc-eight/`, and `receiver.py` there converts the
+reports into gate dispositions. Read those before writing your own policy, because the interesting
+cases are the two where `final_verdict` is `PASS` and your gate should still not admit.
+
 ## 7. Authorization and delegation checks
 
 A valid signature is not permission. Two mechanisms, neither of which changes the receipt format:

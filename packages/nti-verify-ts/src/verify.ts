@@ -1058,44 +1058,60 @@ function checkBase(receipt: Obj, publicKey: Uint8Array, maxAge: number, checks: 
   }
 
   if (schema === V4 || schema === ED25519_V1) {
+    // Every return below finishes the authorization report, including the ones
+    // that stop before the signature is examined. A base receipt that fails a
+    // structural rule still has dimension answers -- "not checked" among them --
+    // and a caller reading null here would have to guess which. The Python
+    // verifier answers these questions for the same bytes, so a null here is
+    // also an interoperability difference rather than a different rendering.
     const missing = ["receipt_id", "issued_at", "action", "decision", "observed_status", "merkle_root"].filter(
       (key) => !(key in receipt),
     );
     if (missing.length > 0) {
       checks.integrity.undecidable.push(`receipt is missing ${missing.join(", ")}`);
+      finishAuthorization(receipt, checks, options, null);
       return;
     }
     if (!isObject(receipt.action) || !isObject(receipt.observed_status)) {
       checks.integrity.undecidable.push("action or observed_status is not an object");
+      finishAuthorization(receipt, checks, options, null);
       return;
     }
     if ("diagnostics" in receipt && !isObject(receipt.diagnostics)) {
       checks.integrity.undecidable.push("diagnostics is present but is not an object");
+      finishAuthorization(receipt, checks, options, null);
       return;
     }
     const absentAction = V4_ACTION_KEYS.filter((key) => !present((receipt.action as Obj)[key]));
     if (absentAction.length > 0) {
       checks.integrity.undecidable.push(`action is missing ${absentAction.join(", ")}`);
+      finishAuthorization(receipt, checks, options, null);
       return;
     }
     const status = receipt.observed_status as Obj;
     const absentStatus = V4_STATUS_KEYS.filter((key) => !(key in status));
     if (absentStatus.length > 0) {
       checks.integrity.undecidable.push(`observed_status is missing ${absentStatus.join(", ")}`);
+      finishAuthorization(receipt, checks, options, null);
       return;
     }
     if (receipt.decision !== "Allow" && receipt.decision !== "Deny") {
       checks.integrity.undecidable.push(`decision is ${canonicalText(receipt.decision ?? null)}, expected Allow or Deny`);
+      finishAuthorization(receipt, checks, options, null);
       return;
     }
     const expected = merkleRoot(v4Leaves(receipt));
     if (receipt.merkle_root !== expected) {
       checks.integrity.failures.push(`merkle root is ${canonicalText(receipt.merkle_root ?? null)}, recomputed ${expected}`);
     }
-    if (!signatureVerifies(algorithm!, publicKey, value, body)) {
+    const signatureOkHere = signatureVerifies(algorithm!, publicKey, value, body);
+    if (!signatureOkHere) {
       checks.integrity.failures.push(`${algorithm} signature does not verify over the receipt body`);
     }
-    if (checks.integrity.failures.length > 0) return;
+    if (checks.integrity.failures.length > 0) {
+      finishAuthorization(receipt, checks, options, signatureOkHere ? PASS : FAIL);
+      return;
+    }
 
     checks.authorityEvaluated = true;
     if (status.reported_mode === "policy_constant") {

@@ -80,6 +80,49 @@
     "receipt": "receipts/allow-no-label.json",
     "why": "a status block that names no outcome leaves the decision unestablished; the bytes are intact and nothing is contradicted, so the verdict stands while the claim does not"
   },
+  "allow-response-stale": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+      "STALE"
+    ],
+    "receipt": "receipts/allow-response-stale.json",
+    "status_evidence": "receipts/status-response-stale.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the receipt's own read is fresh and the signed answer behind it was observed 3605s earlier: consistent bytes, an answer that does not describe the instant"
+  },
+  "allow-response-unbound": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+      "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/allow-response-unbound.json",
+    "status_evidence": "receipts/status-response-allow.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the receipt binds an empty response_digest, so a correctly signed answer cannot be shown to be the one relied on"
+  },
+  "allow-response-wrong-subject": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/allow-response-wrong-subject.json",
+    "status_evidence": "receipts/status-response-other-subject.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the answer is correctly signed, correctly sourced and bound by digest, and it is about a different receipt: the witness settles another question"
+  },
   "allow-stale-status": {
     "authority_verdict": "INCONCLUSIVE",
     "exit": 2,
@@ -111,6 +154,16 @@
     "reasons": [],
     "receipt": "receipts/deny-with-arrival.json",
     "why": "an arrival after the decision refused it is the halt contradicted"
+  },
+  "revoked-after-issue": {
+    "authority_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/revoked-after-issue.json",
+    "why": "the withdrawal is recorded 30s after the decision: the authority was live at the only instant the decision claims, and the later withdrawal does not retract it"
   },
   "revoked-allow-executed": {
     "authority_verdict": "FAIL",
@@ -168,6 +221,16 @@
     "reasons": [],
     "receipt": "receipts/revoked-allow-no-label.json",
     "why": "Allow with a revocation at 09:55 before issue at 10:00:02 and no label at all: the timestamp decides, so removing the label changes nothing"
+  },
+  "revoked-at-equals-issued": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/revoked-at-equals-issued.json",
+    "why": "the revocation takes effect at the same instant the receipt was issued: 'at or before' is the rule, so the boundary is a failure and not a pass"
   },
   "unsigned": {
     "authority_verdict": "NOT EVALUATED",

@@ -57,6 +57,8 @@ Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
 - Browser verifier: https://abisheakp197.github.io/Neutral-Trust-Infrastructure/verify/
 - Reciprocal vector bundle, 31 cases: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/external/njal-2026-12
 - SAG-CTR / SCITT registration record, raw artefacts: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/external/sag-ctr-2026-12
+- Review vectors, 21 cases a plausible verifier gets wrong: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/review-2026-12
+- Sealed-evidence matrix, 8 cases on what a PASS establishes: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/uibc-eight
 
 ## Integration
 

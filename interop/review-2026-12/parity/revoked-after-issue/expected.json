@@ -1,0 +1,9 @@
+{
+  "args": [],
+  "authority_verdict": "PASS",
+  "exit": 0,
+  "final_verdict": "PASS",
+  "integrity_verdict": "PASS",
+  "reasons": [],
+  "why": "the withdrawal is recorded 30s after the decision: the authority was live at the only instant the decision claims, and the later withdrawal does not retract it"
+}

@@ -212,6 +212,20 @@ question.
 | `rotation-after` | `FAIL` | a retired key is refused for receipts dated after retirement |
 | `rotation-new-key` | `PASS` | the replacement key validates new receipts |
 
+Two commands that cost nothing and answer the question this kit cannot answer for you — *what does a
+`PASS` actually let me conclude?*
+
+```bash
+.venv/bin/python interop/uibc-eight/verify_cases.py    # 8/8 as expected
+.venv/bin/python interop/uibc-eight/receiver.py        # the same evidence at a receiving gate
+```
+
+The first prints eight verdicts beside the `signer_identity` dimension: four of the eight cases
+differ only in whether the receiver pinned a key, not in the evidence. The second applies one
+receiver's policy and prints `ACCEPT_EVIDENCE_ONLY`, `HOLD` or `REFUSE`. Neither is a deployment;
+they are the smallest artifacts that make the difference between *intact bytes* and *an admission*
+visible before you write a line of integration code.
+
 ### A.10 Cleanup and reset
 
 ```bash

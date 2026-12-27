@@ -1,0 +1,130 @@
+{
+  "_comment": [
+    "The eight cases of the sealed-evidence matrix. Paths are relative to",
+    "interop/uibc-eight/. `signer_identity` is the authorization report's",
+    "dimension for the pinned key: `not_established` is the honest answer",
+    "when nothing was pinned, and it is neither a PASS nor a FAIL.",
+    "`authorization_status` is the receipt's own claim about permission;",
+    "`not_established` means no authority was presented, which is what a",
+    "self-declared verdict has to look like from outside."
+  ],
+  "attacker-no-pin": {
+    "args": [],
+    "authority_verdict": "PASS",
+    "authorization_status": "not_established",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/ATTACKER.pub",
+    "reasons": [],
+    "receipt": "receipts/attacker.json",
+    "signer_identity": "not_established",
+    "why": "a clean receipt by another key holder with nothing pinned: the bytes are intact, and intact bytes say nothing about who wrote them"
+  },
+  "attacker-pinned": {
+    "args": [
+      "--signer-key-id",
+      "sha256:e7b070f64052a45384ba01b2f1e5bafadb31757ac208cbdfd3448fb1a9a4698f"
+    ],
+    "authority_verdict": "FAIL",
+    "authorization_status": "contradicted",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ATTACKER.pub",
+    "reasons": [],
+    "receipt": "receipts/attacker.json",
+    "signer_identity": "contradicted",
+    "why": "the signature is valid under the attacker's own key and it is not the key the receiver pinned: a valid signature proves the statement is theirs, not that they were allowed to make it"
+  },
+  "clean-no-pin": {
+    "args": [],
+    "authority_verdict": "PASS",
+    "authorization_status": "not_established",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/VICTIM.pub",
+    "reasons": [],
+    "receipt": "receipts/clean.json",
+    "signer_identity": "not_established",
+    "why": "the bytes are intact and nothing was pinned, so the party is unknown; the report says so instead of treating a name in the receipt as an identity"
+  },
+  "clean-pinned": {
+    "args": [
+      "--signer-key-id",
+      "sha256:e7b070f64052a45384ba01b2f1e5bafadb31757ac208cbdfd3448fb1a9a4698f"
+    ],
+    "authority_verdict": "PASS",
+    "authorization_status": "not_established",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/VICTIM.pub",
+    "reasons": [],
+    "receipt": "receipts/clean.json",
+    "signer_identity": "established",
+    "why": "the same bytes with the signing key pinned: the signer is the party the receiver expected"
+  },
+  "edited-after-sealing": {
+    "args": [],
+    "authority_verdict": "NOT EVALUATED",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "FAIL",
+    "key": "keys/VICTIM.pub",
+    "reasons": [
+      "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/edited.json",
+    "signer_identity": "not_established",
+    "why": "the effect was changed after the root was signed: the bytes are not the receipt, and the status questions were never reached"
+  },
+  "evidence-removed-declared": {
+    "args": [
+      "--require-status-evidence"
+    ],
+    "authority_verdict": "INCONCLUSIVE",
+    "authorization_status": "not_established",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/VICTIM.pub",
+    "reasons": [
+      "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/clean.json",
+    "signer_identity": "not_established",
+    "why": "the receipt names a status source and the receiver requires that source's own answer; the answer is absent, so nothing is contradicted and nothing is established"
+  },
+  "self-declared-pass": {
+    "args": [],
+    "authority_applicable": false,
+    "authority_verdict": "PASS",
+    "authorization_status": "not_established",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "INCONCLUSIVE",
+    "key": "keys/VICTIM.pub",
+    "reasons": [
+      "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/self-declared.json",
+    "signer_identity": "not_established",
+    "why": "the receipt asserts claimed_verdict PASS in a signed member and presents no sealed observation and no authority object: the assertion is never read, the authority layer is not applicable, and the overall answer is INCONCLUSIVE rather than the PASS the receipt asked for"
+  },
+  "unsigned": {
+    "args": [],
+    "authority_verdict": "NOT EVALUATED",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "INCONCLUSIVE",
+    "key": "keys/VICTIM.pub",
+    "reasons": [
+      "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/unsigned.json",
+    "signer_identity": "not_established",
+    "why": "no signature was supplied: nothing about the bytes is established and the status questions were never put"
+  }
+}

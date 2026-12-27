@@ -1,7 +1,7 @@
 # Review vectors, 2026-12-26
 
-Nine signed receipts, three signed status responses and sixteen cases that a
-plausible verifier gets wrong.
+Fourteen signed receipts, five signed status responses and twenty-one cases
+that a plausible verifier gets wrong.
 Each case exists because the label and the evidence disagree, because the answer
 is too old to describe the instant, or because the verifier never reached the
 question it appears to answer.
@@ -11,7 +11,7 @@ public halves are published beside the receipts, so nothing here needs a key you
 do not have.
 
 ```bash
-python interop/review-2026-12/verify_cases.py              # read all sixteen cases, no pytest needed
+python interop/review-2026-12/verify_cases.py              # read all twenty-one cases, no pytest needed
 python interop/review-2026-12/generate.py                  # regenerate (fresh ML-DSA-87 keys)
 python interop/review-2026-12/generate.py --manifest-only  # re-pin after an edit
 ```
@@ -48,6 +48,11 @@ the refusing one never ran, as in `wrong-signing-key`.
 | `deny-with-arrival` | PASS | FAIL | FAIL | -- | 1 | an arrival after a Deny is the halt contradicted |
 | `wrong-signing-key` | FAIL | NOT EVALUATED | FAIL | `NOT_EVALUABLE` | 1 | a real signature under a key the root does not name |
 | `unsigned` | INCONCLUSIVE | NOT EVALUATED | INCONCLUSIVE | `NOT_EVALUABLE` | 2 | no signature, so the status questions were never put |
+| `revoked-at-equals-issued` | PASS | FAIL | FAIL | -- | 1 | `revoked_at` equal to `issued_at`: the boundary belongs to the failure side, so a comparison written with `<` passes the one instant that matters |
+| `revoked-after-issue` | PASS | PASS | PASS | -- | 0 | a withdrawal 30s after the decision: the authority was live when the decision was taken, and the report says so in a note rather than staying silent |
+| `allow-response-wrong-subject` | PASS | FAIL | FAIL | -- | 1 | a correctly signed, correctly sourced, digest-bound answer about a different `receipt_id` |
+| `allow-response-stale` | PASS | INCONCLUSIVE | INCONCLUSIVE | `STALE` | 2 | the receipt's own read is fresh and the signed answer behind it was observed 3605s earlier |
+| `allow-response-unbound` | PASS | INCONCLUSIVE | INCONCLUSIVE | `NOT_EVALUABLE` | 2 | an empty `response_digest`: a field that looks filled in and ties no answer to the receipt |
 
 ## The corrections these cases pin
 
@@ -78,6 +83,25 @@ the refusing one never ran, as in `wrong-signing-key`.
    `zero-arrivals-sealed-submission` carry the same count and opposite decisions,
    and the answers are opposite: PASS for the honoured Deny, FAIL for the Allow
    whose permitted action never arrived.
+
+7. **The revocation boundary is at or before, and the boundary is a failure.**
+   `revoked-at-equals-issued` puts `revoked_at` on `issued_at` exactly.
+   `revoked-allow-executed` is 62s earlier and `revoked-after-issue` is 30s later.
+   A comparison written as `<` instead of `<=` passes the middle case, which is
+   the receipt allowed at the exact moment its authority was withdrawn; a
+   comparison that ignores the direction of time fails the late one.
+8. **A signed answer is not an answer to every question.** Three cases supply a
+   response the source really signed. `allow-response-wrong-subject` has a valid
+   signature, the accepted source and a digest that matches its own bytes, and it
+   is about a different `receipt_id`: the subject is the check that refuses it.
+   `allow-response-unbound` binds an empty digest, so nothing shows which answer
+   the receipt relied on. `allow-response-stale` is coherent and an hour old.
+   A verifier that checks the signature and the source and stops there passes all
+   three.
+9. **A fresh receipt over a stale answer is stale, not fresh.** The freshness of
+   the receipt's own `recorded_at` and the freshness of the answer it points at
+   are two different readings. `allow-response-stale` is fresh by the first and
+   3605s old by the second, and the verdict follows the answer.
 
 ## How the layers combine
 
@@ -112,5 +136,10 @@ ones written down here.
 
 They are synthetic. The keys were generated for this directory, the registry is a
 label, and no organization operated any part of it. What they establish is that a
-verifier answers these sixteen inputs as documented; they say nothing about any
+verifier answers these twenty-one inputs as documented; they say nothing about any
 deployment, and nothing about whether a status source told the truth.
+
+Two receipts here also answer questions about the *pairing* of a receipt and a
+witness, and the pairing is only as good as the source: a registry that signs
+whatever it is asked is a signature over an assertion, not an observation. The
+case proves the verifier reads the binding; it cannot prove the registry looked.

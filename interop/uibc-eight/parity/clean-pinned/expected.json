@@ -1,0 +1,14 @@
+{
+  "args": [
+    "--signer-key-id",
+    "sha256:e7b070f64052a45384ba01b2f1e5bafadb31757ac208cbdfd3448fb1a9a4698f"
+  ],
+  "authority_verdict": "PASS",
+  "authorization_status": "not_established",
+  "exit": 0,
+  "final_verdict": "PASS",
+  "integrity_verdict": "PASS",
+  "reasons": [],
+  "signer_identity": "established",
+  "why": "the same bytes with the signing key pinned: the signer is the party the receiver expected"
+}

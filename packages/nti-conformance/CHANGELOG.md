@@ -41,6 +41,31 @@ Expected verdicts for the cases that pin this are in `interop/review-2026-12/cas
 codes) without pytest. The TypeScript implementation is held to the same answers by the parity
 suite, which now compares `reasons` as well as the verdict.
 
+Five further cases pin the parts of that reading a signature alone cannot settle:
+
+- **An empty `response_digest` binds nothing.** A receipt that names the source and the version and
+  leaves the tie to the answer blank is `INCONCLUSIVE` with `NOT_EVALUABLE`, not `PASS`. A
+  correctly signed answer cannot be shown to be the one relied on, so supplying one changes
+  nothing.
+- **A signed answer about another receipt fails.** The signature, the source and the digest all
+  check out and the `receipt_id` is someone else's: `--status-evidence` now compares the subject,
+  and a mismatch is `FAIL` rather than an unknown.
+- **A fresh receipt over a stale answer is `STALE`.** The receipt's own `recorded_at` and the
+  observation time of the answer it points at are two different readings. `allow-response-stale`
+  is fresh by the first and 3605s old by the second.
+- **The revocation boundary belongs to the failure side.** `revoked_at` equal to `issued_at` is
+  `FAIL`: the rule is "at or before", and a comparison written as `<` would pass the one receipt
+  that was allowed at the exact moment its authority was withdrawn. A withdrawal after issue is
+  `PASS` and carries a note naming the withdrawal, so the receipt is not silent about it.
+
+`interop/uibc-eight/` adds eight cases about what a `PASS` establishes: bytes intact with no key
+pinned (`signer_identity: not_established`), the same bytes pinned, an edit after sealing, a
+required answer that is absent, another key holder's clean receipt, that receipt with the expected
+key pinned (`FAIL`), no signature, and a receipt that declares its own `PASS` (never read). The
+TypeScript verifier now reports the authorization dimensions for base `/4` receipts that fail early,
+where it previously returned `claims: null`; that was a report-shape difference from the Python
+verifier on the same bytes, not a different verdict.
+
 The specification repository's interop notes now name `NOT EVALUATED` as a layer state and
 `NOT_EVALUABLE`/`STALE` as reason codes, in `docs/interop/amep-mapping.md`,
 `docs/interop/draft-abisheak-nti-execution-provenance-00.md` and

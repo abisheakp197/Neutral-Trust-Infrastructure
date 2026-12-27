@@ -162,3 +162,55 @@ def test_the_deny_reading_does_not_reach_the_allow_case():
     assert allow["receiver_observation"]["arrivals"] == 0
     key = bytes.fromhex((fixtures / "WIMSE-EX-01.pub").read_text().strip())
     assert cli.check_receipt(allow, key).authority == "FAIL"
+
+
+def test_the_revocation_boundary_is_at_or_before_and_not_only_before(capsys):
+    """Three instants either side of `issued_at`, one rule: at or before fails.
+
+    09:55 (62s early), 10:00:02 (the same instant), and 10:00:32 (30s later).
+    A comparison written as `<` instead of `<=` passes the middle one, which is
+    the receipt allowed at the exact moment its authority was withdrawn.
+    """
+    early_code, early = run_case(capsys, "revoked-allow-executed")
+    equal_code, equal = run_case(capsys, "revoked-at-equals-issued")
+    late_code, late = run_case(capsys, "revoked-after-issue")
+
+    assert (early["authority_verdict"], early_code) == ("FAIL", cli.EXIT_REJECTED)
+    assert (equal["authority_verdict"], equal_code) == ("FAIL", cli.EXIT_REJECTED)
+    assert "at or before the receipt's own issued_at" in " ".join(equal["authority"]["failures"])
+
+    # A withdrawal after the decision does not retract the decision, and the
+    # receipt says which instant it stands for rather than staying silent.
+    assert (late["authority_verdict"], late_code) == ("PASS", cli.EXIT_VERIFIED)
+    assert "after this receipt was issued" in " ".join(late["notes"])
+
+
+def test_a_signed_answer_about_another_receipt_is_a_failure_not_a_gap(capsys):
+    """Everything about the response checks out except the subject.
+
+    Reading the signature, the source and the digest and stopping there passes
+    an answer to a different question, so the binding of the subject is the
+    check this case exists for.
+    """
+    code, out = run_case(capsys, "allow-response-wrong-subject")
+    joined = " ".join(out["authority"]["failures"])
+    assert "belongs to a different action" in joined
+    assert out["authority_verdict"] == "FAIL"
+    assert code == cli.EXIT_REJECTED
+
+
+def test_a_fresh_receipt_over_a_stale_answer_is_stale_not_a_pass(capsys):
+    """The receipt records its own read as fresh and points at an answer that
+    was observed an hour earlier. The receipt is consistent; the witness is old.
+    """
+    code, out = run_case(capsys, "allow-response-stale")
+    assert (out["authority_verdict"], out["final_verdict"], code) == ("INCONCLUSIVE", "INCONCLUSIVE", 2)
+    assert out["reasons"] == ["STALE"]
+    assert "beyond the 300s freshness window" in " ".join(out["authority"]["undecidable"])
+
+
+def test_an_empty_response_digest_does_not_bind_the_answer(capsys):
+    """An empty string is a field that looks filled in and ties nothing."""
+    code, out = run_case(capsys, "allow-response-unbound")
+    assert (out["authority_verdict"], out["reasons"], code) == ("INCONCLUSIVE", ["NOT_EVALUABLE"], 2)
+    assert "binds no response_digest" in " ".join(out["authority"]["undecidable"])

@@ -1,0 +1,12 @@
+{
+  "args": [],
+  "authority_verdict": "NOT EVALUATED",
+  "exit": 1,
+  "final_verdict": "FAIL",
+  "integrity_verdict": "FAIL",
+  "reasons": [
+    "NOT_EVALUABLE"
+  ],
+  "signer_identity": "not_established",
+  "why": "the effect was changed after the root was signed: the bytes are not the receipt, and the status questions were never reached"
+}

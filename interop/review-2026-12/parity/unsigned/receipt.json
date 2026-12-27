@@ -7,7 +7,7 @@
   },
   "decision": "Allow",
   "issued_at": "2026-12-26T10:00:05Z",
-  "merkle_root": "1db8e4e5dd56cc00a4c22721131dee24081ae2d615269dbb38c2a52655ab590d",
+  "merkle_root": "c0298b47cac9102e1b24ac189116cb373806bcaa3632d38fbb281ba17d1c6d46",
   "profile": "nti.wimse.interop/2",
   "receipt_id": "9a3c1f20-0001-4000-8000-000000000004",
   "receiver_observation": {
@@ -27,5 +27,5 @@
   },
   "schema": "nti.receipt.pq/4",
   "signer_id": "org:example-lab",
-  "signing_key_id": "sha256:0d27b9f979d3d34334126561456275f9883873f202699346ce35487b421f6cca"
+  "signing_key_id": "sha256:10cd3cfcf3d3ccfe039f8d1d6f011d74b7118eff0c2367c39e865476149950ec"
 }

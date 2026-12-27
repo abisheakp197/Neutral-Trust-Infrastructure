@@ -191,3 +191,17 @@ jobs:
         run: |
           cd interop/review-2026-12 && sha256sum -c MANIFEST.sha256 && cd -
           python interop/review-2026-12/verify_cases.py
+
+      # Eight cases about what a PASS establishes. The runner prints the verdict
+      # beside the signer_identity dimension, so the two rows that pass with an
+      # unpinned key stay visible instead of being read as admissions.
+      - name: Assert the sealed-evidence matrix
+        run: |
+          cd interop/uibc-eight && sha256sum -c MANIFEST.sha256 && cd -
+          python interop/uibc-eight/verify_cases.py
+
+      # The receiver's policy on the same artifacts. It reads the verifier's
+      # report and nothing else, so a disposition that stops following the
+      # verdict fails here rather than in a deployment.
+      - name: Assert the receiver dispositions
+        run: python interop/uibc-eight/receiver.py

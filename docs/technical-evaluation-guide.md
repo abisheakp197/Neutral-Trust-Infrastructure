@@ -62,7 +62,7 @@ Run each of these and compare against the counts below. These numbers were produ
 
 | Command | Expected (measured 2026-12-26) |
 | :--- | :--- |
-| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `397 passed, 13 skipped` |
+| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `429 passed, 13 skipped` |
 | `.venv/bin/python -m pytest packages/nti-three-domain/tests -q` | `119 passed, 7 skipped` |
 | `.venv/bin/python -m pytest examples/firecrawl-evaluation -q` | `49 passed` |
 | `.venv/bin/python -m pytest integrations/agentic-datacenter -q` | `81 passed` |
@@ -70,9 +70,12 @@ Run each of these and compare against the counts below. These numbers were produ
 | `PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q` | `34 passed` |
 | `.venv/bin/python interop/external/njal-2026-12/run_all.py "$(pwd)/.venv/bin/nti-conformance"` | 31 lines `ok`, ends `31/31 as expected` |
 | `cd interop/review-2026-12 && sha256sum -c MANIFEST.sha256` | every line `OK` |
-| `.venv/bin/python interop/review-2026-12/verify_cases.py` (16 cases) | `16/16 as expected`, each line showing its reason code |
-| `cd packages/nti-verify-ts && npm test` | `112 tests, 111 pass, 1 skipped` |
-| `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` (same directory) | `112 tests, 112 pass, 0 skipped` |
+| `.venv/bin/python interop/review-2026-12/verify_cases.py` (21 cases) | `21/21 as expected`, each line showing its reason code |
+| `cd interop/uibc-eight && sha256sum -c MANIFEST.sha256` | every line `OK` |
+| `.venv/bin/python interop/uibc-eight/verify_cases.py` (8 cases) | `8/8 as expected`, with the `signer_identity` dimension per case |
+| `.venv/bin/python interop/uibc-eight/receiver.py` (8 cases + 2 halt cases) | one line per case, each `verdict` beside the gate's `disposition` |
+| `cd packages/nti-verify-ts && npm test` | `123 tests, 122 pass, 1 skipped` |
+| `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` (same directory) | `123 tests, 123 pass, 0 skipped` |
 | `cd packages/nti-verify-ts && npx tsc --noEmit -p tsconfig.json` | no output, exit 0 |
 | `cd packages/nti-verify-ts && npm run build` | exit 0 |
 
@@ -198,6 +201,20 @@ Read it in this order:
 With the verifier alone: `nti-conformance --receipt r.json --public-key k.pub --json`, which reports
 `integrity_verdict`, `authority_verdict`, their reasons, `final_verdict`, `reasons` and
 `claims.authorized_execution`.
+
+Two more fields answer the question a `PASS` does not: `claims.dimensions.signer_identity.state` is
+`established`, `contradicted` or `not_established` for the key you pinned with
+`--signer-key-id sha256:...`, and `authorization_status` is the receipt's own claim about
+permission. A `PASS` with `signer_identity: not_established` means intact bytes by an author you
+never named; a `PASS` with `authorization_status: not_established` means the signature is the
+pinned party's and nothing in the evidence says the action was permitted. Neither is a defect in
+the verifier, and a gate that turns either into an admission has moved beyond what the evidence
+establishes.
+
+`interop/uibc-eight/` pins the eight combinations of those two fields as signed artifacts with a
+`cases.json`, so you can check the reading rather than take it from this paragraph.
+`interop/uibc-eight/receiver.py` then shows one receiver converting the same reports into
+`ACCEPT_EVIDENCE_ONLY` / `HOLD` / `REFUSE`, which is where an integrating team's own policy starts.
 
 ## 6. How to report an interoperability issue
 

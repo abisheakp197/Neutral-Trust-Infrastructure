@@ -58,13 +58,18 @@ REVOKED_AT = "2026-12-26T09:55:00Z"
 PAYLOAD_HASH = nti_receipt.sha256_hex(nti_receipt.canonical_bytes({"amount": 2400, "currency": "USD"}))
 
 
-def status_response_body(reason: str, revoked_at, observed_at: str = "2026-12-26T10:00:00Z") -> dict:
+def status_response_body(
+    reason: str,
+    revoked_at,
+    observed_at: str = "2026-12-26T10:00:00Z",
+    requested_at: str | None = None,
+) -> dict:
     """The status source's answer, before signing."""
     return {
         "schema": "nti.status-response/1",
         "source_id": SOURCE,
         "source_version": SOURCE_VERSION,
-        "requested_at": "2026-12-26T09:59:59Z",
+        "requested_at": requested_at or "2026-12-26T09:59:59Z",
         "observed_at": observed_at,
         "effective_at": revoked_at if revoked_at is not None else observed_at,
         "subject": {
@@ -86,7 +91,12 @@ def sign_status(body: dict, signer) -> dict:
     return document
 
 
-def status_block(body: dict, reason, revoked_at, recorded_at: str = "2026-12-26T10:00:00Z") -> dict:
+def status_block(
+    body: dict,
+    reason,
+    revoked_at,
+    recorded_at: str = "2026-12-26T10:00:00Z",
+) -> dict:
     block = {
         "recorded_at": recorded_at,
         "reported_mode": "status_read",
@@ -143,6 +153,7 @@ def wimse_v2_receipt(
     reason: str | None = None,
     recorded_at: str = "2026-12-26T10:00:00Z",
     revoked_at: str | None = None,
+    digest: str | None = None,
 ) -> dict:
     # `reason_code` is not a required field of the WIMSE observation, so a case
     # that omits it is still a well-formed receipt. It is also not an answer.
@@ -155,7 +166,9 @@ def wimse_v2_receipt(
         "observed_through": "2026-12-26T10:00:00Z",
         "receipt_id": RECEIPT_ID,
         "recorded_at": recorded_at,
-        "response_digest": nti_receipt.sha256_hex(nti_receipt.canonical_bytes(response)),
+        "response_digest": (
+            nti_receipt.sha256_hex(nti_receipt.canonical_bytes(response)) if digest is None else digest
+        ),
         "revoked_at": revoked_at,
         "source_id": SOURCE,
         "source_version": SOURCE_VERSION,
@@ -286,6 +299,63 @@ def main() -> int:
         response=body_allow,
         recorded_at="2026-12-26T09:00:00Z",
     )
+    # The boundary of the revocation comparison. `revoked_at` equal to
+    # `issued_at` is "no later than", so the decision allowed an action on an
+    # authority that was already gone at the only instant the receipt names.
+    receipts["revoked-at-equals-issued"] = v4_receipt(
+        issuer,
+        decision="Allow",
+        status=status_block(body_revoked, "executed", ISSUED_AT),
+        issued_at=ISSUED_AT,
+    )
+    # The other side of the same comparison: a withdrawal recorded 30s after
+    # the decision. The authority was live when the decision was taken, so the
+    # decision stands for its own instant and the withdrawal is not a failure.
+    receipts["revoked-after-issue"] = v4_receipt(
+        issuer,
+        decision="Allow",
+        status=status_block(body_revoked, "revoked", "2026-12-26T10:00:32Z"),
+        issued_at=ISSUED_AT,
+    )
+    # A status answer the issuer recorded as its own, about a different
+    # receipt. The signed bytes are intact and the digest is bound; what fails
+    # is that the witness is answering a question nobody asked here.
+    body_other_subject = status_response_body("executed", None)
+    body_other_subject["subject"]["receipt_id"] = "9a3c1f20-0001-4000-8000-0000000000ff"
+    receipts["allow-response-wrong-subject"] = wimse_v2_receipt(
+        issuer,
+        decision="Allow",
+        arrivals=1,
+        sealed=True,
+        issued_at="2026-12-26T10:00:05Z",
+        response=body_other_subject,
+    )
+    # The receipt's own read is fresh and the signed answer it points at was
+    # observed an hour earlier: the receipt is consistent, and the witness
+    # says the credential has not been looked at since 09:00.
+    body_stale = status_response_body(
+        "executed", None, observed_at="2026-12-26T09:00:00Z", requested_at="2026-12-26T08:59:59Z"
+    )
+    receipts["allow-response-stale"] = wimse_v2_receipt(
+        issuer,
+        decision="Allow",
+        arrivals=1,
+        sealed=True,
+        issued_at="2026-12-26T10:00:05Z",
+        response=body_stale,
+    )
+    # An empty digest is not a binding. The receipt names the source and the
+    # version and leaves the tie to the response blank, so no supplied answer
+    # can be shown to be the one relied on.
+    receipts["allow-response-unbound"] = wimse_v2_receipt(
+        issuer,
+        decision="Allow",
+        arrivals=1,
+        sealed=True,
+        issued_at="2026-12-26T10:00:05Z",
+        response=body_allow,
+        digest="",
+    )
     receipts["wrong-signing-key"] = wrong_key
     unsigned = json.loads(json.dumps(clean_allow))
     unsigned.pop("signature")
@@ -302,6 +372,8 @@ def main() -> int:
         "status-response-revoked": response_revoked,
         "status-response-allow": response_allow,
         "status-response-tampered": tampered,
+        "status-response-other-subject": sign_status(body_other_subject, registry),
+        "status-response-stale": sign_status(body_stale, registry),
     }
     for name, document in responses.items():
         (HERE / "receipts" / f"{name}.json").write_text(
@@ -454,6 +526,65 @@ def main() -> int:
             "reasons": ["NOT_EVALUABLE"],
             "exit": 2,
             "why": "requiring the source's signature and not having it leaves the authority question unanswered, not answered favourably",
+        },
+        "revoked-at-equals-issued": {
+            "receipt": "receipts/revoked-at-equals-issued.json",
+            "key": "keys/ISSUER.pub",
+            "integrity_verdict": "PASS",
+            "authority_verdict": "FAIL",
+            "final_verdict": "FAIL",
+            "exit": 1,
+            "reasons": [],
+            "why": "the revocation takes effect at the same instant the receipt was issued: 'at or before' is the rule, so the boundary is a failure and not a pass",
+        },
+        "revoked-after-issue": {
+            "receipt": "receipts/revoked-after-issue.json",
+            "key": "keys/ISSUER.pub",
+            "integrity_verdict": "PASS",
+            "authority_verdict": "PASS",
+            "final_verdict": "PASS",
+            "exit": 0,
+            "reasons": [],
+            "why": "the withdrawal is recorded 30s after the decision: the authority was live at the only instant the decision claims, and the later withdrawal does not retract it",
+        },
+        "allow-response-wrong-subject": {
+            "receipt": "receipts/allow-response-wrong-subject.json",
+            "key": "keys/ISSUER.pub",
+            "status_evidence": "receipts/status-response-other-subject.json",
+            "status_key": "keys/REGISTRY.pub",
+            "status_source": "registry:example-lab:authority",
+            "integrity_verdict": "PASS",
+            "authority_verdict": "FAIL",
+            "final_verdict": "FAIL",
+            "exit": 1,
+            "reasons": [],
+            "why": "the answer is correctly signed, correctly sourced and bound by digest, and it is about a different receipt: the witness settles another question",
+        },
+        "allow-response-stale": {
+            "receipt": "receipts/allow-response-stale.json",
+            "key": "keys/ISSUER.pub",
+            "status_evidence": "receipts/status-response-stale.json",
+            "status_key": "keys/REGISTRY.pub",
+            "status_source": "registry:example-lab:authority",
+            "integrity_verdict": "PASS",
+            "authority_verdict": "INCONCLUSIVE",
+            "final_verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "reasons": ["STALE"],
+            "why": "the receipt's own read is fresh and the signed answer behind it was observed 3605s earlier: consistent bytes, an answer that does not describe the instant",
+        },
+        "allow-response-unbound": {
+            "receipt": "receipts/allow-response-unbound.json",
+            "key": "keys/ISSUER.pub",
+            "status_evidence": "receipts/status-response-allow.json",
+            "status_key": "keys/REGISTRY.pub",
+            "status_source": "registry:example-lab:authority",
+            "integrity_verdict": "PASS",
+            "authority_verdict": "INCONCLUSIVE",
+            "final_verdict": "INCONCLUSIVE",
+            "exit": 2,
+            "reasons": ["NOT_EVALUABLE"],
+            "why": "the receipt binds an empty response_digest, so a correctly signed answer cannot be shown to be the one relied on",
         },
         "deny-sealed-zero-arrivals": {
             "receipt": "receipts/deny-sealed-zero-arrivals.json",

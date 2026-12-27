@@ -1,0 +1,11 @@
+{
+  "args": [],
+  "authority_verdict": "PASS",
+  "authorization_status": "not_established",
+  "exit": 0,
+  "final_verdict": "PASS",
+  "integrity_verdict": "PASS",
+  "reasons": [],
+  "signer_identity": "not_established",
+  "why": "the bytes are intact and nothing was pinned, so the party is unknown; the report says so instead of treating a name in the receipt as an identity"
+}

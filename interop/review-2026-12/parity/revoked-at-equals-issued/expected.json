@@ -1,0 +1,9 @@
+{
+  "args": [],
+  "authority_verdict": "FAIL",
+  "exit": 1,
+  "final_verdict": "FAIL",
+  "integrity_verdict": "PASS",
+  "reasons": [],
+  "why": "the revocation takes effect at the same instant the receipt was issued: 'at or before' is the rule, so the boundary is a failure and not a pass"
+}

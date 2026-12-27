@@ -1,0 +1,18 @@
+{
+  "args": [
+    "--status-evidence",
+    "status-response.json",
+    "--status-evidence-key",
+    "status-response.pub",
+    "--status-source",
+    "registry:example-lab:authority"
+  ],
+  "authority_verdict": "INCONCLUSIVE",
+  "exit": 2,
+  "final_verdict": "INCONCLUSIVE",
+  "integrity_verdict": "PASS",
+  "reasons": [
+    "STALE"
+  ],
+  "why": "the receipt's own read is fresh and the signed answer behind it was observed 3605s earlier: consistent bytes, an answer that does not describe the instant"
+}

@@ -1,0 +1,14 @@
+{
+  "args": [],
+  "authority_applicable": false,
+  "authority_verdict": "PASS",
+  "authorization_status": "not_established",
+  "exit": 2,
+  "final_verdict": "INCONCLUSIVE",
+  "integrity_verdict": "INCONCLUSIVE",
+  "reasons": [
+    "NOT_EVALUABLE"
+  ],
+  "signer_identity": "not_established",
+  "why": "the receipt asserts claimed_verdict PASS in a signed member and presents no sealed observation and no authority object: the assertion is never read, the authority layer is not applicable, and the overall answer is INCONCLUSIVE rather than the PASS the receipt asked for"
+}

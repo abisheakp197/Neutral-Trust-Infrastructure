@@ -1,0 +1,16 @@
+{
+  "args": [
+    "--status-evidence",
+    "status-response.json",
+    "--status-evidence-key",
+    "status-response.pub",
+    "--status-source",
+    "registry:example-lab:authority"
+  ],
+  "authority_verdict": "FAIL",
+  "exit": 1,
+  "final_verdict": "FAIL",
+  "integrity_verdict": "PASS",
+  "reasons": [],
+  "why": "the answer is correctly signed, correctly sourced and bound by digest, and it is about a different receipt: the witness settles another question"
+}
