@@ -152,49 +152,77 @@ def _trust_module():
 
 
 def trust_block(trust, store: dict, receipt: dict) -> dict:
-    """Resolve the receipt's key against the receiver's accepted issuers.
+    """Resolve the receipt's key, then its issuer's authority, separately.
 
     The instant is `issued_at`, not the evaluation instant: the question is
     whether the key was valid *when it signed*, which is a property of the
-    receipt, not of the policy reading it later.
+    receipt, not of the policy reading it later. The trust answer keeps key
+    recognition (`accepted`) apart from issuer authority (`issuer_authorized`);
+    a valid key does not imply that the issuer may speak for this actor and
+    capability.
     """
     key = receipt.get("signing_key_id") or (receipt.get("signature") or {}).get("key_id")
     issued = receipt.get("issued_at")
+    base = {
+        "key_id": key,
+        "checked_at": issued,
+        "store_policy_id": store.get("policy_id"),
+        "store_digest": reliance.digest(store),
+        "issuer_authorized": None,
+        "authority_reason": None,
+        "authority_detail": None,
+    }
     if not key:
         return {
+            **base,
             "accepted": None,
             "reason": "no_signing_key_presented",
-            "key_id": None,
-            "checked_at": issued,
             "detail": "the receipt names no signing key, so the trust store has nothing to resolve",
         }
     matches = [record for record in trust.records(store) if record.key_id == key]
     if not matches:
         return {
+            **base,
             "accepted": False,
             "reason": trust.UNKNOWN_KEY,
-            "key_id": key,
-            "checked_at": issued,
             "detail": f"{key} is not in the receiver's accepted issuers",
         }
     if len(matches) > 1:
         return {
+            **base,
             "accepted": False,
             "reason": "key_registered_to_multiple_issuers",
-            "key_id": key,
-            "checked_at": issued,
             "detail": f"{key} belongs to more than one accepted issuer, so the receiver cannot name one",
         }
     record = matches[0]
     resolution = trust.resolve(store, record.issuer_id, key, issued)
+    action = receipt.get("action") if isinstance(receipt.get("action"), dict) else {}
+    if resolution.ok:
+        authority = trust.authority(
+            store,
+            resolution.issuer_id,
+            action.get("actor"),
+            action.get("capability_id"),
+        )
+        issuer_authorized = authority.authorized
+        authority_reason = authority.reason
+        authority_detail = authority.detail
+    else:
+        # The key question already failed, so an authority answer would be
+        # about an issuer the receiver has not accepted for this receipt.
+        issuer_authorized = None
+        authority_reason = "issuer_authority_not_checked"
+        authority_detail = "the signing key was not accepted, so issuer authority was not consulted"
     return {
+        **base,
         "accepted": resolution.ok,
         "reason": resolution.reason,
         "issuer_id": resolution.issuer_id,
-        "key_id": key,
-        "checked_at": issued,
         "detail": resolution.detail,
         "public_key": record.public_key.hex() if resolution.ok else None,
+        "issuer_authorized": issuer_authorized,
+        "authority_reason": authority_reason,
+        "authority_detail": authority_detail,
     }
 
 
@@ -220,7 +248,13 @@ def _without_pin(argv: list[str]) -> list[str]:
     return out
 
 
-def _verifier_args(row: dict, gate: dict, args: argparse.Namespace, trust: dict | None) -> list[str]:
+def _verifier_args(
+    row: dict,
+    gate: dict,
+    args: argparse.Namespace,
+    trust: dict | None,
+    explicit_instant: str | None,
+) -> list[str]:
     if trust is None:
         extra = ["--signer-key-id", args.pin] if args.pin else list(row["args"])
     else:
@@ -235,15 +269,18 @@ def _verifier_args(row: dict, gate: dict, args: argparse.Namespace, trust: dict 
     evaluation = (gate.get("evaluation") or {}).get("policy", "authority-at-signing")
     if "--policy" not in extra:
         extra += ["--policy", evaluation]
-    if args.evaluate_at is not None and "--evaluate-at" not in extra:
-        extra += ["--evaluate-at", args.evaluate_at]
+    if explicit_instant is not None and "--evaluate-at" not in extra:
+        extra += ["--evaluate-at", explicit_instant]
     return extra
 
 
 def build(args: argparse.Namespace) -> list[dict]:
-    gate = reliance.policy_document(
-        json.loads(pathlib.Path(args.policy).read_text(encoding="utf-8")) if args.policy else None
-    )
+    try:
+        gate = reliance.policy_document(
+            json.loads(pathlib.Path(args.policy).read_text(encoding="utf-8")) if args.policy else None
+        )
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        raise SystemExit(f"error: receiver policy: {exc}") from exc
     store = None
     trust = None
     if args.trust_store or gate.get("trust_store") is not None:
@@ -258,13 +295,16 @@ def build(args: argparse.Namespace) -> list[dict]:
             raise SystemExit(f"error: trust store: {exc}") from exc
     decided_at = _when(args.decided_at, "decided-at")
     observed_at = _when(args.observed_at, "observed-at") if args.observed_at else decided_at
+    explicit_instant = args.evaluate_at or (gate.get("evaluation") or {}).get("evaluate_at")
+    if explicit_instant is not None:
+        _when(explicit_instant, "evaluate-at")
 
     records = []
     with tempfile.TemporaryDirectory(prefix="nti-trust-") as key_dir:
         for row in case_inputs(args):
             receipt = json.loads(row["receipt"].read_text(encoding="utf-8"))
             trust_answer = trust_block(trust, store, receipt) if trust else None
-            extra = _verifier_args(row, gate, args, trust_answer)
+            extra = _verifier_args(row, gate, args, trust_answer, explicit_instant)
             public_key = row["public_key"]
             if trust_answer and trust_answer.get("public_key"):
                 public_key = _materialise(trust_answer["public_key"], key_dir)
@@ -276,8 +316,9 @@ def build(args: argparse.Namespace) -> list[dict]:
                 observed_at=observed_at,
                 decided_at=decided_at,
                 case=row["case"],
-                explicit_instant=args.evaluate_at,
+                explicit_instant=explicit_instant,
                 trust=trust_answer,
+                supersedes=args.supersedes,
                 inputs={
                     "receipt": _relative(row["receipt"]),
                     "public_key": (
@@ -287,7 +328,10 @@ def build(args: argparse.Namespace) -> list[dict]:
                 },
             )
             if args.sign_key:
-                record = reliance.sign_record(record, args.sign_key)
+                try:
+                    record = reliance.sign_record(record, args.sign_key)
+                except (OSError, ValueError) as exc:
+                    raise SystemExit(f"error: decision attestation: {exc}") from exc
             records.append(record)
     return records
 
@@ -366,6 +410,11 @@ def main(argv: list[str] | None = None) -> int:
         "--evaluate-at",
         default=None,
         help="an explicit instant for the policy to read, passed through to the verifier",
+    )
+    parser.add_argument(
+        "--supersedes",
+        default=None,
+        help="the record_digest of an earlier decision this run replaces",
     )
     parser.add_argument(
         "--record",

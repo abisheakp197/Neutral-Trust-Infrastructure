@@ -1,6 +1,14 @@
 {
  "issuers": [
   {
+   "authority": {
+    "actors": [
+     "*"
+    ],
+    "capabilities": [
+     "*"
+    ]
+   },
    "issuer_id": "org:example-lab",
    "keys": [
     {
@@ -15,6 +23,14 @@
    ]
   },
   {
+   "authority": {
+    "actors": [
+     "*"
+    ],
+    "capabilities": [
+     "*"
+    ]
+   },
    "issuer_id": "org:review-lab",
    "keys": [
     {

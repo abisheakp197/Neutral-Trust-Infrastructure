@@ -22,3 +22,6 @@ demo-out/
 packages/nti-conformance/build/
 *.egg-info/
 *.tgz
+
+# evaluator output artifact
+evaluator-result.json

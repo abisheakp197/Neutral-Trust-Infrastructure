@@ -48,14 +48,20 @@ VALID_HOLD = {
 }
 
 
-def gate_policy(hold=VALID_HOLD, evaluation="authority-at-signing") -> dict:
-    return {
+def gate_policy(hold=VALID_HOLD, evaluation="authority-at-signing", *,
+                receiver_id=None, extensions=None) -> dict:
+    policy = {
         "schema": receiver_policy.POLICY_SCHEMA,
         "policy_id": "test-gate",
         "domain": "org-to-org",
         "evaluation": {"policy": evaluation},
         "hold": hold,
     }
+    if receiver_id is not None:
+        policy["receiver_id"] = receiver_id
+    if extensions is not None:
+        policy["extensions"] = extensions
+    return policy
 
 
 def run_cli(argv: list[str]) -> tuple[int, dict]:
@@ -698,3 +704,387 @@ def test_a_policy_can_embed_its_trust_store(tmp_path):
     )
     assert rows["clean-no-pin"]["trust"]["accepted"] is True
     assert rows["clean-no-pin"]["disposition"] == receiver_policy.ACCEPT
+
+
+# --- 1A. conditions: descriptive and machine-checkable ----------------------
+
+
+def test_a_descriptive_condition_is_marked_descriptive():
+    record = decide("clean-no-pin")
+    hold = record["hold"]
+    assert hold["condition_kind"] == receiver_policy.CONDITION_DESCRIPTIVE
+    assert hold["condition_check"]["satisfied"] is None
+    assert hold["re_evaluation_required"] is False
+
+
+def test_a_true_machine_condition_does_not_turn_hold_into_acceptance():
+    hold = {
+        "owner": "role:a",
+        "condition": "the stale reason must be gone",
+        "condition_check": {
+            "kind": receiver_policy.CONDITION_EVIDENCE_REASON_ABSENT,
+            "reason": "STALE",
+        },
+        "deadline": FUTURE,
+    }
+    # `unsigned` is INCONCLUSIVE with reason NOT_EVALUABLE, so the predicate is
+    # true: the condition that justified the HOLD is satisfied. The evidence is
+    # still not acceptable, so this is still a HOLD, not an acceptance.
+    record = decide("unsigned", hold=hold)
+    assert record["evidence"]["final_verdict"] == "INCONCLUSIVE"
+    assert record["disposition"] == receiver_policy.HOLD
+    assert record["accepted"] is False
+    assert record["hold"]["condition_check"]["satisfied"] is True
+    assert record["hold"]["re_evaluation_required"] is True
+
+
+def test_a_false_machine_condition_leaves_the_hold_open_without_acceptance():
+    hold = {
+        "owner": "role:a",
+        "condition": "the NOT_EVALUABLE reason must be gone",
+        "condition_check": {
+            "kind": receiver_policy.CONDITION_EVIDENCE_REASON_ABSENT,
+            "reason": "NOT_EVALUABLE",
+        },
+        "deadline": FUTURE,
+    }
+    record = decide("unsigned", hold=hold)
+    assert record["disposition"] == receiver_policy.HOLD
+    assert record["accepted"] is False
+    assert record["hold"]["condition_check"]["satisfied"] is False
+    assert record["hold"]["re_evaluation_required"] is False
+
+
+def test_a_dimension_condition_reads_the_verifier_dimension():
+    hold = {
+        "owner": "role:a",
+        "condition": "the signer identity is not yet established",
+        "condition_check": {
+            "kind": receiver_policy.CONDITION_EVIDENCE_DIMENSION,
+            "dimension": "signer_identity",
+            "state": "not_established",
+        },
+        "deadline": FUTURE,
+    }
+    record = decide("clean-no-pin", hold=hold)
+    check = record["hold"]["condition_check"]
+    assert check["satisfied"] is True
+    assert check["observed"] == "not_established"
+    assert record["disposition"] == receiver_policy.HOLD
+    assert record["accepted"] is False
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        {"kind": "shell-command"},
+        {"kind": "evidence-dimension", "dimension": "made_up", "state": "established"},
+        {"kind": "evidence-dimension", "dimension": "signer_identity", "state": "maybe"},
+        {"kind": "evidence-reason-absent", "reason": "  "},
+        {"kind": "descriptive", "extra": True},
+        {"kind": "evidence-reason-absent", "reason": "STALE", "extra": True},
+    ],
+)
+def test_an_unsupported_condition_is_refused_at_policy_load(check):
+    hold = {"owner": "role:a", "condition": "x", "deadline": FUTURE, "condition_check": check}
+    with pytest.raises(ValueError):
+        receiver_policy.policy_document(gate_policy(hold))
+
+
+def test_an_unknown_hold_member_is_refused():
+    hold = {**VALID_HOLD, "condition_script": "return true"}
+    with pytest.raises(ValueError, match="hold carries unknown members"):
+        receiver_policy.policy_document(gate_policy(hold))
+
+
+# --- 1D. policy extensions: descriptive only, reserved namespace refused ----
+
+
+def test_a_descriptive_extension_is_recorded_but_cannot_change_the_decision():
+    base = decide("clean-no-pin")
+    policy = gate_policy(
+        extensions={
+            "org.example.audit/ticket": {"critical": False, "value": "CHG-2026-12-27"},
+        }
+    )
+    report, receipt = evidence("clean-no-pin")
+    extended = receiver_policy.decide(
+        report,
+        receipt,
+        policy=policy,
+        observed_at=NOW,
+        decided_at=NOW,
+    )
+    assert extended["policy_extensions"] == {"org.example.audit/ticket": "CHG-2026-12-27"}
+    assert extended["disposition"] == base["disposition"]
+    assert extended["accepted"] == base["accepted"]
+    assert extended["receiver"]["policy_digest"] != base["receiver"]["policy_digest"]
+
+
+@pytest.mark.parametrize(
+    "extensions",
+    [
+        {"nti.receiver/secret": {"critical": False, "value": True}},
+        {"org.example/ticket": {"critical": True, "value": "x"}},
+        {"org.example/ticket": {"value": "x"}},
+        {"not-namespaced": {"critical": False, "value": "x"}},
+        {"org.example/ticket": {"critical": False, "value": "x", "unknown": 1}},
+    ],
+)
+def test_reserved_or_critical_extensions_are_refused(extensions):
+    with pytest.raises(ValueError):
+        receiver_policy.policy_document(gate_policy(extensions=extensions))
+
+
+# --- 1B. time trust: asserted, receiver-selected, or missing ----------------
+
+def test_a_signed_instant_is_recorded_as_asserted_not_trusted():
+    record = decide("clean-pinned")
+    evaluation = record["evaluation"]
+    assert evaluation["instant_source"] == "receipt.issued_at"
+    assert evaluation["time_trust"] == receiver_policy.TIME_TRUST_ASSERTED
+    assert evaluation["trusted"] is False
+
+
+def test_a_policy_selected_instant_is_recorded_as_receiver_selected():
+    report, receipt = evidence("clean-pinned")
+    record = receiver_policy.evaluation_record(
+        report,
+        receipt,
+        policy_name="authority-at-instant",
+        explicit_instant="2026-12-26T10:00:05Z",
+        observed_at=NOW,
+        decided_at=NOW,
+    )
+    assert record["instant"] == "2026-12-26T10:00:05Z"
+    assert record["instant_source"] == "--evaluate-at"
+    assert record["time_trust"] == receiver_policy.TIME_TRUST_RECEIVER_SELECTED
+    assert record["trusted"] is False
+
+
+def test_an_execution_instant_is_read_from_the_observed_status():
+    receipt = {
+        "issued_at": "2027-05-01T09:00:00Z",
+        "observed_status": {"recorded_at": "2027-05-01T09:30:00Z"},
+    }
+    report = {
+        "final_verdict": "PASS",
+        "reasons": [],
+        "claims": {
+            "time": {
+                "instant": "2027-05-01T09:30:00Z",
+                "instant_source": "observed_status.recorded_at",
+            },
+            "dimensions": {},
+        },
+    }
+    record = receiver_policy.evaluation_record(
+        report,
+        receipt,
+        policy_name="authority-at-execution",
+        explicit_instant=None,
+        observed_at=NOW,
+        decided_at=NOW,
+    )
+    assert record["instant"] == "2027-05-01T09:30:00Z"
+    assert record["instant_source"] == "observed_status.recorded_at"
+    assert record["time_trust"] == receiver_policy.TIME_TRUST_ASSERTED
+    assert record["instants"]["receipt_observation_at"] == "2027-05-01T09:30:00Z"
+
+
+def test_an_acceptance_instant_is_read_from_the_signed_acceptance_block():
+    receipt = {
+        "issued_at": "2027-05-01T09:00:00Z",
+        "acceptance": {"accepted_at": "2027-05-01T10:30:00Z"},
+    }
+    report = {
+        "final_verdict": "PASS",
+        "reasons": [],
+        "claims": {
+            "time": {
+                "instant": "2027-05-01T10:30:00Z",
+                "instant_source": "acceptance.accepted_at",
+            },
+            "dimensions": {},
+        },
+    }
+    record = receiver_policy.evaluation_record(
+        report,
+        receipt,
+        policy_name="authority-at-acceptance",
+        explicit_instant=None,
+        observed_at=NOW,
+        decided_at=NOW,
+    )
+    assert record["instant"] == "2027-05-01T10:30:00Z"
+    assert record["instant_source"] == "acceptance.accepted_at"
+    assert record["time_trust"] == receiver_policy.TIME_TRUST_ASSERTED
+
+
+def test_a_missing_acceptance_instant_is_not_replaced_by_wall_clock():
+    record = decide("clean-pinned", evaluation="authority-at-acceptance")
+    assert record["evaluation"]["instant"] is None
+    assert record["evaluation"]["instant_source"] == "acceptance.accepted_at"
+    assert record["evaluation"]["time_trust"] is None
+    assert record["evaluation"]["missing_reason"]
+    assert record["decision_status"] == receiver_policy.NOT_EVALUABLE
+    assert record["disposition"] == receiver_policy.HOLD
+    assert record["accepted"] is False
+
+
+def test_an_explicit_instant_must_be_rfc3339_with_an_offset():
+    receipt = {"issued_at": "2026-12-26T10:00:05Z"}
+    report = {"final_verdict": "PASS", "reasons": [], "claims": {"dimensions": {}}}
+    record = receiver_policy.evaluation_record(
+        report,
+        receipt,
+        policy_name="authority-at-instant",
+        explicit_instant="2026-12-26T10:00:05",
+        observed_at=NOW,
+        decided_at=NOW,
+    )
+    assert record["instant"] is None
+    assert record["instant_source"] == "--evaluate-at"
+
+
+# --- 1C. issuer authority is separate from key recognition -----------------
+
+def test_issuer_authority_is_separate_from_key_recognition():
+    trust = _trust_mod()
+    store = _store()
+    receipt = _receipt("clean-no-pin")
+    block = _load_gate().trust_block(trust, store, receipt)
+    assert block["accepted"] is True
+    assert block["issuer_authorized"] is True
+    # Narrow the issuer's authority without touching its key.
+    store["issuers"][0]["authority"] = {"capabilities": ["reports:read"]}
+    narrowed = _load_gate().trust_block(trust, store, receipt)
+    assert narrowed["accepted"] is True
+    assert narrowed["issuer_authorized"] is False
+    assert narrowed["authority_reason"] == trust.AUTHORITY_DENIED
+
+
+def test_an_issuer_without_authority_scope_reports_unconstrained():
+    trust = _trust_mod()
+    store = _store()
+    del store["issuers"][0]["authority"]
+    answer = trust.authority(store, "org:example-lab", "agent:a", "contract:expense-approval")
+    assert answer.authorized is None
+    assert answer.reason == trust.AUTHORITY_NOT_CONSTRAINED
+
+
+def test_a_malformed_authority_scope_is_refused():
+    store = _store()
+    store["issuers"][0]["authority"] = {"capabilities": ["ok"], "unexpected": True}
+    with pytest.raises(_trust_mod().TrustStoreError):
+        _trust_mod().validate(store)
+
+
+def test_an_unauthorized_issuer_refuses_clean_evidence():
+    trust = _trust_mod()
+    store = _store()
+    store["issuers"][0]["authority"] = {"capabilities": ["reports:read"]}
+    receipt = _receipt("clean-no-pin")
+    block = _load_gate().trust_block(trust, store, receipt)
+    report, _ = evidence("clean-no-pin")
+    record = receiver_policy.decide(
+        report,
+        receipt,
+        policy=gate_policy(),
+        observed_at=NOW,
+        decided_at=NOW,
+        trust=block,
+    )
+    assert record["evidence"]["final_verdict"] == "PASS"
+    assert record["trust"]["accepted"] is True
+    assert record["trust"]["issuer_authorized"] is False
+    assert record["disposition"] == receiver_policy.REFUSE
+    assert record["reliance"]["reason"] == trust.AUTHORITY_DENIED
+
+
+# --- 1E. the attestation names the receiver, policy and record --------------
+
+def test_an_attested_decision_names_receiver_policy_and_record():
+    from dilithium_py.ml_dsa import ML_DSA_87
+
+    public, secret = ML_DSA_87.keygen()
+    report, receipt = evidence("clean-pinned")
+    record = receiver_policy.decide(
+        report,
+        receipt,
+        policy=gate_policy(receiver_id="org:test-receiver"),
+        observed_at=NOW,
+        decided_at=NOW,
+    )
+    signed = receiver_policy.attest(record, secret, public)
+    assert signed["receiver"]["id"] == "org:test-receiver"
+    assert signed["attestation"]["receiver_id"] == "org:test-receiver"
+    assert signed["receiver"]["policy_digest"] == receiver_policy.digest(gate_policy(receiver_id="org:test-receiver"))
+    assert signed["record_digest"].startswith("sha256:")
+    assert receiver_policy.verify_attestation(signed, public) is True
+
+    tampered = json.loads(json.dumps(signed))
+    tampered["record_digest"] = "sha256:" + "0" * 64
+    assert receiver_policy.verify_attestation(tampered, public) is False
+
+
+def test_a_later_decision_can_supersede_an_earlier_one_without_editing_it():
+    report, receipt = evidence("clean-pinned")
+    first = receiver_policy.decide(
+        report,
+        receipt,
+        policy=gate_policy(receiver_id="org:test-receiver"),
+        observed_at=NOW,
+        decided_at=NOW,
+    )
+    second = receiver_policy.decide(
+        report,
+        receipt,
+        policy=gate_policy(receiver_id="org:test-receiver"),
+        observed_at=NOW,
+        decided_at=NOW,
+        supersedes=first["record_digest"],
+    )
+    assert first["supersedes"] is None
+    assert second["supersedes"] == first["record_digest"]
+    assert first["record_digest"] != second["record_digest"]
+
+
+def test_an_attestation_needs_a_named_receiver():
+    from dilithium_py.ml_dsa import ML_DSA_87
+
+    public, secret = ML_DSA_87.keygen()
+    with pytest.raises(ValueError, match="receiver.id"):
+        receiver_policy.attest({"schema": receiver_policy.DECISION_SCHEMA}, secret, public)
+
+
+def test_the_gate_uses_a_policy_defined_instant(tmp_path):
+    policy = gate_policy(evaluation="authority-at-instant", receiver_id="org:test-receiver")
+    policy["evaluation"]["evaluate_at"] = "2026-12-26T10:00:05Z"
+    path = tmp_path / "policy.json"
+    path.write_text(json.dumps(policy), encoding="utf-8")
+    rows = _gate_rows(
+        ["--policy", str(path), "--case", "clean-pinned", "--decided-at", DECIDED, "--json"]
+    )
+    evaluation = rows["clean-pinned"]["evaluation"]
+    assert evaluation["policy"] == "authority-at-instant"
+    assert evaluation["instant"] == "2026-12-26T10:00:05Z"
+    assert evaluation["instant_source"] == "--evaluate-at"
+    assert evaluation["time_trust"] == receiver_policy.TIME_TRUST_RECEIVER_SELECTED
+    assert rows["clean-pinned"]["disposition"] == receiver_policy.ACCEPT
+
+
+def test_authority_at_instant_needs_a_valid_instant():
+    policy = gate_policy(evaluation="authority-at-instant")
+    with pytest.raises(ValueError, match="evaluate_at"):
+        receiver_policy.policy_document(policy)
+    policy["evaluation"]["evaluate_at"] = "not-a-time"
+    with pytest.raises(ValueError, match="RFC 3339"):
+        receiver_policy.policy_document(policy)
+
+
+def test_an_unknown_evaluation_member_is_refused():
+    policy = gate_policy()
+    policy["evaluation"]["wall_clock"] = True
+    with pytest.raises(ValueError, match="evaluation carries unknown members"):
+        receiver_policy.policy_document(policy)

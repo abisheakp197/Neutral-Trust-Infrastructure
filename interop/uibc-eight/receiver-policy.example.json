@@ -1,6 +1,7 @@
 {
   "schema": "nti.receiver.policy/1",
   "policy_id": "org:beta:reliance-gate:2026-12",
+  "receiver_id": "org:beta",
   "domain": "org-to-org",
   "evaluation": {
     "policy": "authority-at-signing"
@@ -8,6 +9,11 @@
   "hold": {
     "owner": "role:org-beta-trust-desk",
     "condition": "exchange the issuer public key out of band, then take a new decision over current evidence and policy",
+    "condition_check": {
+      "kind": "evidence-dimension",
+      "dimension": "signer_identity",
+      "state": "established"
+    },
     "deadline_seconds": 604800
   }
 }

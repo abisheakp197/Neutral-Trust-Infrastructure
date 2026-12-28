@@ -160,21 +160,49 @@ names three things, and `nti_conformance.reliance.validate_hold` checks all thre
 | --- | --- |
 | `owner` | absent, blank, or not a string: a hold with nobody accountable is not a hold |
 | `condition` | absent or blank: there must be something that can become true |
+| `condition_check` | optional; an unsupported kind, an unknown member, a made-up dimension or state, or a blank reason is refused at policy load |
 | `deadline` | absent, unreadable, without an offset, or `deadline_seconds` that is not positive |
 
-A hold missing any of them is not downgraded to an open hold. The decision is
-`REFUSE` with `decision_status: "NOT_EVALUABLE"` and the problems listed under
-`hold.problems`. `NOT_EVALUABLE` here is the receiver's inability to form a
-lawful decision; it is not the evidence reason code, which stays in
-`evidence.reasons` and is only ever copied.
+A condition may be descriptive prose, or it may add a machine-checkable
+`condition_check`:
+
+```json
+"condition_check": {
+  "kind": "evidence-dimension",
+  "dimension": "signer_identity",
+  "state": "established"
+}
+```
+
+The supported predicates are deliberately small: `evidence-dimension` (a named
+verifier dimension is in a named state) and `evidence-reason-absent` (a named
+reason is gone). A predicate is evaluated against the current report and
+recorded under `hold.condition_check` with `satisfied`, `observed`, `expected`
+and `basis`. A true predicate sets `hold.re_evaluation_required: true` because a
+new decision is now due; it never changes `disposition` or `accepted`. A false
+predicate leaves the hold open and `re_evaluation_required: false`. A
+descriptive condition records `condition_kind: "descriptive"` and
+`condition_check.satisfied: null`.
+
+This is not a general policy language. An unsupported predicate is an error
+rather than a condition that silently never fires. Evaluating a predicate true
+does not accept anything: the new decision must still pass the evidence, trust,
+issuer-authority and deadline checks.
+
+A hold missing owner, condition or deadline is not downgraded to an open hold.
+The decision is `REFUSE` with `decision_status: "NOT_EVALUABLE"` and the
+problems listed under `hold.problems`. `NOT_EVALUABLE` here is the receiver's
+inability to form a lawful decision; it is not the evidence reason code, which
+stays in `evidence.reasons` and is only ever copied.
 
 A hold whose deadline has passed is `REFUSE` with `hold.state: "expired"`. The
 deadline boundary belongs to expiry, as the revocation boundary
 (`revoked_at <= issued_at`) belongs to failure: a hold that ends exactly at the
 decision instant has ended. `hold.re_evaluation_required` is `true` when the
-recorded hold cannot be acted on as written — it has expired or its metadata is
-invalid — so a receiver must not treat it as a live condition. An open hold is
-`false` there and is still `accepted: false`: clearing it also requires a new
+recorded hold cannot be acted on as written — it has expired, its metadata is
+invalid, or a machine-checkable condition is satisfied — so a receiver must not
+treat it as a live condition. An open hold whose condition is not yet satisfied
+is `false` there and is still `accepted: false`: clearing it also requires a new
 decision.
 
 Nothing ages into acceptance. An open hold is still `accepted: false`, and the
@@ -189,7 +217,7 @@ the condition and the window with values it can defend.
 The verifier already resolves the evaluation instant from the receiver's policy:
 `authority-at-signing` reads `issued_at`, `authority-at-execution` reads
 `observed_status.recorded_at`, `authority-at-acceptance` reads
-`acceptance.accepted_at`, and `authority-at-instant` takes `--evaluate-at`. What
+`acceptance.accepted_at`, and `authority-at-instant` requires `evaluation.evaluate_at` (or a reproducing `--evaluate-at` override). What
 was missing was a receiver record that says which one it actually used. The
 record now carries:
 
@@ -199,6 +227,9 @@ record now carries:
   "instant": "2026-12-26T10:00:05Z",
   "instant_source": "receipt.issued_at",
   "verifier_time_used": false,
+  "time_trust": "asserted",
+  "trusted": false,
+  "time_trust_basis": "the time is signed evidence from the receipt or its observer; it is asserted, not an independently witnessed timestamp",
   "instants": {
     "authority_effective": {"authorized_at": null, "expires_at": null, "revoked_at": null},
     "receipt_issued_at": "2026-12-26T10:00:05Z",
@@ -209,6 +240,14 @@ record now carries:
   }
 }
 ```
+
+`time_trust` distinguishes what kind of time this is. `asserted` means the time
+comes from signed receipt evidence and is still a claim by its signer;
+`receiver-selected` means the receiver's policy chose it through
+`authority-at-instant` or `--evaluate-at`. `trusted` is `false` for every source
+this implementation can validate: there is no independently witnessed timestamp
+or trusted checkpoint source yet. A missing instant has `instant: null`,
+`time_trust: null` and a `missing_reason`; it is not accepted.
 
 The readings are kept apart on purpose, because collapsing any two of them
 answers a different question:
@@ -230,7 +269,7 @@ answers a different question:
   `verifier_time_used` is `false` and `verifier_processing_at` is `null`.
 
 If the policy-selected member is missing, the evidence reason is
-`NOT_EVALUABLE`, `evaluation.instant` is `null`, `evaluation.missing_reason`
+`NOT_EVALUABLE`, `evaluation.instant` is `null`, `missing_reason`
 quotes the verifier's basis, and the record's `decision_status` is
 `NOT_EVALUABLE`: the gate keeps a bounded `HOLD`, and a `PASS` that somehow
 arrives without its instant is downgraded to that hold rather than accepted. A
@@ -252,10 +291,39 @@ python interop/uibc-eight/receiver.py \
 ```
 
 `trust-store.json` in this directory accepts two issuers: `org:example-lab`, who
-holds the UIBC key, and `org:review-lab`, who holds the halt-case key. A trust
-store with more than one issuer is the point; one key id is a pin, not an
-identity policy. A policy may embed its `trust_store` instead of passing the
-file; `--trust-store` overrides it. In this mode:
+holds the UIBC key, and `org:review-lab`, who holds the halt-case key. Each
+issuer also carries an `authority` scope. The reference store uses wildcards, so
+it demonstrates the shape without narrowing the fixtures:
+
+```json
+"authority": {
+  "capabilities": ["*"],
+  "actors": ["*"]
+}
+```
+
+Key recognition and issuer authority are two questions, recorded separately.
+`accepted` says the key belongs to an issuer the receiver accepts and was valid
+when it signed. `issuer_authorized` says the issuer's scope covers the receipt's
+`action.actor` and `action.capability_id`. A scope is an allow-list; an absent
+member is unconstrained; an absent `authority` object means key recognition
+only and is recorded as `issuer_authorized: null`, not as permission. A receiver
+can accept the key and still refuse the action:
+
+```json
+"trust": {
+  "accepted": true,
+  "issuer_authorized": false,
+  "authority_reason": "issuer_not_authorized_for_action",
+  "authority_detail": "capability 'contract:expense-approval' is outside ['reports:read']"
+}
+```
+
+That refusal is a receiver reason under `reliance`, not an evidence verdict. The
+same bytes can be accepted by one receiver and refused by another because their
+scopes differ; NTI does not choose between them.
+
+In this mode:
 
 * `clean-no-pin` is `ACCEPT_EVIDENCE_ONLY`, because the store establishes the
   author the per-case pin did not name.
@@ -279,9 +347,10 @@ apart.
 
 ## A decision the receiver can attest
 
-`--sign-key` signs the record with the receiver's ML-DSA-87 key. The signature
-covers the canonical JSON of every member except `attestation`, so a third party
-who has the receiver's public key can check who decided what:
+`--sign-key` signs the record with the receiver's ML-DSA-87 key. The record
+must name its receiver, and the signature covers the canonical JSON of every
+member except `attestation`, including `record_digest`, so a third party who has
+the receiver's public key can check who decided what:
 
 ```bash
 python interop/uibc-eight/receiver.py \
@@ -292,19 +361,38 @@ python interop/uibc-eight/receiver.py \
 ```
 
 ```json
+"receiver": {
+  "id": "org:beta",
+  "policy_id": "org:beta:reliance-gate:2026-12",
+  "policy_schema": "nti.receiver.policy/1",
+  "policy_digest": "sha256:..."
+},
+"subject": {
+  "case": "clean-no-pin",
+  "receipt_digest": "sha256:...",
+  "report_digest": "sha256:..."
+},
+"record_digest": "sha256:...",
+"supersedes": null,
 "attestation": {
   "alg": "ML-DSA-87",
+  "receiver_id": "org:beta",
   "key_id": "sha256:...",
   "value": "<signature hex>"
 }
 ```
 
 `nti_conformance.reliance.verify_attestation(record, public_key)` returns true
-only if the signature verifies under that key and `attestation.key_id` matches
-it. A signing key that is group- or world-readable is refused, and a tampered
-record does not verify. The attestation makes the record attributable and
-tamper-evident; it does not make the receiver correct, and it does not turn a
-`HOLD` into an acceptance.
+only if the signature verifies under that key, `attestation.key_id` matches it,
+the named receiver matches, and `record_digest` still matches the body. A signing
+key that is group- or world-readable is refused, and a tampered record does not
+verify.
+
+The attestation makes the record attributable and tamper-evident. It does not
+make the receiver correct, and it does not turn a `HOLD` into an acceptance. A
+later decision can set `supersedes` to an earlier record's `record_digest`; the
+earlier record is never edited, so a reader can tell which decision is current
+from the records themselves.
 
 ## What a reliance decision does not establish
 

@@ -472,10 +472,12 @@ Gaps, per domain and per standard: [docs/three-domain-conformance-mapping.md](do
 | [First integration kit](docs/first-integration-kit.md) | **Start here.** Install, run, integrate, verify — one exercise, expected outputs, troubleshooting |
 | [Integration and evaluation guide](docs/integration-and-evaluation.md) | What your application provides, what NTI returns, trust configuration, replay, storage, limits |
 | [Technical evaluation guide](docs/technical-evaluation-guide.md) | How an external team evaluates this repository and reports results |
+| [Evaluator runner](tools/evaluator/README.md) | One command for manifests, fixtures, receiver decisions, attestation and reproduction |
 | [Adoption playbook](docs/adoption-playbook.md) | The seven stages from discovery to ecosystem expansion, with the evidence required at each |
 | [Quickstart](QUICKSTART.md) | The core runtime (`ube-foundation`) in Python and Rust |
 | [Three-domain quickstart](docs/three-domain-quickstart.md) | All three demonstrations, with expected output |
 | [Three-domain architecture](docs/three-domain-architecture.md) | The protocol as implemented, and where each boundary sits |
+| [Machine-economy architecture](docs/machine-economy-architecture.md) | Capability map, the inference chain, and what NTI does not provide |
 | [Threat model](docs/three-domain-threat-model.md) | Per-threat mechanism, demonstration case, residual risk |
 | [Conformance mapping](docs/three-domain-conformance-mapping.md) | Relationship to the published profiles, ADR 0049 and the in-toto predicate, including gaps |
 | [What a receipt does not prove](docs/blog/what-an-agent-receipt-does-not-prove.md) | The boundary, in full |

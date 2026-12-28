@@ -50,7 +50,7 @@ satisfied requirement and this guide does not count one as a pass.
 | :--- | :--- | :--- |
 | `softhsm2` + PKCS#11 module | the HSM signing path (`test_keys_hsm.py`, 4 tests) | install SoftHSM and set `SOFTHSM2_CONF` |
 | PostgreSQL + `NTI_POSTGRES_DSN` | shared receiver state (`test_state_postgres.py`, 3 tests) | run a PostgreSQL instance and set the DSN |
-| `jcs` (not in the lock) | 2 canonicalisation comparison tests in `packages/nti-conformance/tests` | `pip install jcs`; without it those two tests skip and the RFC 8785 comparison is not live |
+| `jcs` (not in the lock) | 13 canonicalisation comparison cases in `packages/nti-conformance/tests` | `pip install jcs`; without it those cases skip and the RFC 8785 comparison is not live |
 | `NTI_PYTHON_VERIFIER` | the TypeScript live comparison test (1 test) | `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli"` |
 | Node.js dependencies of `interop/second-implementation` | 5 cross-implementation parity tests in `tests/three-domain-interop` | `npm ci --prefix interop/second-implementation` |
 | built `dist/` in `packages/nti-verify-ts` | the neutral matrix TypeScript column | `npm ci && npm run build` in `packages/nti-verify-ts` |
@@ -58,16 +58,17 @@ satisfied requirement and this guide does not count one as a pass.
 ## 3. Reproduction commands
 
 Run each of these and compare against the counts below. These numbers were produced on
-2026-12-26, Linux, Python 3.13, with the dependency lock installed and `dist/` built.
+2026-12-27, Linux, Python 3.13, with the dependency lock installed and `dist/` built.
 
-| Command | Expected (measured 2026-12-26) |
+| Command | Expected (measured 2026-12-27) |
 | :--- | :--- |
-| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `429 passed, 13 skipped` |
+| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `507 passed, 13 skipped` |
 | `.venv/bin/python -m pytest packages/nti-three-domain/tests -q` | `119 passed, 7 skipped` |
 | `.venv/bin/python -m pytest examples/firecrawl-evaluation -q` | `49 passed` |
 | `.venv/bin/python -m pytest integrations/agentic-datacenter -q` | `81 passed` |
 | `.venv/bin/python -m pytest reports/participant-evaluations -q` | `29 passed` |
 | `PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q` | `34 passed` |
+| `.venv/bin/python tools/evaluator/run.py --full --out evaluator-result.json` | all evaluator checks pass; exit 0 |
 | `.venv/bin/python interop/external/njal-2026-12/run_all.py "$(pwd)/.venv/bin/nti-conformance"` | 31 lines `ok`, ends `31/31 as expected` |
 | `cd interop/review-2026-12 && sha256sum -c MANIFEST.sha256` | every line `OK` |
 | `.venv/bin/python interop/review-2026-12/verify_cases.py` (21 cases) | `21/21 as expected`, each line showing its reason code |

@@ -135,6 +135,32 @@ represented as production-ready.
 - [x] Post-quantum key encapsulation & ChaCha20Poly1305 symmetric encryption/decryption (`encrypt`, `decrypt`)
 - [x] Action request PQC signature verification in `TrustEngine`
 
+### Receiver reliance governance — PARTIAL
+
+- [x] `nti.receiver.policy/1` with `evaluation`, bounded `hold`, `receiver_id` and descriptive `extensions`
+- [x] HOLD requires an owner, a condition and a deadline; missing metadata is `NOT_EVALUABLE` and `REFUSE`
+- [x] A HOLD never ages into acceptance; a passed deadline is `REFUSE` with `hold.state: expired`
+- [x] Optional machine-checkable condition (`evidence-dimension`, `evidence-reason-absent`); a satisfied condition requires a new decision, never an acceptance
+- [x] Recorded evaluation instant with source, separate authority/issue/observation/acceptance/processing instants, and no wall-clock substitution
+- [x] Time trust labelled `asserted` or `receiver-selected`; `trusted` is `false` for every source currently available
+- [x] Trust-store key recognition separate from issuer authority scope; key accepted with out-of-scope action is `REFUSE`
+- [x] `nti.receiver.decision/1` with receiver, policy digest, subject digests, trust reading, disposition, `record_digest` and `supersedes`
+- [x] Optional ML-DSA-87 attestation with receiver identity and tamper detection
+- [x] Python gate, expected matrix, evaluator runner and 78 receiver-governance tests
+- [ ] an independently witnessed timestamp or trusted checkpoint source
+- [ ] a TypeScript receiver-decision implementation and cross-language attestation check
+- [ ] a real receiver policy, trust store and live reliance decision from an external organisation
+
+### Scope
+
+Execution evidence and receiver reliance are capabilities within NTI, not the
+whole of it. Machine identity, credentials, authorization, delegation,
+revocation, interoperability and machine-to-machine service delivery remain
+separate parts of the architecture; see
+[docs/machine-economy-architecture.md](docs/machine-economy-architecture.md).
+A passing receiver gate is not evidence that any of those other capabilities
+have been deployed.
+
 ---
 
 # Required Evidence for Security Features

@@ -320,6 +320,10 @@ def write_trust_store(victim_key) -> None:
 def _issuer(issuer_id: str, public: bytes) -> dict:
     return {
         "issuer_id": issuer_id,
+        # This reference receiver accepts any actor and capability from a key it
+        # recognises. An integrating receiver narrows these lists; an absent
+        # authority member means key recognition only, not unlimited authority.
+        "authority": {"capabilities": ["*"], "actors": ["*"]},
         "keys": [
             {
                 "key_id": nti_algorithms.key_id(public),
