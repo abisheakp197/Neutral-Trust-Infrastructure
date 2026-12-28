@@ -77,7 +77,7 @@ def test_the_two_parties_are_two_keys_and_not_one_key_renamed():
 def test_an_unpinned_pass_is_not_an_admission_at_the_gate():
     """The receiver's policy, run for real rather than restated here."""
     completed = subprocess.run(
-        [sys.executable, str(CASES_DIR / "receiver.py"), "--json"],
+        [sys.executable, str(CASES_DIR / "receiver.py"), "--decided-at", "2026-12-27T00:00:00Z", "--json"],
         capture_output=True,
         text=True,
         cwd=ROOT,

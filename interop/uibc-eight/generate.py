@@ -112,6 +112,7 @@ def main() -> int:
 
     (HERE / "keys" / "VICTIM.pub").write_text(victim_key.public_key_hex() + "\n")
     (HERE / "keys" / "ATTACKER.pub").write_text(attacker_key.public_key_hex() + "\n")
+    write_trust_store(victim_key)
     victim_id = victim.key_id()
     assert victim_id != attacker.key_id()
 
@@ -290,6 +291,47 @@ def write_parity(cases: dict) -> None:
             if field in case:
                 expected[field] = case[field]
         (directory / "expected.json").write_text(json.dumps(expected, indent=2, sort_keys=True) + "\n")
+
+
+def write_trust_store(victim_key) -> None:
+    """The issuers this example receiver accepts, and their keys.
+
+    Regenerating the UIBC keys regenerates the store, so a pinned `key_id` and
+    the key it labels cannot drift apart. The attacker's key is deliberately
+    absent: it is a valid key, not an accepted one. The review set's issuer is
+    included so the same receiver can read the halt cases, which is the point of
+    a trust store rather than a single pin.
+    """
+    public = bytes.fromhex(victim_key.public_key_hex())
+    issuers = [_issuer("org:example-lab", public)]
+    review = HERE.parent / "review-2026-12" / "keys" / "ISSUER.pub"
+    if review.exists():
+        issuers.append(_issuer("org:review-lab", bytes.fromhex(review.read_text().strip())))
+    store = {
+        "schema": "nti.trust.issuers/1",
+        "policy_id": "org:example-lab:accepted-issuers:2026-12",
+        "issuers": issuers,
+    }
+    (HERE / "trust-store.json").write_text(
+        json.dumps(store, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def _issuer(issuer_id: str, public: bytes) -> dict:
+    return {
+        "issuer_id": issuer_id,
+        "keys": [
+            {
+                "key_id": nti_algorithms.key_id(public),
+                "public_key": public.hex(),
+                "not_before": "2026-01-01T00:00:00Z",
+                "not_after": None,
+                "status": "active",
+                "revoked_at": None,
+                "superseded_by": None,
+            }
+        ],
+    }
 
 
 def write_manifest() -> None:

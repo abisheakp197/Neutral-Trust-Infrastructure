@@ -73,7 +73,7 @@ Run each of these and compare against the counts below. These numbers were produ
 | `.venv/bin/python interop/review-2026-12/verify_cases.py` (21 cases) | `21/21 as expected`, each line showing its reason code |
 | `cd interop/uibc-eight && sha256sum -c MANIFEST.sha256` | every line `OK` |
 | `.venv/bin/python interop/uibc-eight/verify_cases.py` (8 cases) | `8/8 as expected`, with the `signer_identity` dimension per case |
-| `.venv/bin/python interop/uibc-eight/receiver.py` (8 cases + 2 halt cases) | one line per case, each `evidence` verdict beside the gate's `disposition`; every `HOLD` names an owner, a condition and a deadline |
+| `.venv/bin/python interop/uibc-eight/receiver.py --decided-at 2026-12-27T00:00:00Z` (8 cases + 2 halt cases) | one line per case, each `evidence` verdict beside the gate's `disposition`; every `HOLD` names an owner, a condition and a deadline |
 | `cd packages/nti-verify-ts && npm test` | `123 tests, 122 pass, 1 skipped` |
 | `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` (same directory) | `123 tests, 123 pass, 0 skipped` |
 | `cd packages/nti-verify-ts && npx tsc --noEmit -p tsconfig.json` | no output, exit 0 |
@@ -215,12 +215,18 @@ establishes.
 `cases.json`, so you can check the reading rather than take it from this paragraph.
 `interop/uibc-eight/receiver.py` then shows one receiver converting the same reports into
 `ACCEPT_EVIDENCE_ONLY` / `HOLD` / `REFUSE`, which is where an integrating team's own policy starts.
-`receiver_policy.py` beside it writes a `nti.receiver.decision/1` record: the verifier's answer under
-`evidence`, the gate's answer under `disposition`, and a `HOLD` that names its owner, condition and
-deadline. A hold missing any of those is `NOT_EVALUABLE`; a hold past its deadline is `REFUSE`; only
-a new decision over current evidence reaches `ACCEPT_EVIDENCE_ONLY`. The same record names the
-evaluation instant the receiver's policy selected and the member it came from, so a later reader can
-reproduce the freshness and revocation reading instead of guessing at the verifier's clock.
+`nti_conformance.reliance` beside it writes a `nti.receiver.decision/1` record: the verifier's answer
+under `evidence`, the gate's answer under `disposition`, and a `HOLD` that names its owner,
+condition and deadline. A hold missing any of those is `NOT_EVALUABLE`; a hold past its deadline is
+`REFUSE`; only a new decision over current evidence reaches `ACCEPT_EVIDENCE_ONLY`. The same record
+names the evaluation instant the receiver's policy selected and the member it came from, so a later
+reader can reproduce the freshness and revocation reading instead of guessing at the verifier's
+clock. With `--trust-store`, the gate stops pinning one key and resolves the receipt's key against
+the receiver's own `nti.trust.issuers/1` issuers, so a key that is unknown or was revoked before the
+receipt refuses even a valid signature. With `--sign-key`, the record is attested with the
+receiver's ML-DSA-87 key, so the decision can be shown to another organization without trusting the
+database it came from. `--decided-at` is required, which keeps the hold deadline reproducible
+rather than dependent on the machine's clock.
 
 ## 6. How to report an interoperability issue
 

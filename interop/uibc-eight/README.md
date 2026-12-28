@@ -12,9 +12,10 @@ imply a second party.
 ```bash
 .venv/bin/python interop/uibc-eight/generate.py                 # regenerate (fresh ML-DSA-87 keys)
 .venv/bin/python interop/uibc-eight/verify_cases.py             # read all eight cases, no pytest needed
-.venv/bin/python interop/uibc-eight/receiver.py                 # the same evidence at a receiving gate
+.venv/bin/python interop/uibc-eight/receiver.py --decided-at 2026-12-27T00:00:00Z  # the same evidence at a receiving gate
 .venv/bin/python interop/uibc-eight/receiver.py --json \
   --policy interop/uibc-eight/receiver-policy.example.json \
+  --decided-at 2026-12-27T00:00:00Z \
   --record /tmp/nti-decisions.json                              # configure and record a decision
 cd interop/uibc-eight && sha256sum -c MANIFEST.sha256           # every line OK
 ```
@@ -65,8 +66,9 @@ receiver decides to do* is visible in one file:
 
 | Evidence | Disposition |
 | --- | --- |
-| `PASS` and the pin is satisfied | `ACCEPT_EVIDENCE_ONLY` |
+| `PASS` and the key is accepted (pinned, or in the trust store) | `ACCEPT_EVIDENCE_ONLY` |
 | `PASS` with no identity established | `HOLD` |
+| `PASS` from a key the receiver does not accept, or one revoked before the receipt | `REFUSE` |
 | `INCONCLUSIVE` | `HOLD` |
 | `FAIL` | `REFUSE` |
 
@@ -83,11 +85,12 @@ and a `Deny` with one arrival is the refusal breached (`REFUSE`).
 
 ## A reliance decision is a record, not a verdict
 
-`receiver_policy.py` writes one `nti.receiver.decision/1` record per case. The
-verifier's answer is copied into `evidence`; the gate's answer is `disposition`,
-and the two are never the same field. `accepted` is true only for
+`nti_conformance.reliance` writes one `nti.receiver.decision/1` record per case.
+The verifier's answer is copied into `evidence`; the gate's answer is
+`disposition`, and the two are never the same field. `accepted` is true only for
 `ACCEPT_EVIDENCE_ONLY`, so "is this an admission?" is one boolean rather than a
-reading of a word.
+reading of a word. The record below is abridged: `evaluation.instants` and
+`inputs` are described in the next sections.
 
 ```json
 {
@@ -100,7 +103,21 @@ reading of a word.
     "integrity_verdict": "PASS",
     "authority_verdict": "PASS",
     "signer_identity": "not_established",
-    "authorization_status": "not_established"
+    "authorization_status": "not_established",
+    "dimensions": {
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established",
+      "authorization_decision": "established",
+      "expected_effect_match": "not_established",
+      "authority_validity": "not_established",
+      "evaluation_time_validity": "established",
+      "observed_execution_effect": "established"
+    },
+    "contradicted_dimensions": [],
+    "not_established_dimensions": [
+      "authority_validity", "expected_effect_match", "signer_identity"
+    ]
   },
   "disposition": "HOLD",
   "decision_status": "COMPLETE",
@@ -116,17 +133,28 @@ reading of a word.
 }
 ```
 
-Two schemas are receiver-side and implementation-specific: the record
-(`nti.receiver.decision/1`) and the gate policy (`nti.receiver.gate-policy/1`).
+The record and the policy are receiver-side and implementation-specific. The
+record is `nti.receiver.decision/1`; the policy is `nti.receiver.policy/1`, the
+same schema the evidence service loads, extended with `evaluation` and `hold`.
 Neither is a receipt and neither is signed evidence. They are kept out of the
 normative receipt for the same reason the trust store is: a producer cannot
 supply the receiver's reliance policy, and a policy that travelled inside the
 receipt would be the producer's claim about what the receiver must accept.
 
+`evidence.dimensions` and the two derived lists are the copied dimension states.
+They exist because `reasons` can be empty for a failure that lives in a
+dimension: `revoked-at-equals-issued` is a `FAIL` with no reason string, and
+`contradicted_dimensions` names `evaluation_time_validity` so a reader does not
+have to infer which layer refused it.
+
+`--decided-at` is required. The deadline is resolved against a recorded instant,
+not the machine's clock, and the record says which one. `--observed-at` defaults
+to `--decided-at`; supply both when the two moments differ.
+
 ## Bounded HOLD
 
 A `HOLD` is a conditional non-acceptance, and it is bounded. The gate policy
-names three things, and `receiver_policy.validate_hold` checks all three:
+names three things, and `nti_conformance.reliance.validate_hold` checks all three:
 
 | Field | What the check rejects |
 | --- | --- |
@@ -203,9 +231,80 @@ answers a different question:
 
 If the policy-selected member is missing, the evidence reason is
 `NOT_EVALUABLE`, `evaluation.instant` is `null`, `evaluation.missing_reason`
-quotes the verifier's basis, and the gate holds or refuses on that record. A
+quotes the verifier's basis, and the record's `decision_status` is
+`NOT_EVALUABLE`: the gate keeps a bounded `HOLD`, and a `PASS` that somehow
+arrives without its instant is downgraded to that hold rather than accepted. A
 `STALE` answer is different: the instant was read and does not describe the
 question, so `evaluation.instant` is present and `evidence.reasons` is `STALE`.
+
+## The receiver's accepted issuers
+
+Without `--trust-store`, the gate pins one key per case, and `clean-no-pin` is a
+hold because the receiver was given no identity to check. With `--trust-store`,
+it reads its own `nti.trust.issuers/1` file and answers a different question:
+was this receipt signed by a party I accept, under a key that was valid when it
+signed?
+
+```bash
+python interop/uibc-eight/receiver.py \
+    --trust-store interop/uibc-eight/trust-store.json \
+    --decided-at 2026-12-27T00:00:00Z
+```
+
+`trust-store.json` in this directory accepts two issuers: `org:example-lab`, who
+holds the UIBC key, and `org:review-lab`, who holds the halt-case key. A trust
+store with more than one issuer is the point; one key id is a pin, not an
+identity policy. A policy may embed its `trust_store` instead of passing the
+file; `--trust-store` overrides it. In this mode:
+
+* `clean-no-pin` is `ACCEPT_EVIDENCE_ONLY`, because the store establishes the
+  author the per-case pin did not name.
+* The attacker's key verifies its own bytes and is not in the store, so the
+  receipt is `REFUSE` even where the evidence alone would hold.
+* A key revoked before the receipt's `issued_at` is `REFUSE` even though the
+  signature is valid, because the receiver does not accept a withdrawn key for a
+  statement dated after the withdrawal.
+* A key id that two accepted issuers both claim is `REFUSE`: the receiver cannot
+  name the party it would be relying on.
+
+Each answer is recorded under `trust` (what the store said) and, when it turns a
+hold into a refusal, under `reliance` (why the receiver refused). The evidence
+verdict is copied unchanged. Key validity is checked at `issued_at`, not at the
+evaluation instant: the question is whether the key was valid when it signed,
+which is a property of the receipt, not of the policy reading it later. The
+store's `revoked_at` is the signing key's withdrawal; the receipt's
+`revoked_at`, under `evaluation.instants.authority_effective`, is the
+authority's withdrawal. They are different events and the record keeps them
+apart.
+
+## A decision the receiver can attest
+
+`--sign-key` signs the record with the receiver's ML-DSA-87 key. The signature
+covers the canonical JSON of every member except `attestation`, so a third party
+who has the receiver's public key can check who decided what:
+
+```bash
+python interop/uibc-eight/receiver.py \
+    --trust-store interop/uibc-eight/trust-store.json \
+    --decided-at 2026-12-27T00:00:00Z \
+    --sign-key /secure/receiver.sk \
+    --record /tmp/decision.json
+```
+
+```json
+"attestation": {
+  "alg": "ML-DSA-87",
+  "key_id": "sha256:...",
+  "value": "<signature hex>"
+}
+```
+
+`nti_conformance.reliance.verify_attestation(record, public_key)` returns true
+only if the signature verifies under that key and `attestation.key_id` matches
+it. A signing key that is group- or world-readable is refused, and a tampered
+record does not verify. The attestation makes the record attributable and
+tamper-evident; it does not make the receiver correct, and it does not turn a
+`HOLD` into an acceptance.
 
 ## What a reliance decision does not establish
 

@@ -26,11 +26,13 @@ import ssl
 import tempfile
 import threading
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from datetime import datetime, timezone
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
+
+from nti_conformance import reliance
 
 from . import log, state, transport
 
@@ -77,6 +79,11 @@ class Receiver:
     policy_id: str = ""
     # A receiver may refuse classical authority even though it can check it.
     require_post_quantum: bool = False
+    # Reliance governance: which instant the policy selects, and the owner,
+    # condition and deadline of any HOLD. Validated by the shared reliance
+    # module so the service and the reference gate read one schema.
+    evaluation: dict | None = None
+    hold: dict | None = None
 
     @classmethod
     def load(cls, path: str | Path) -> "Receiver":
@@ -94,6 +101,10 @@ class Receiver:
                 f"{path}: trust_store must be an object with an 'issuers' list. If you copied a "
                 "policy from an example, take its 'trust_store' member, not the whole file."
             )
+        try:
+            reliance.policy_document(raw)
+        except ValueError as exc:
+            raise ServiceError(f"{path}: {exc}") from exc
         return cls(
             domain=raw["domain"],
             trust_store=raw["trust_store"],
@@ -102,7 +113,20 @@ class Receiver:
             required_evidence=list(raw.get("required_evidence") or []),
             policy_id=raw.get("policy_id", ""),
             require_post_quantum=bool(raw.get("require_post_quantum", False)),
+            evaluation=raw.get("evaluation"),
+            hold=raw.get("hold"),
         )
+
+    def reliance_policy(self) -> dict:
+        """The same policy as a document the reliance module can read."""
+        return {
+            "schema": reliance.POLICY_SCHEMA,
+            "policy_id": self.policy_id,
+            "domain": self.domain,
+            "trust_store": self.trust_store,
+            "evaluation": self.evaluation,
+            "hold": self.hold,
+        }
 
 
 class EvidenceService:

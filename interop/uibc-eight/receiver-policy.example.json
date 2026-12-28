@@ -1,6 +1,7 @@
 {
-  "schema": "nti.receiver.gate-policy/1",
+  "schema": "nti.receiver.policy/1",
   "policy_id": "org:beta:reliance-gate:2026-12",
+  "domain": "org-to-org",
   "evaluation": {
     "policy": "authority-at-signing"
   },

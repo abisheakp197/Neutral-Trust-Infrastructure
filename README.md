@@ -113,6 +113,27 @@ for it, and you should know that before integrating.
 The long version is
 [docs/blog/what-an-agent-receipt-does-not-prove.md](docs/blog/what-an-agent-receipt-does-not-prove.md).
 
+The separations form a chain, and each link is checked on its own:
+
+- **Integrity is not identity.** Intact bytes say which key signed; they do not say that key belongs
+  to the party you meant. A receiver's `nti.trust.issuers/1` store is what turns a key into an
+  accepted issuer, and an unknown key is a receiver refusal even when the signature is valid.
+- **Identity is not authorisation.** A known signer may still lack the permission the receipt
+  claims, which is why authority evidence is a separate layer and an absent authority answer is
+  `INCONCLUSIVE`, never `PASS`.
+- **Authorisation is not execution.** A permitted action can fail, be skipped, or be claimed without
+  being performed; execution evidence is a separate question.
+- **Execution evidence is not real-world truth.** A signed observation is still a claim by its
+  observer, and a second party can be wrong or dishonest.
+- **A verifier's verdict is not a receiver's reliance decision.** `PASS` answers "what do these
+  bytes establish?"; `ACCEPT_EVIDENCE_ONLY`, `HOLD` or `REFUSE` answers "will this receiver rely on
+  them, under its policy, now?". The two are recorded in separate blocks.
+
+NTI supplies receipt and authority-evidence formats, receiver-pinned issuer resolution, delegation
+and revocation checks, independently verifiable execution evidence, and a recorded receiver
+reliance decision. It sits beside existing agent runtimes, identity providers, authorisation
+engines, observability pipelines and operational controls; it does not replace them.
+
 ## 5. Three application domains
 
 The same receipt and the same verifier carry all three. What differs is which receiver-side layers
@@ -401,7 +422,7 @@ is an endorsement, a certification, or an adoption.
 | Seven participant evaluation packages | One directory per external party that sent a technical question, with the request, fixtures, commands, expected results and a `LIMITATIONS.md`. Run by the maintainer; none was sent, and no participant has agreed with or adopted anything. | [reports/participant-evaluations/DELIVERY_READINESS.md](reports/participant-evaluations/DELIVERY_READINESS.md) |
 | Findings and their fixes | Six findings from those evaluations (canonicalisation mislabelled as JCS, a self-contradicting status passing, Ed25519 receipts uncheckable, a bare `PASS` not labelling itself non-authorising, a lenient inclusion-proof reading, a wheel that did not match its tag), with what changed and what remains open. | [reports/STATUS.md](reports/STATUS.md) |
 | Review vectors, 21 cases | One directory per case an intuitive verifier gets wrong: a receipt refused for the wrong reason, a revocation whose label contradicts its own timestamp and one that lands exactly on the boundary, a status read that is signed, bound and 3605s stale, a signed answer about a different receipt, an empty digest that binds nothing, a layer that never ran reported as `NOT EVALUATED`. Each case ships the receipt, the key, the expected layer verdicts and reason codes, and `verify_cases.py` reproduces the table without pytest. | [interop/review-2026-12](interop/review-2026-12) |
-| Sealed-evidence matrix, 8 cases | What a valid signature does and does not let a receiver conclude: intact bytes with no key pinned, the same bytes with the key pinned, an edit after sealing, a required answer that is absent, a receipt signed by another key holder, the same receipt with the expected key pinned, no signature, and a receipt that declares its own `PASS`. `verify_cases.py` prints the verdict beside the `signer_identity` dimension; `receiver.py` turns the same reports into gate dispositions. Two cases read `PASS` and must still not be admitted. | [interop/uibc-eight](interop/uibc-eight) |
+| Sealed-evidence matrix, 8 cases | What a valid signature does and does not let a receiver conclude: intact bytes with no key pinned, the same bytes with the key pinned, an edit after sealing, a required answer that is absent, a receipt signed by another key holder, the same receipt with the expected key pinned, no signature, and a receipt that declares its own `PASS`. `verify_cases.py` prints the verdict beside the `signer_identity` dimension; `receiver.py` turns the same reports into gate dispositions, resolves keys against an `nti.trust.issuers/1` store, bounds every `HOLD`, and can attest the decision with the receiver's key. Two cases read `PASS` and must still not be admitted. | [interop/uibc-eight](interop/uibc-eight) |
 | Reciprocal vector bundle, 31 cases | An external party's cases across receipt revisions 1–3, run against one verifier build: 11 expected `PASS`, 9 `INCONCLUSIVE`, 11 `FAIL`; `run_all.py` exits non-zero on any difference. | [interop/external/njal-2026-12](interop/external/njal-2026-12) |
 | Independent clean-environment reproduction | A third party re-ran `nti-conformance` 0.5.0 and `ube-foundation` 0.5.1 on their own machine and published the result, including a broken link they found. Reproduction, not endorsement. | [ADOPTERS.md](ADOPTERS.md) |
 | Registered test case | One evidence bundle registered in a SAG-CTR / SCITT ledger on 2026-12-20 after a third-party risk assessment. | [interop/external/sag-ctr-2026-12](interop/external/sag-ctr-2026-12) |

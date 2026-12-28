@@ -19,6 +19,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from nti_conformance import cli
+from nti_conformance import reliance as receiver_policy
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES_DIR = ROOT / "interop" / "uibc-eight"
@@ -35,17 +37,6 @@ CASES = {
     for name, case in json.loads((CASES_DIR / "cases.json").read_text(encoding="utf-8")).items()
     if not name.startswith("_")
 }
-
-
-def _load_receiver_policy():
-    path = CASES_DIR / "receiver_policy.py"
-    spec = importlib.util.spec_from_file_location("nti_receiver_policy", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-receiver_policy = _load_receiver_policy()
 
 NOW = datetime(2026, 12, 27, 0, 0, 0, tzinfo=timezone.utc)
 FUTURE = "2026-12-31T00:00:00Z"
@@ -61,6 +52,7 @@ def gate_policy(hold=VALID_HOLD, evaluation="authority-at-signing") -> dict:
     return {
         "schema": receiver_policy.POLICY_SCHEMA,
         "policy_id": "test-gate",
+        "domain": "org-to-org",
         "evaluation": {"policy": evaluation},
         "hold": hold,
     }
@@ -254,9 +246,31 @@ def test_a_missing_policy_instant_is_not_replaced_with_wall_clock():
     assert evaluation["instant_source"] == "observed_status.recorded_at"
     assert evaluation["verifier_time_used"] is False
     assert "absent" in evaluation["missing_reason"]
-    # A hold is still the receiver's answer, but it is bounded and recorded.
+    # A hold is still the receiver's answer, but it is bounded and recorded,
+    # and the decision is not complete because its instant is missing.
     assert record["disposition"] == receiver_policy.HOLD
+    assert record["decision_status"] == receiver_policy.NOT_EVALUABLE
     assert record["hold"]["state"] == receiver_policy.OPEN
+
+
+def test_an_accept_without_a_policy_instant_is_downgraded_to_a_bounded_hold():
+    report = {
+        "final_verdict": "PASS",
+        "claims": {"dimensions": {"signer_identity": {"state": "established"}}},
+    }
+    record = receiver_policy.decide(
+        report,
+        {},
+        policy=gate_policy(),
+        observed_at=NOW,
+        decided_at=NOW,
+    )
+    assert record["evidence"]["final_verdict"] == "PASS"
+    assert record["decision_status"] == receiver_policy.NOT_EVALUABLE
+    assert record["disposition"] == receiver_policy.HOLD
+    assert record["accepted"] is False
+    assert record["hold"]["state"] == receiver_policy.OPEN
+    assert record["evaluation"]["instant"] is None
 
 
 def test_stale_and_not_evaluable_stay_different_reasons():
@@ -383,6 +397,25 @@ def test_every_sealed_case_keeps_its_evidence_and_any_accept_is_explicit():
             assert record["hold"]["deadline"], name
 
 
+def test_every_sealed_case_keeps_its_expected_disposition():
+    expected = {
+        "attacker-no-pin": receiver_policy.REFUSE,
+        "attacker-pinned": receiver_policy.REFUSE,
+        "clean-no-pin": receiver_policy.HOLD,
+        "clean-pinned": receiver_policy.ACCEPT,
+        "edited-after-sealing": receiver_policy.REFUSE,
+        "evidence-removed-declared": receiver_policy.HOLD,
+        "self-declared-pass": receiver_policy.HOLD,
+        "unsigned": receiver_policy.HOLD,
+        "deny-sealed-zero-arrivals": receiver_policy.ACCEPT,
+        "deny-with-arrival": receiver_policy.REFUSE,
+    }
+    rows = _gate_rows(["--decided-at", DECIDED, "--json"])
+    assert {name: row["disposition"] for name, row in rows.items()} == expected
+    for row in rows.values():
+        assert row["accepted"] is (row["disposition"] == receiver_policy.ACCEPT), row["case"]
+
+
 def test_the_gate_reads_the_verdict_the_parity_vectors_pin():
     """The disposition must follow the answer both implementations agree on."""
     for directory in sorted((CASES_DIR / "parity").iterdir()):
@@ -412,21 +445,56 @@ def test_the_gate_reads_the_verdict_the_parity_vectors_pin():
 # --- the policy boundary itself -------------------------------------------
 
 
-def test_a_service_policy_cannot_be_used_as_a_gate_policy():
+def _nti_domain():
+    """Import the service from the source tree, not from an installed wheel."""
+    added = [ROOT / "packages" / "nti-three-domain", ROOT / "integrations" / "agentic-datacenter"]
+    for path in added:
+        sys.path.insert(0, str(path))
+    try:
+        from nti_domain import trust
+        from nti_domain.service import Receiver
+    finally:
+        del sys.path[: len(added)]
+    return trust, Receiver
+
+
+def test_one_policy_schema_is_shared_by_gate_and_service(tmp_path):
+    service_policy = {
+        "schema": receiver_policy.POLICY_SCHEMA,
+        "policy_id": "org:beta:service:2026-12",
+        "domain": "org-to-org",
+        "trust_store": json.loads((CASES_DIR / "trust-store.json").read_text(encoding="utf-8")),
+        "replay_policy": "reject",
+        "evaluation": {"policy": "authority-at-signing"},
+        "hold": VALID_HOLD,
+    }
+    assert receiver_policy.policy_document(service_policy)["policy_id"] == service_policy["policy_id"]
+
+    _, Receiver = _nti_domain()
+    path = tmp_path / "policy.json"
+    path.write_text(json.dumps(service_policy), encoding="utf-8")
+    receiver = Receiver.load(path)
+    assert receiver.evaluation == {"policy": "authority-at-signing"}
+    assert receiver.hold == VALID_HOLD
+    assert receiver.reliance_policy()["schema"] == receiver_policy.POLICY_SCHEMA
+    assert receiver.reliance_policy()["trust_store"] == service_policy["trust_store"]
+
+
+def test_a_foreign_policy_schema_is_rejected():
     with pytest.raises(ValueError):
-        receiver_policy.load_policy({"schema": "nti.receiver.policy/1", "policy_id": "x"})
+        receiver_policy.policy_document({"schema": "nti.receiver.gate-policy/1", "policy_id": "x"})
 
 
 def test_a_gate_policy_with_an_unknown_member_is_rejected():
     with pytest.raises(ValueError):
-        receiver_policy.load_policy(
+        receiver_policy.policy_document(
             {"schema": receiver_policy.POLICY_SCHEMA, "policy_id": "x", "hold": VALID_HOLD, "oops": 1}
         )
 
 
 def test_an_explicit_instant_policy_needs_an_instant():
     with pytest.raises(ValueError):
-        receiver_policy.load_policy(
+        receiver_policy.policy_document(
             {
                 "schema": receiver_policy.POLICY_SCHEMA,
                 "policy_id": "x",
@@ -434,3 +502,199 @@ def test_an_explicit_instant_policy_needs_an_instant():
                 "hold": VALID_HOLD,
             }
         )
+
+
+# --- the receiver's accepted issuers, not one pinned key -------------------
+
+
+def _load_gate():
+    path = CASES_DIR / "receiver.py"
+    spec = importlib.util.spec_from_file_location("nti_receiver_gate", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _store() -> dict:
+    return json.loads((CASES_DIR / "trust-store.json").read_text(encoding="utf-8"))
+
+
+def _trust_mod():
+    trust, _ = _nti_domain()
+    return trust
+
+
+def _receipt(name: str) -> dict:
+    return json.loads((CASES_DIR / CASES[name]["receipt"]).read_text(encoding="utf-8"))
+
+
+def _gate_rows(argv: list[str]) -> dict[str, dict]:
+    gate = _load_gate()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = gate.main(argv)
+    assert code == 0
+    return {row["case"]: row for row in json.loads(out.getvalue())["rows"]}
+
+
+DECIDED = "2026-12-27T00:00:00Z"
+
+
+def test_trust_store_accepts_the_issuer_and_names_it():
+    block = _load_gate().trust_block(_trust_mod(), _store(), _receipt("clean-no-pin"))
+    assert block["accepted"] is True
+    assert block["issuer_id"] == "org:example-lab"
+    assert block["key_id"] == CASES["clean-pinned"]["args"][1]
+    assert block["reason"] == "trusted"
+
+
+def test_trust_store_refuses_a_key_it_does_not_accept():
+    block = _load_gate().trust_block(_trust_mod(), _store(), _receipt("attacker-no-pin"))
+    assert block["accepted"] is False
+    assert block["reason"] == "key_not_registered_for_issuer"
+
+
+def test_trust_store_refuses_a_key_revoked_before_the_receipt():
+    store = _store()
+    store["issuers"][0]["keys"][0]["status"] = "revoked"
+    store["issuers"][0]["keys"][0]["revoked_at"] = "2026-12-26T09:00:00Z"
+    block = _load_gate().trust_block(_trust_mod(), store, _receipt("clean-no-pin"))
+    assert block["accepted"] is False
+    assert block["reason"] == "key_revoked_before_issue"
+
+
+def test_trust_store_refuses_a_key_two_issuers_claim():
+    store = _store()
+    second = json.loads(json.dumps(store["issuers"][0]))
+    second["issuer_id"] = "org:other"
+    store["issuers"].append(second)
+    block = _load_gate().trust_block(_trust_mod(), store, _receipt("clean-no-pin"))
+    assert block["accepted"] is False
+    assert block["reason"] == "key_registered_to_multiple_issuers"
+
+
+def test_trust_store_turns_an_unpinned_pass_into_acceptance_only():
+    rows = _gate_rows(
+        ["--trust-store", str(CASES_DIR / "trust-store.json"), "--decided-at", DECIDED, "--json"]
+    )
+    clean = rows["clean-no-pin"]
+    assert clean["evidence"]["signer_identity"] == "established"
+    assert clean["disposition"] == receiver_policy.ACCEPT
+
+    attacker = rows["attacker-no-pin"]
+    assert attacker["trust"]["accepted"] is False
+    assert attacker["disposition"] == receiver_policy.REFUSE
+
+    unsigned = rows["unsigned"]
+    assert unsigned["trust"]["accepted"] is None
+    assert unsigned["trust"]["reason"] == "no_signing_key_presented"
+    assert unsigned["disposition"] == receiver_policy.HOLD
+
+
+def test_a_revoked_key_refuses_a_valid_signature(tmp_path):
+    store = _store()
+    store["issuers"][0]["keys"][0]["status"] = "revoked"
+    store["issuers"][0]["keys"][0]["revoked_at"] = "2026-12-26T09:00:00Z"
+    path = tmp_path / "revoked-store.json"
+    path.write_text(json.dumps(store), encoding="utf-8")
+    rows = _gate_rows(
+        ["--trust-store", str(path), "--case", "clean-no-pin", "--decided-at", DECIDED, "--json"]
+    )
+    row = rows["clean-no-pin"]
+    # The bytes are intact, so the evidence answer is still PASS. The receiver
+    # refuses because the key was withdrawn before the receipt was dated.
+    assert row["evidence"]["final_verdict"] == "PASS"
+    assert row["trust"]["accepted"] is False
+    assert row["disposition"] == receiver_policy.REFUSE
+    assert row["reliance"]["reason"] == "key_revoked_before_issue"
+
+
+# --- a decision the receiver can show to someone else ----------------------
+
+
+def test_a_signed_decision_verifies_and_a_tampered_one_does_not(tmp_path):
+    from dilithium_py.ml_dsa import ML_DSA_87
+
+    public, secret = ML_DSA_87.keygen()
+    key_path = tmp_path / "receiver.sk"
+    key_path.write_text(secret.hex() + "\n", encoding="utf-8")
+    os.chmod(key_path, 0o600)
+    record_path = tmp_path / "decision.json"
+
+    _gate_rows(
+        [
+            "--case",
+            "clean-pinned",
+            "--decided-at",
+            DECIDED,
+            "--sign-key",
+            str(key_path),
+            "--record",
+            str(record_path),
+            "--json",
+        ]
+    )
+    record = json.loads(record_path.read_text(encoding="utf-8"))["rows"][0]
+    assert record["attestation"]["alg"] == "ML-DSA-87"
+    assert record["attestation"]["key_id"] == receiver_policy.key_id(public)
+    assert receiver_policy.verify_attestation(record, public) is True
+
+    tampered = json.loads(json.dumps(record))
+    tampered["disposition"] = receiver_policy.REFUSE
+    assert receiver_policy.verify_attestation(tampered, public) is False
+
+    truncated = json.loads(json.dumps(record))
+    truncated["attestation"]["value"] = truncated["attestation"]["value"][:64]
+    assert receiver_policy.verify_attestation(truncated, public) is False
+
+    other_public, _ = ML_DSA_87.keygen()
+    assert receiver_policy.verify_attestation(record, other_public) is False
+
+
+def test_a_group_readable_signing_key_is_refused(tmp_path):
+    from dilithium_py.ml_dsa import ML_DSA_87
+
+    _, secret = ML_DSA_87.keygen()
+    key_path = tmp_path / "loose.sk"
+    key_path.write_text(secret.hex(), encoding="utf-8")
+    os.chmod(key_path, 0o644)
+    with pytest.raises(ValueError):
+        receiver_policy.sign_record({"schema": receiver_policy.DECISION_SCHEMA}, key_path)
+
+
+# --- reproducibility is enforced, not advised ------------------------------
+
+
+def test_decided_at_is_required():
+    with pytest.raises(SystemExit) as raised:
+        _load_gate().main(["--json"])
+    assert raised.value.code == 2
+
+
+# --- a dimension failure is visible without a reason string ----------------
+
+
+def test_a_dimension_failure_is_visible_even_when_reasons_is_empty():
+    record = review_record("revoked-at-equals-issued")
+    assert record["evidence"]["final_verdict"] == "FAIL"
+    assert record["evidence"]["reasons"] == []
+    assert record["evidence"]["dimensions"]["evaluation_time_validity"] == "contradicted"
+    assert "evaluation_time_validity" in record["evidence"]["contradicted_dimensions"]
+    assert record["disposition"] == receiver_policy.REFUSE
+
+
+def test_the_example_policy_is_the_shared_schema():
+    document = json.loads((CASES_DIR / "receiver-policy.example.json").read_text(encoding="utf-8"))
+    assert receiver_policy.policy_document(document)["schema"] == receiver_policy.POLICY_SCHEMA
+
+
+def test_a_policy_can_embed_its_trust_store(tmp_path):
+    policy = gate_policy()
+    policy["trust_store"] = _store()
+    path = tmp_path / "policy.json"
+    path.write_text(json.dumps(policy), encoding="utf-8")
+    rows = _gate_rows(
+        ["--policy", str(path), "--case", "clean-no-pin", "--decided-at", DECIDED, "--json"]
+    )
+    assert rows["clean-no-pin"]["trust"]["accepted"] is True
+    assert rows["clean-no-pin"]["disposition"] == receiver_policy.ACCEPT
