@@ -11,6 +11,13 @@ is one such policy written out. It is deliberately stricter than the verdict:
   bytes with an unknown author are not an admission;
 * `INCONCLUSIVE` is `HOLD` and `FAIL` is `REFUSE`.
 
+Every `HOLD` is bounded: it names an owner, a condition and a deadline, and a
+hold that is missing any of them is `NOT_EVALUABLE`, while a hold past its
+deadline is `REFUSE`. Nothing here ages into `ACCEPT_EVIDENCE_ONLY`; acceptance
+needs a new decision over current evidence and policy. The decision record also
+names the evaluation instant the receiver's policy selected and the member it
+came from. See `receiver_policy.py` for the rule and `README.md` for the record.
+
 Nothing here re-derives a verdict. It reads the verifier's report and applies
 the policy, so a reader can see exactly where the evidence ends and the policy
 begins. Run from the repository root:
@@ -25,13 +32,17 @@ import json
 import pathlib
 import subprocess
 import sys
+from datetime import datetime, timezone
 
 HERE = pathlib.Path(__file__).resolve().parent
 REVIEW = HERE.parent / "review-2026-12"
+sys.path.insert(0, str(HERE))
 
-ACCEPT = "ACCEPT_EVIDENCE_ONLY"
-HOLD = "HOLD"
-REFUSE = "REFUSE"
+import receiver_policy  # noqa: E402
+
+ACCEPT = receiver_policy.ACCEPT
+HOLD = receiver_policy.HOLD
+REFUSE = receiver_policy.REFUSE
 
 # The receiver's keyring: one key, the party it is willing to hear from. The pin
 # is not read from the evidence. A case that pins nothing is a case where this
@@ -65,15 +76,122 @@ def verifier_report(receipt: pathlib.Path, key: pathlib.Path, extra: list[str]) 
     return json.loads(completed.stdout)
 
 
-def disposition(report: dict) -> str:
-    verdict = report["final_verdict"]
-    if verdict == "FAIL":
-        return REFUSE
-    if verdict == "INCONCLUSIVE":
-        return HOLD
-    dimensions = ((report.get("claims") or {}).get("dimensions") or {})
-    identity = (dimensions.get("signer_identity") or {}).get("state")
-    return ACCEPT if identity == "established" else HOLD
+def load_cases() -> dict:
+    return {
+        name: case
+        for name, case in json.loads((HERE / "cases.json").read_text(encoding="utf-8")).items()
+        if not name.startswith("_")
+    }
+
+
+def case_inputs(args: argparse.Namespace) -> list[dict]:
+    """Every case this receiver is willing to read, with its own trust inputs."""
+    cases = load_cases()
+    arrival = {name for name, _ in ARRIVAL_CASES}
+    if args.case is not None and args.case not in cases and args.case not in arrival:
+        raise SystemExit(f"error: unknown case {args.case!r}")
+
+    rows = []
+    for name, case in cases.items():
+        if args.case is not None and name != args.case:
+            continue
+        rows.append(
+            {
+                "case": name,
+                "receipt": HERE / case["receipt"],
+                "public_key": KEYRING,
+                "args": list(case.get("args") or []),
+            }
+        )
+    for name in sorted(arrival):
+        if args.case is not None and name != args.case:
+            continue
+        key = REVIEW / "keys" / "ISSUER.pub"
+        rows.append(
+            {
+                "case": name,
+                "receipt": REVIEW / "receipts" / f"{name}.json",
+                "public_key": key,
+                "args": ["--signer-key-id", _key_id(key)],
+            }
+        )
+    return rows
+
+
+def _when(value: str | None, label: str) -> datetime:
+    if value is None:
+        return datetime.now(timezone.utc).replace(microsecond=0)
+    parsed = receiver_policy.parse_instant(value)
+    if parsed is None:
+        raise SystemExit(f"error: --{label} {value!r} is not an RFC 3339 instant with an offset")
+    return parsed
+
+
+def _verifier_args(row: dict, gate: dict, args: argparse.Namespace) -> list[str]:
+    extra = ["--signer-key-id", args.pin] if args.pin else list(row["args"])
+    evaluation = (gate.get("evaluation") or {}).get("policy", "authority-at-signing")
+    if "--policy" not in extra:
+        extra += ["--policy", evaluation]
+    if args.evaluate_at is not None and "--evaluate-at" not in extra:
+        extra += ["--evaluate-at", args.evaluate_at]
+    return extra
+
+
+def build(args: argparse.Namespace) -> list[dict]:
+    gate = receiver_policy.load_policy(
+        json.loads(pathlib.Path(args.policy).read_text(encoding="utf-8")) if args.policy else None
+    )
+    observed_at = _when(args.observed_at, "observed-at")
+    decided_at = _when(args.decided_at, "decided-at")
+
+    records = []
+    for row in case_inputs(args):
+        extra = _verifier_args(row, gate, args)
+        report = verifier_report(row["receipt"], row["public_key"], extra)
+        receipt = json.loads(row["receipt"].read_text(encoding="utf-8"))
+        records.append(
+            receiver_policy.decide(
+                report,
+                receipt,
+                policy=gate,
+                observed_at=observed_at,
+                decided_at=decided_at,
+                case=row["case"],
+                explicit_instant=args.evaluate_at,
+                inputs={
+                    "receipt": _relative(row["receipt"]),
+                    "public_key": _relative(row["public_key"]),
+                    "verifier_args": extra,
+                },
+            )
+        )
+    return records
+
+
+def _relative(path: pathlib.Path) -> str:
+    try:
+        return path.relative_to(HERE.parents[1]).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def render(records: list[dict]) -> None:
+    width = max(len(record["case"] or "") for record in records)
+    for record in records:
+        evidence = record["evidence"]["final_verdict"]
+        line = (
+            f"  {record['case']:{width}}  evidence {evidence:12} "
+            f"disposition {record['disposition']}"
+        )
+        hold = record.get("hold")
+        if hold:
+            if hold["state"] == receiver_policy.INVALID:
+                line += "  (NOT_EVALUABLE: " + "; ".join(hold["problems"]) + ")"
+            elif hold["state"] == receiver_policy.EXPIRED:
+                line += f"  (hold expired at {hold['deadline']}; re-evaluate)"
+            else:
+                line += f"  (owner {hold['owner']}, due {hold['deadline']})"
+        print(line)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -84,50 +202,47 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="a key id this receiver expects in every case, overriding the per-case configuration",
     )
+    parser.add_argument(
+        "--policy",
+        default=None,
+        help=(
+            "a nti.receiver.gate-policy/1 file: the evaluation policy and the hold "
+            "owner, condition and deadline. Omit to use the reference policy"
+        ),
+    )
+    parser.add_argument("--case", default=None, help="run one case by name")
+    parser.add_argument(
+        "--observed-at",
+        default=None,
+        help="when this receiver read the evidence (RFC 3339); recorded, not used as the instant",
+    )
+    parser.add_argument(
+        "--decided-at",
+        default=None,
+        help="when this receiver recorded its decision (RFC 3339); bounds any hold deadline",
+    )
+    parser.add_argument(
+        "--evaluate-at",
+        default=None,
+        help="an explicit instant for the policy to read, passed through to the verifier",
+    )
+    parser.add_argument(
+        "--record",
+        default=None,
+        help="write the decision records to this path, so the decision can be reproduced",
+    )
     args = parser.parse_args(argv)
 
-    cases = {k: v for k, v in json.loads((HERE / "cases.json").read_text(encoding="utf-8")).items() if not k.startswith("_")}
-    rows = []
-    for name, case in cases.items():
-        # Each case carries the trust configuration it is about. A receiver that
-        # pinned a key in every case could not show what "nothing pinned" does,
-        # so the scenario supplies the argument and the policy supplies the
-        # disposition.
-        extra = ["--signer-key-id", args.pin] if args.pin else list(case.get("args") or [])
-        report = verifier_report(HERE / case["receipt"], KEYRING, extra)
-        rows.append(
-            {
-                "case": name,
-                "verdict": report["final_verdict"],
-                "reasons": report.get("reasons") or [],
-                "disposition": disposition(report),
-            }
+    records = build(args)
+    document = {"rows": records}
+    if args.record:
+        pathlib.Path(args.record).write_text(
+            json.dumps(document, indent=1, sort_keys=True) + "\n", encoding="utf-8"
         )
-
-    for name, description in ARRIVAL_CASES:
-        report = verifier_report(
-            REVIEW / "receipts" / f"{name}.json",
-            REVIEW / "keys" / "ISSUER.pub",
-            ["--signer-key-id", _key_id(REVIEW / "keys" / "ISSUER.pub")],
-        )
-        rows.append(
-            {
-                "case": name,
-                "verdict": report["final_verdict"],
-                "reasons": report.get("reasons") or [],
-                "disposition": disposition(report),
-            }
-        )
-
     if args.json:
-        print(json.dumps({"rows": rows}, indent=1, sort_keys=True))
-        return 0
-    width = max(len(row["case"]) for row in rows)
-    for row in rows:
-        print(
-            f"  {row['case']:{width}}  verdict {row['verdict']:12} "
-            f"disposition {row['disposition']}"
-        )
+        print(json.dumps(document, indent=1, sort_keys=True))
+    else:
+        render(records)
     return 0
 
 

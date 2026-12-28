@@ -226,6 +226,73 @@ receiver's policy and prints `ACCEPT_EVIDENCE_ONLY`, `HOLD` or `REFUSE`. Neither
 they are the smallest artifacts that make the difference between *intact bytes* and *an admission*
 visible before you write a line of integration code.
 
+These are NTI's own fixtures. Running them is not UIBC code integration and not an independent
+deployment: no organization's receiver, runtime or workflow is exercised, and no live reliance
+decision is recorded. What they establish is narrower and worth having — that the verifier answers
+these bytes as documented, and that a policy can be written down that turns those answers into a
+bounded decision without turning a `PASS` into an admission.
+
+### A.9.1 A reliance decision is recorded, and a HOLD is bounded
+
+A verifier verdict answers a question about bytes. Your application still has to decide whether to
+rely, and that decision is yours to record. `interop/uibc-eight/receiver_policy.py` is the reference:
+it writes an `nti.receiver.decision/1` record per case. Write your own copy rather than importing it
+as a normative library; the point is the shape, not the module.
+
+Copy [`interop/uibc-eight/receiver-policy.example.json`](../interop/uibc-eight/receiver-policy.example.json)
+and replace every value with one your organization can defend:
+
+```json
+{
+  "schema": "nti.receiver.gate-policy/1",
+  "policy_id": "org:beta:reliance-gate:2026-12",
+  "evaluation": { "policy": "authority-at-signing" },
+  "hold": {
+    "owner": "role:org-beta-trust-desk",
+    "condition": "exchange the issuer public key out of band, then take a new decision over current evidence and policy",
+    "deadline_seconds": 604800
+  }
+}
+```
+
+```bash
+.venv/bin/python interop/uibc-eight/receiver.py \
+  --policy interop/uibc-eight/receiver-policy.example.json \
+  --decided-at 2026-12-27T00:00:00Z --observed-at 2026-12-27T00:00:00Z \
+  --case clean-no-pin --json --record /tmp/reliance-decision.json
+```
+
+The record keeps three things apart that are easy to collapse:
+
+1. **The evidence verdict**, under `evidence` — copied from the verifier, never rewritten.
+2. **Your disposition**, under `disposition`, and an `accepted` boolean that is true only for
+   `ACCEPT_EVIDENCE_ONLY`.
+3. **The instant your policy selected**, under `evaluation`, beside the other instants the evidence
+   carries: the authority's effective window and `revoked_at`, the receipt's `issued_at`, the
+   producer's `recorded_at`, your own observation and decision times, and `verifier_processing_at`
+   (always `null`, because a wall clock is not an evaluation instant).
+
+A `HOLD` must name an owner, a condition and a deadline. Missing or blank metadata is
+`decision_status: "NOT_EVALUABLE"` with `disposition: "REFUSE"` and the problems under
+`hold.problems`. A deadline that has passed is `REFUSE` with `hold.state: "expired"`. Neither can
+become `ACCEPT_EVIDENCE_ONLY` on its own: acceptance requires a new record over current evidence and
+current policy.
+
+To reproduce a decision later, re-read the same case with the recorded instant and the recorded
+decision time:
+
+```bash
+.venv/bin/python interop/uibc-eight/receiver.py \
+  --policy interop/uibc-eight/receiver-policy.example.json \
+  --decided-at 2026-12-27T00:00:00Z --observed-at 2026-12-27T00:00:00Z \
+  --case clean-no-pin --evaluate-at 2026-12-26T10:00:05Z --json
+```
+
+The evidence verdict and disposition must match the recorded decision; the only field expected to
+differ is `evaluation.instant_source`, which now names `--evaluate-at`. If a fresh run disagrees
+with the record, the difference is a finding about the evidence or the policy, not something to
+edit into the record.
+
 ### A.10 Cleanup and reset
 
 ```bash
