@@ -1,0 +1,104 @@
+{
+  "content": {
+    "status_code": 200,
+    "synthetic": true,
+    "text": "This synthetic page exists only to demonstrate how NTI binds browser execution evidence to agent identity, delegated authority and a verifiable receipt. It was not fetched from the internet and was not produced by Browserbase.",
+    "title": "Synthetic Browser Reference Page",
+    "url": "https://example.test/synthetic-portal"
+  },
+  "digests": {
+    "content_sha256": "89f91b03702c30f51a0c729a46da4e7b1cf040a60db1a884d494ca4c6d9e1de6",
+    "events_sha256": "d79724e90e32e902463fcd148998a6acc5d1596c9feebe8dc1ff28f43f8f59d4"
+  },
+  "events": [
+    {
+      "at": "2026-12-22T08:00:00Z",
+      "detail": {
+        "browser": "synthetic-browser/1",
+        "note": "local fixture; no Browserbase session was created",
+        "session_id": "synthetic-session-0001"
+      },
+      "seq": 1,
+      "source": "synthetic",
+      "synthetic": true,
+      "type": "session.created"
+    },
+    {
+      "at": "2026-12-22T08:00:01Z",
+      "detail": {
+        "url": "https://example.test/synthetic-portal"
+      },
+      "seq": 2,
+      "source": "synthetic",
+      "synthetic": true,
+      "type": "navigation.requested"
+    },
+    {
+      "at": "2026-12-22T08:00:02Z",
+      "detail": {
+        "status_code": 200,
+        "title": "Synthetic Browser Reference Page"
+      },
+      "seq": 3,
+      "source": "synthetic",
+      "synthetic": true,
+      "type": "page.observed"
+    },
+    {
+      "at": "2026-12-22T08:00:03Z",
+      "detail": {
+        "reason": "completed"
+      },
+      "seq": 4,
+      "source": "synthetic",
+      "synthetic": true,
+      "type": "session.closed"
+    }
+  ],
+  "evidence_id": "ev-synthetic-browserbase-0001",
+  "metadata": {
+    "event_count": 4,
+    "limits": "One synthetic page observation. No authentication, forms, purchases or real sites.",
+    "schema_version": 1,
+    "statement": "Synthetic fixture generated locally by examples/integrations/browserbase. Not produced by Browserbase. No Browserbase account, API key, SDK, or API call was used.",
+    "synthetic": true
+  },
+  "provenance": {
+    "acquisition_method": "local deterministic fixture (no network)",
+    "authenticity_note": "There is no upstream provider to authenticate. The evidence is invented locally and labelled synthetic.",
+    "browserbase_session": false,
+    "component": "examples/integrations/browserbase/synthetic_producer.py",
+    "data_origin": "synthetic",
+    "producer": "org:nti-reference-harness",
+    "provider": "none",
+    "provider_claimed": null,
+    "provider_statement": "Synthetic fixture generated locally by examples/integrations/browserbase. Not produced by Browserbase. No Browserbase account, API key, SDK, or API call was used.",
+    "source_authenticity": "not_applicable_synthetic",
+    "synthetic": true
+  },
+  "schema": "nti.browser-evidence/1",
+  "session": {
+    "browser": "synthetic-browser/1",
+    "ended_at": "2026-12-22T08:00:03Z",
+    "note": "synthetic session identifier, not a Browserbase session ID",
+    "origin": "synthetic",
+    "session_id": "synthetic-session-0001",
+    "started_at": "2026-12-22T08:00:00Z",
+    "synthetic": true
+  },
+  "synthetic": true,
+  "task": {
+    "capability_id": "browser:observe",
+    "effect": {
+      "max_pages": 1,
+      "operation": "observe_page",
+      "task_id": "task-synthetic-0001",
+      "units": 1,
+      "url": "https://example.test/synthetic-portal"
+    },
+    "operation": "observe_page",
+    "synthetic": true,
+    "task_id": "task-synthetic-0001",
+    "url": "https://example.test/synthetic-portal"
+  }
+}

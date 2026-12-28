@@ -1,0 +1,57 @@
+{
+  "_comment": [
+    "Expected verdicts for the synthetic Browserbase reference integration.",
+    "Checked by demo.py and test_browserbase_integration.py.",
+    "PASS exit 0, FAIL exit 1, INCONCLUSIVE exit 2.",
+    "Every bundle in this demo is synthetic and is not Browserbase output.",
+    "missing-evidence must never become PASS: it is INCONCLUSIVE and the receiver HOLDs."
+  ],
+  "valid": {
+    "final_verdict": "PASS",
+    "exit": 0,
+    "reliance": "ACCEPT_EVIDENCE_ONLY",
+    "must_fail_layer": null
+  },
+  "modified-evidence": {
+    "final_verdict": "FAIL",
+    "exit": 1,
+    "reliance": "REFUSE",
+    "must_fail_layer": "evidence"
+  },
+  "missing-evidence": {
+    "final_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "reliance": "HOLD",
+    "must_fail_layer": "evidence"
+  },
+  "invalid-signature": {
+    "final_verdict": "FAIL",
+    "exit": 1,
+    "reliance": "REFUSE",
+    "must_fail_layer": "integrity"
+  },
+  "identity-mismatch": {
+    "final_verdict": "FAIL",
+    "exit": 1,
+    "reliance": "REFUSE",
+    "must_fail_layer": "identity"
+  },
+  "delegation-mismatch": {
+    "final_verdict": "FAIL",
+    "exit": 1,
+    "reliance": "REFUSE",
+    "must_fail_layer": "delegation"
+  },
+  "expired-authority": {
+    "final_verdict": "FAIL",
+    "exit": 1,
+    "reliance": "REFUSE",
+    "must_fail_layer": "delegation_scope"
+  },
+  "revoked-authority": {
+    "final_verdict": "FAIL",
+    "exit": 1,
+    "reliance": "REFUSE",
+    "must_fail_layer": "authority_revocation"
+  }
+}
