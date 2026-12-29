@@ -106,14 +106,14 @@ hidden:
 - **The neutral matrix needs the TypeScript build.** Without `packages/nti-verify-ts/dist`, the
   TypeScript column reports `undecidable` and the matrix reports two mismatches. That is the matrix
   correctly reporting a missing verifier, not a disagreement between implementations.
-- **`packages/nti-neutral/tests` needs `nti-conformance` importable.** Two tests in `test_matrix.py`
-  compare the matrix against every documented answer, and a format that needs RFC 8785
-  canonicalisation reports `undecidable` (`RFC 8785 canonicalisation is unavailable: install
-  nti-conformance`) when the package is absent. With it installed the suite is `34 passed`; without
-  it, `32 passed, 2 failed`. The `nti-neutral` GitHub workflow has been red since 2026-12-25 for
-  exactly this reason: its first job runs the unit tests in an environment that never installs
-  `nti-conformance`. This is a workflow defect, recorded here rather than patched in a documentation
-  change.
+- **`packages/nti-neutral/tests` passes with or without `nti-conformance`.** A format that needs RFC
+  8785 canonicalisation reports `unsupported` (`RFC 8785 canonicalisation is unavailable: install
+  nti-conformance`) when the package is absent, which the matrix counts as a gap in the suite rather
+  than as a contradicting answer. Measured both ways: `35 passed` with `nti-conformance` importable
+  and `35 passed` without it. Until commit `5c20a9b` the adapter said `undecidable` in that state and
+  the standalone job in the `nti-neutral` workflow, which installs only what the repository contains,
+  was red from 2026-12-25 for exactly that reason. The workflow is green since that commit; a
+  verifier that cannot run is now reported as a gap, which is what the job's own comment asks for.
 
 Cross-implementation parity, three independent parsers on the same bytes:
 
