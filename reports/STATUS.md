@@ -116,3 +116,25 @@ Measured on 2026-12-26, Linux, Python 3.13, with the dependency lock installed a
 | `interop/revocation-application` | 11/11 in both the Python and TypeScript verifiers |
 | REHT matrix | 11 agree, 0 disagree |
 | SynomosAI matrix | Python and TypeScript agree on 10 of 10 |
+
+## The evaluation package for the requester
+
+`reports/evidence-packages/ravindra-evaluation/` is the package to hand to an
+external team asked to check authorization, delegation, replay and revocation
+ordering. It selects 63 cases that already exist under `interop/`, runs each
+through both verifiers, and compares each answer against the expectation pinned
+in the case, then compares the two implementations with each other. It adds no
+fixtures, so it cannot drift from the suites in this file.
+
+```
+.venv/bin/python reports/evidence-packages/ravindra-evaluation/run_evaluation.py
+64 records, 0 mismatches
+```
+
+The three-valued split is the point: 21 of the 63 cases are `INCONCLUSIVE`, and
+most of those are in the revocation area, where a receiver that recorded no
+application of a withdrawal cannot be shown to have applied one. A package that
+reported `PASS` there would be asserting something the evidence does not carry.
+
+`tools/evaluator/run.py` now runs 18 checks rather than 17: the
+`interop/revocation-application` manifest joined the manifest set.

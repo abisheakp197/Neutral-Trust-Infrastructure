@@ -43,8 +43,8 @@ cd packages/nti-verify-ts && npm ci && npm run build && npm test && cd -
 
 Exit 0 means every check passed. The JSON records the commit and working-tree
 state it read, every command with its exit code, and any deviation from the
-expected matrix. There are 16 checks: 1 pin, 8 manifest, 2 fixture matrices, 5 receiver
-checks, and with `--full` the Python suites as a seventeenth. The first line states whether
+expected matrix. There are 18 checks: 1 pin, 9 manifest, 2 fixture matrices, 5 receiver
+checks, and with `--full` the Python suites as a nineteenth. The first line states whether
 the tree you checked out is the pinned commit or how far past it you are.
 
 ## 3. Expected results at the pin
@@ -92,7 +92,17 @@ Verdict vocabulary you should expect to see, kept separate on purpose:
 - anything about selective disclosure, which is not implemented (see
   `docs/nti-spec-revision-2-plan.md` §5).
 
-## 6. Reporting
+## 6. A second package, by area
+
+`reports/evidence-packages/ravindra-evaluation/` is the same evidence organised
+by question rather than by suite: receiver-side authorization, delegation
+integrity, replay, execution evidence, revocation and applied-at ordering,
+receiver governance, status provenance, and Python/TypeScript agreement. One
+command runs 63 sealed cases through both verifiers and compares each against the
+expectation pinned in the case; see its `README.md`. It adds no fixtures, so it
+cannot drift from the suites above.
+
+## 7. Reporting
 
 Use `docs/evaluator-report-template.md`, attach `evaluator-result.json` unchanged,
 and include the pin. If a check fails, that is the useful outcome: include the

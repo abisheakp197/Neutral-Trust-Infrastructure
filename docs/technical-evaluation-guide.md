@@ -77,6 +77,7 @@ Run each of these and compare against the counts below. These numbers were produ
 | `.venv/bin/python interop/uibc-eight/receiver.py --decided-at 2026-12-27T00:00:00Z` (8 cases + 2 halt cases) | one line per case, each `evidence` verdict beside the gate's `disposition`; every `HOLD` names an owner, a condition and a deadline |
 | `.venv/bin/python interop/revocation-application/verify_cases.py` (11 cases) | `11/11 as expected`, one line per case with its verdict and exit code |
 | `.venv/bin/python interop/revocation-application/verify_cases.py --verifier both` (11 cases, two implementations) | `11/11 as expected`, and no case where the Python and TypeScript verdicts differ |
+| `.venv/bin/python reports/evidence-packages/ravindra-evaluation/run_evaluation.py` (63 cases in eight areas, both implementations) | `64 records, 0 mismatches`, exit 0 |
 | `cd packages/nti-verify-ts && npm test` | `140 tests, 139 pass, 1 skipped` |
 | `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` (same directory) | `140 tests, 140 pass, 0 skipped` |
 | `cd packages/nti-verify-ts && npx tsc --noEmit -p tsconfig.json` | no output, exit 0 |

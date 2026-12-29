@@ -1,0 +1,5117 @@
+{
+ "failures": 0,
+ "node": true,
+ "records": [
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "01-established",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "established",
+    "dimensions": {
+     "authority_validity": "established",
+     "authorization_decision": "established",
+     "capability_validity": "established",
+     "delegation_validity": "established",
+     "evaluation_time_validity": "established",
+     "expected_effect_match": "established",
+     "observed_execution_effect": "established",
+     "policy_compliance": "established",
+     "receiver_admission": "established",
+     "revocation_status": "established"
+    },
+    "exit": 0,
+    "verdict": "PASS"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "02-capability-outside-scope",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "authority_validity": "established",
+     "capability_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "contradicted",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "contradicted",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "11-policy-different-document",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "policy_compliance": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "contradicted",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "contradicted",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "12-policy-requires-delegation",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted",
+     "policy_compliance": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "contradicted",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "contradicted",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "15-admission-rejects-authorizer",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "receiver_admission": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "19-direct-grant",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "established",
+    "dimensions": {
+     "capability_validity": "established",
+     "delegation_validity": "established"
+    },
+    "exit": 0,
+    "verdict": "PASS"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "21-grant-subject-mismatch",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "27-amount-at-the-boundary",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "established",
+    "dimensions": {
+     "capability_validity": "established"
+    },
+    "exit": 0,
+    "verdict": "PASS"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "32-scope-names-no-capability",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "capability_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "contradicted",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "contradicted",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "01-authorized-execution-established",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--authorizer-key",
+     "authorizer.pub",
+     "--signer-key-id",
+     "sha256:37f9a6998a0a93b9d9eee64b93f63e00c7c123194a4d34cfaca73615f529d6db",
+     "--policy",
+     "authority-at-execution",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "established",
+    "exit": 0,
+    "verdict": "PASS",
+    "why": "signed by the expected gate key, authority bound to the same effect, live at the recorded instant, and a signed snapshot says no revocation"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v5",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "02-allow-with-revoked-authority",
+   "expected": {
+    "args": [],
+    "authorized_execution": "contradicted",
+    "exit": 1,
+    "verdict": "FAIL",
+    "why": "revocation at 09:30 precedes issue at 10:00, and the decision is still Allow"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "contradicted",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v5",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "contradicted",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "1. Receiver-side authorization",
+   "case": "05-expected-effect-mismatch",
+   "expected": {
+    "args": [],
+    "authorized_execution": "contradicted",
+    "exit": 1,
+    "verdict": "FAIL",
+    "why": "the receipt contradicts itself: one effect approved, another committed"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "contradicted",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v5",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "contradicted",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "03-delegation-widens",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "04-delegation-chain-broken",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "05-delegation-cycle",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "06-delegation-outlives-parent",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "07-delegation-unkeyed",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "not_established",
+    "dimensions": {
+     "delegation_validity": "not_established"
+    },
+    "exit": 2,
+    "verdict": "INCONCLUSIVE"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "not_established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "not_established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "20-delegation-too-deep",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "contradicted",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "contradicted",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "22-link-introduces-capability",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "capability_validity": "contradicted",
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "contradicted",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "contradicted",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "23-capability-spelling-narrows",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "established",
+    "dimensions": {
+     "capability_validity": "established",
+     "delegation_validity": "established"
+    },
+    "exit": 0,
+    "verdict": "PASS"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "24-link-key-belongs-to-another-principal",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "25-link-signature-forged",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "26-link-schema-unreadable",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "not_established",
+    "dimensions": {
+     "delegation_validity": "not_established"
+    },
+    "exit": 2,
+    "verdict": "INCONCLUSIVE"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "not_established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "not_established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "33-delegation-valid-at-arrival",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json",
+     "--evaluate-at",
+     "2027-05-01T09:59:30Z"
+    ],
+    "authorized_execution": "established",
+    "dimensions": {},
+    "exit": 0,
+    "verdict": "PASS"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "34-delegation-expired-before-arrival",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json",
+     "--evaluate-at",
+     "2027-05-01T16:30:00Z"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted",
+     "receiver_admission": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "35-delegation-expiry-boundary",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json",
+     "--evaluate-at",
+     "2027-05-01T16:00:00Z"
+    ],
+    "authorized_execution": "established",
+    "dimensions": {},
+    "exit": 0,
+    "verdict": "PASS"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "36-delegation-expired-after-boundary",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json",
+     "--evaluate-at",
+     "2027-05-01T16:00:01Z"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "delegation_validity": "contradicted",
+     "receiver_admission": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "2. Delegation integrity",
+   "case": "38-parent-grant-expiry",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json",
+     "--evaluate-at",
+     "2027-05-01T17:30:00Z"
+    ],
+    "authorized_execution": "contradicted",
+    "dimensions": {
+     "authority_validity": "contradicted",
+     "delegation_validity": "contradicted",
+     "receiver_admission": "contradicted"
+    },
+    "exit": 1,
+    "verdict": "FAIL"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "contradicted",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "contradicted",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "contradicted",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "3. Replay resistance",
+   "case": "duplicate-redemption",
+   "expected": {
+    "anchor_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "clearing_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "mode": "high-assurance",
+    "receipt": "receipts/receipt-v3-clean.json",
+    "state": "state/state-duplicate.json",
+    "trust_store": "policy/trust-store.json"
+   },
+   "python": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "FAIL",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v3",
+   "typescript": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "FAIL",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "3. Replay resistance",
+   "case": "equivocation",
+   "expected": {
+    "anchor_verdict": "FAIL",
+    "authority_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "mode": "high-assurance",
+    "receipt": "receipts/receipt-v3-clean.json",
+    "state": "state/state-conflict.json",
+    "trust_store": "policy/trust-store.json"
+   },
+   "python": {
+    "layers": {
+     "anchor": "FAIL",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v3",
+   "typescript": {
+    "layers": {
+     "anchor": "FAIL",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "3. Replay resistance",
+   "case": "cross-silo-duplicate",
+   "expected": {
+    "anchor_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "clearing_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "mode": "high-assurance",
+    "receipt": "receipts/receipt-v3-clean.json",
+    "state": "state/state-cross-silo.json",
+    "trust_store": "policy/trust-store.json"
+   },
+   "python": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "FAIL",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v3",
+   "typescript": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "FAIL",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "4. Execution evidence verification",
+   "case": "clean-local",
+   "expected": {
+    "anchor_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "mode": "local",
+    "receipt": "receipts/receipt-v3-clean.json"
+   },
+   "python": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v3",
+   "typescript": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "4. Execution evidence verification",
+   "case": "clean-high-assurance",
+   "expected": {
+    "anchor_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "mode": "high-assurance",
+    "receipt": "receipts/receipt-v3-clean.json",
+    "state": "state/state-empty.json",
+    "trust_store": "policy/trust-store.json"
+   },
+   "python": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "v3",
+   "typescript": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "4. Execution evidence verification",
+   "case": "bad-inclusion",
+   "expected": {
+    "anchor_verdict": "FAIL",
+    "authority_verdict": "PASS",
+    "clearing_verdict": "PASS",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "mode": "high-assurance",
+    "receipt": "receipts/receipt-v3-bad-inclusion.json",
+    "trust_store": "policy/trust-store.json"
+   },
+   "python": {
+    "layers": {
+     "anchor": "FAIL",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "v3",
+   "typescript": {
+    "layers": {
+     "anchor": "FAIL",
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "4. Execution evidence verification",
+   "case": "allow-clean",
+   "expected": {
+    "authority_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/allow-clean.json",
+    "why": "the positive control: intact bytes, a fresh status read from a named source, one arrival, no revocation"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "4. Execution evidence verification",
+   "case": "unsigned",
+   "expected": {
+    "authority_verdict": "NOT EVALUATED",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "INCONCLUSIVE",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+     "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/unsigned.json",
+    "why": "no signature was supplied, so nothing about the bytes is established and the status questions were never put"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "NOT EVALUATED",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "not_established",
+      "signature_validity": "not_established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "INCONCLUSIVE",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "NOT EVALUATED",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "not_established",
+      "signature_validity": "not_established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "INCONCLUSIVE",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "4. Execution evidence verification",
+   "case": "wrong-signing-key",
+   "expected": {
+    "authority_verdict": "NOT EVALUATED",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "FAIL",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+     "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/wrong-signing-key.json",
+    "why": "a real signature under a key the root does not name: the bytes are not this receipt"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "NOT EVALUATED",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "contradicted",
+      "signature_validity": "contradicted",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "FAIL",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "NOT EVALUATED",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "contradicted",
+      "signature_validity": "contradicted",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "FAIL",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "applied-after",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "applied-after.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "established",
+     "revocation_status": "established"
+    },
+    "exit": 0,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "PASS",
+    "why": "the authority claims the withdrawal at 09:30 and the receiver applied it at 10:30, after the instant: the answer given for 09:59:30 stands, and a later claim does not retract it"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "established",
+     "authorized_execution": "established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "established",
+      "revocation_status": "established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "applied-at-instant",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "applied-at-instant.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "contradicted",
+     "revocation_status": "contradicted"
+    },
+    "exit": 1,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "FAIL",
+    "why": "applied at the instant itself, which is at or before it: the boundary belongs to the withdrawal, not to the decision"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "contradicted",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "contradicted",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "contradicted",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "contradicted",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "applied-before",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "applied-before.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "contradicted",
+     "revocation_status": "contradicted"
+    },
+    "exit": 1,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "FAIL",
+    "why": "the receiver recorded the withdrawal as applied at 09:45, before the instant it answered for: the decision was taken on a state the receiver knew was withdrawn"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "contradicted",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "contradicted",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "contradicted",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "contradicted",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "applied-before-required",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "applied-before.json",
+     "--require-authorized-execution"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "contradicted",
+     "revocation_status": "contradicted"
+    },
+    "exit": 1,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "FAIL",
+    "why": "the same evidence under a receiver that requires established authorization: the contradiction stands and the exit code says so"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "contradicted",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "contradicted",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "contradicted",
+     "authorized_execution": "contradicted",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "contradicted",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "contradicted",
+      "revocation_status": "contradicted",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "conflicting",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "conflicting-a.json",
+     "--revocation-application",
+     "conflicting-b.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "two authentic records name different application times: the verifier does not pick one"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "no-record",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "a withdrawal is recorded and nothing orders it against the receiver's own state: the question is open, and open is neither a pass nor a failure"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "other-revocation",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "other-revocation.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "the record names a withdrawal the receiver is not holding: applying one withdrawal says nothing about another"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "tampered",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "tampered.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "the application time was edited after signing, so the signature does not verify and the record cannot be read"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "uncertainty-spans",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "uncertainty-spans.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "applied at 09:59:20 with a stated uncertainty of 30s: the window covers the instant, so the order is not established and is not guessed"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "unsigned",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "unsigned.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "an unsigned timestamp is not evidence: the record cannot order anything"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "wrong-verifier",
+   "expected": {
+    "args": [
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "base/keyring.json",
+     "--policy-file",
+     "base/policy.json",
+     "--admission",
+     "base/admission.json",
+     "--authority-state",
+     "base/authority-state.json",
+     "--revocation-application-key",
+     "keys/VERIFIER.pub",
+     "--revocation-verifier-id",
+     "org:example:receiver",
+     "--revocation-application",
+     "wrong-verifier.json"
+    ],
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "the record was applied by another receiver; its clock is not this receiver's state"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "revocation",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "08-revoked-before-instant",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "not_established",
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "note": "the authority records the withdrawal, and nothing in this case says when the receiver applied it: the ordering question is open, so the answer is INCONCLUSIVE rather than FAIL (see interop/revocation-application/ for the same evidence plus the receiver's own record)",
+    "verdict": "INCONCLUSIVE"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "09-revocation-statement-unbound",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "not_established",
+    "dimensions": {
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "verdict": "INCONCLUSIVE"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "10-revocation-evidence-missing",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json"
+    ],
+    "authorized_execution": "not_established",
+    "dimensions": {
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "verdict": "INCONCLUSIVE"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "14-revoked-before-acceptance",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "not_established",
+    "dimensions": {
+     "evaluation_time_validity": "not_established",
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "note": "the authority records the withdrawal, and nothing in this case says when the receiver applied it: the ordering question is open, so the answer is INCONCLUSIVE rather than FAIL (see interop/revocation-application/ for the same evidence plus the receiver's own record)",
+    "verdict": "INCONCLUSIVE"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "29-revocation-after-issuance",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state.json"
+    ],
+    "authorized_execution": "not_established",
+    "dimensions": {
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "note": "the authority records the withdrawal, and nothing in this case says when the receiver applied it: the ordering question is open, so the answer is INCONCLUSIVE rather than FAIL (see interop/revocation-application/ for the same evidence plus the receiver's own record)",
+    "verdict": "INCONCLUSIVE"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "5. Revocation and applied-at ordering",
+   "case": "31-two-statements-latest-wins",
+   "expected": {
+    "args": [
+     "--require-authorized-execution",
+     "--signer-key-id",
+     "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+     "--keyring",
+     "keyring.json",
+     "--policy-file",
+     "policy.json",
+     "--admission",
+     "admission.json",
+     "--authority-state",
+     "authority-state-0.json",
+     "--authority-state",
+     "authority-state-1.json"
+    ],
+    "authorized_execution": "not_established",
+    "dimensions": {
+     "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "note": "the authority records the withdrawal, and nothing in this case says when the receiver applied it: the ordering question is open, so the answer is INCONCLUSIVE rather than FAIL (see interop/revocation-application/ for the same evidence plus the receiver's own record)",
+    "verdict": "INCONCLUSIVE"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v7",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "established",
+      "authorization_decision": "established",
+      "capability_validity": "established",
+      "delegation_validity": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "established",
+      "observed_execution_effect": "established",
+      "policy_compliance": "established",
+      "receipt_integrity": "established",
+      "receiver_admission": "not_established",
+      "revocation_status": "not_established",
+      "signature_validity": "established",
+      "signer_identity": "established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "allow-clean-with-response",
+   "expected": {
+    "authority_verdict": "PASS",
+    "exit": 0,
+    "final_verdict": "PASS",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/allow-clean.json",
+    "status_evidence": "receipts/status-response-allow.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the status source's own signed answer agrees with the receipt on the digest, the source, the version and the subject"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "PASS",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 0,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "PASS"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "allow-clean-response-required-absent",
+   "expected": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+     "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/allow-clean.json",
+    "require_status_evidence": true,
+    "why": "requiring the source's signature and not having it leaves the authority question unanswered, not answered favourably"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "allow-clean-tampered-response",
+   "expected": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/allow-clean.json",
+    "status_evidence": "receipts/status-response-tampered.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "an answer edited after signing is not the source's statement, whatever it now says"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "allow-clean-wrong-source",
+   "expected": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/allow-clean.json",
+    "status_evidence": "receipts/status-response-allow.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:other:authority",
+    "why": "a correctly signed answer from a source this receiver does not accept is still the wrong witness"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "allow-response-stale",
+   "expected": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+     "STALE"
+    ],
+    "receipt": "receipts/allow-response-stale.json",
+    "status_evidence": "receipts/status-response-stale.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the receipt's own read is fresh and the signed answer behind it was observed 3605s earlier: consistent bytes, an answer that does not describe the instant"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "STALE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "STALE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "allow-response-unbound",
+   "expected": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+     "NOT_EVALUABLE"
+    ],
+    "receipt": "receipts/allow-response-unbound.json",
+    "status_evidence": "receipts/status-response-allow.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the receipt binds an empty response_digest, so a correctly signed answer cannot be shown to be the one relied on"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "not_established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "not_established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "allow-response-wrong-subject",
+   "expected": {
+    "authority_verdict": "FAIL",
+    "exit": 1,
+    "final_verdict": "FAIL",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [],
+    "receipt": "receipts/allow-response-wrong-subject.json",
+    "status_evidence": "receipts/status-response-other-subject.json",
+    "status_key": "keys/REGISTRY.pub",
+    "status_source": "registry:example-lab:authority",
+    "why": "the answer is correctly signed, correctly sourced and bound by digest, and it is about a different receipt: the witness settles another question"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "FAIL",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 1,
+     "integrity": "PASS",
+     "reasons": [],
+     "verdict": "FAIL"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "allow-stale-status",
+   "expected": {
+    "authority_verdict": "INCONCLUSIVE",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "key": "keys/ISSUER.pub",
+    "reasons": [
+     "STALE"
+    ],
+    "receipt": "receipts/allow-stale-status.json",
+    "why": "the read is 3605s older than the decision, beyond the 300s window: a readable answer that does not describe the instant asked about"
+   },
+   "python": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "STALE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "review",
+   "typescript": {
+    "layers": {
+     "anchor": null,
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": null,
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "STALE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "7. Status evidence provenance",
+   "case": "missing-source-version",
+   "expected": {
+    "anchor_verdict": "PASS",
+    "authority_verdict": "INCONCLUSIVE",
+    "clearing_verdict": "PASS",
+    "exit": 2,
+    "final_verdict": "INCONCLUSIVE",
+    "integrity_verdict": "PASS",
+    "mode": "high-assurance",
+    "receipt": "receipts/receipt-v3-no-source-version.json",
+    "trust_store": "policy/trust-store.json"
+   },
+   "python": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   },
+   "suite": "v3",
+   "typescript": {
+    "layers": {
+     "anchor": "PASS",
+     "authority": "INCONCLUSIVE",
+     "authorization_status": "not_established",
+     "authorized_execution": "not_established",
+     "clearing": "PASS",
+     "dimensions": {
+      "authority_validity": "not_established",
+      "authorization_decision": "established",
+      "evaluation_time_validity": "not_established",
+      "expected_effect_match": "not_established",
+      "observed_execution_effect": "established",
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established"
+     },
+     "exit": 2,
+     "integrity": "PASS",
+     "reasons": [
+      "NOT_EVALUABLE"
+     ],
+     "verdict": "INCONCLUSIVE"
+    },
+    "problems": []
+   }
+  },
+  {
+   "area": "6. Receiver governance and HOLD",
+   "case": "reference-matrix",
+   "receiver": {
+    "area": "6. Receiver governance and HOLD",
+    "problems": [],
+    "rows": 10
+   },
+   "suite": "receiver"
+  }
+ ],
+ "repository": "/workspace/project"
+}
