@@ -241,14 +241,14 @@ def main() -> int:
             "key": "keys/VICTIM.pub",
             "args": [],
             "integrity_verdict": "INCONCLUSIVE",
-            "authority_verdict": "PASS",
+            "authority_verdict": "NOT APPLICABLE",
             "final_verdict": "INCONCLUSIVE",
             "exit": 2,
             "reasons": ["NOT_EVALUABLE"],
             "authority_applicable": False,
             "signer_identity": "not_established",
             "authorization_status": "not_established",
-            "why": "the receipt asserts claimed_verdict PASS in a signed member and presents no sealed observation and no authority object: the assertion is never read, the authority layer is not applicable, and the overall answer is INCONCLUSIVE rather than the PASS the receipt asked for",
+            "why": "the receipt asserts claimed_verdict PASS in a signed member and presents no sealed observation and no authority object: the assertion is never read, the authority layer reports NOT APPLICABLE because nothing asked it anything, and the overall answer is INCONCLUSIVE rather than the PASS the receipt asked for",
         },
     }
     (HERE / "cases.json").write_text(json.dumps(cases, indent=2, sort_keys=True) + "\n")

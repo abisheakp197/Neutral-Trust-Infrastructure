@@ -39,6 +39,10 @@ Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
   https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/technical-evaluation-guide.md
 - Adoption playbook (seven stages, evidence required at each):
   https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/adoption-playbook.md
+- Evaluation package (one pinned commit, commands, expected results, stated scope):
+  https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/evaluation-package.md
+- Adopter readiness, one page (what is ready, what is not, what a day buys):
+  https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/adopter-readiness.md
 
 ## Protocol
 
@@ -51,6 +55,12 @@ Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
 
 ## Verification
 
+- Verification patterns, four arrangements from self-check to anchored evidence:
+  https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/verification-patterns.md
+- Authority model: the layers, the five layer words, and what an authority answer rests on:
+  https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/architecture-authority-model.md
+- Implementation status (revision 1), with the command that checks each claim:
+  https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/implementation-status-revision-1.md
 - Verifier on PyPI (0.5.1; source here is 0.6.0): https://pypi.org/project/nti-conformance/
 - Verifier source: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/packages/nti-conformance
 - Receiver-side layers and three domains: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/packages/nti-three-domain
@@ -73,6 +83,13 @@ Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
 - Issue 161 (expected-payload check): implemented as `--expected-payload-hash` in source 0.6.0, not
   present in the published 0.5.1 wheel: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/issues/161
 - No independent implementation of the `/4` shape and no external integration completed
+- Selective disclosure is not implemented; the design constraint and the open questions for
+  revision 2 are in https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/nti-spec-revision-2-plan.md
+  (implementation) and https://github.com/abisheakp197/nti-spec/blob/main/docs/revision-2/README.md
+  (specification repository)
+- The default authority answer is `issuer_account`: root-bound and unedited, still the issuer's
+  account of what a status source said. A receiver that needs the source's own signature must ask
+  for it (`--require-status-evidence`, or `status_evidence.require_source_signature` in its policy)
 
 ## Boundary
 
@@ -80,3 +97,5 @@ Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
 - Adopters, integrations, evaluations, reproductions, participation and registrations, kept apart:
   https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/ADOPTERS.md
 - Implementation status, per subsystem: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/IMPLEMENTATION_STATUS.md
+- What a receipt exposes, and what retention means: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/adoption-and-privacy.md
+- Invariants, each with the test that fails when it stops holding: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/invariants.md

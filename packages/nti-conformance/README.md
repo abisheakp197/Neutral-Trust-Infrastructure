@@ -84,10 +84,18 @@ signed by a key its own root does not name -- there the bytes fail and the statu
 questions were never put. The anchor and clearing layers have their own
 documented vocabularies and do not contribute codes.
 
-Ask the other question and the answer is `PASS`: a receipt that carries no status
-block at all asks this layer nothing. That is `authority_applicable: false` with
-`authority_evaluated: false` — nothing was skipped, so nothing is missing. The
-JSON report carries both flags, and the profile decides which one applies.
+Ask the other question and the answer is `NOT APPLICABLE`: a receipt that carries
+no status block at all asks this layer nothing. That is `authority_applicable:
+false` with `authority_evaluated: false` — nothing was skipped, so nothing is
+missing, and `PASS` would have claimed an answer to a question nobody put. It
+ranks with `PASS` in the overall verdict, so the receipt's own answer does not
+change. The JSON report carries both flags, and the profile decides which applies.
+
+`authority_evidence` says what the authority answer rests on: `issuer_account`
+(the receipt's own root-bound status fields), `status_source` (a supplied status
+response that verified and bound to this receipt), `unverified_status_source`, or
+`absent`. It is `null` when the layer was not applicable or never reached. The
+verdict says whether the answer held; this says who gave it.
 
 A layer field (`integrity_verdict`, `authority_verdict`, `anchor_verdict`,
 `clearing_verdict`) can carry that fourth value, so a report written against the

@@ -127,6 +127,22 @@ The verifier answers integrity, authority and — only in `--mode high-assurance
 `--trust-store`/`--anchor-state` — anchor and clearing. It cannot judge whether *you* accept the
 issuer; that is the receiver's layer.
 
+Two report fields decide how far you may read a `PASS`:
+
+- `authority_evidence` — `issuer_account` means the authority answer rests on the receipt's own
+  root-bound status fields, which are the issuer's account of what a status source said;
+  `status_source` means a supplied `nti.status-response/1` verified and bound to this receipt.
+  Supply one with `--status-evidence`/`--status-evidence-key`/`--status-source`, or require it with
+  `--require-status-evidence`.
+- `layers[*].verdict: NOT APPLICABLE` — the receipt asks that layer nothing. Nothing was skipped, and
+  `PASS` there would claim an answer nobody asked for.
+
+If your receiver cannot treat the producer as a reliable narrator of its own authority state, set
+`status_evidence.require_source_signature: true` in the policy you pass to
+`nti_conformance.reliance.decide`. An acceptance that would rest on `issuer_account` becomes a
+bounded `HOLD` with `reliance.reason: status_source_signature_required`; a `FAIL` is still refused.
+[`docs/verification-patterns.md`](verification-patterns.md) puts the four arrangements side by side.
+
 ## 5. Required trust configuration
 
 The receiver writes one document. It is the entire security posture of the verification, so it

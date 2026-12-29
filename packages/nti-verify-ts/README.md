@@ -71,7 +71,9 @@ ask" from "I asked and cannot tell".
 A definite contradiction in the authority material still fails, so a receipt that
 says two incompatible things is refused even when its bytes also fail. A receipt
 that carries no status block asks this layer nothing at all, so `authority` stays
-`PASS` there: `authority_applicable` is `false` and nothing was skipped.
+`NOT APPLICABLE` there: `authority_applicable` is `false`, nothing was skipped,
+and `PASS` would claim an answer to a question the receipt never put. It ranks
+with `PASS` in the overall verdict.
 
 The status block inside a receipt is the issuer's account of what a registry
 said. Pass the registry's own signed answer to be checked against it instead:

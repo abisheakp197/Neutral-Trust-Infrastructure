@@ -1,5 +1,11 @@
 # Neutral Trust Infrastructure — Implementation Status
 
+> Scope: this file grades *subsystems of the composed stack* (`REAL`, `PARTIAL`,
+> `PLACEHOLDER`, absent). For the verifier and receiver layer specifically, the
+> current statement with reproduction commands is
+> [`docs/implementation-status-revision-1.md`](docs/implementation-status-revision-1.md);
+> where the two disagree, that file and the tests it names are the authority.
+
 This document is the engineering source of truth for the current
 implementation state of Universal Trust Layer.
 

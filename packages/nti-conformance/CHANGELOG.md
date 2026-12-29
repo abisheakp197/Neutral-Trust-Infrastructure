@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+Two corrections reported by an independent baseline evaluation, plus the
+`authority_evidence` field that answers the second half of the first one:
+
+- **An unasked authority layer no longer reports `PASS`.** A receipt that poses no status question
+  reported `authority_verdict: PASS` with `authority_applicable: false` and
+  `authority_evaluated: false`, which reads as "the authority question was answered favourably".
+  It now reports `NOT APPLICABLE`, a layer word ranked with `PASS` in the overall aggregation, so
+  no published overall verdict or exit code changes. A layer that was asked and not answered stays
+  `NOT EVALUATED`; an answered layer is `PASS`, `FAIL` or `INCONCLUSIVE`. The one published case
+  whose report changes is the sealed vector `self-declared-pass`, and its expected matrix, parity
+  snapshot and fixture manifest are updated with it.
+- **The report names what an authority answer rests on.** `authority_evidence` is
+  `issuer_account` (the receipt's own root-bound status fields), `status_source` (a supplied
+  `nti.status-response/1` that verified and bound to this receipt), `unverified_status_source`, or
+  `absent` (required and not supplied); `null` when the layer was not applicable or never reached.
+  Requiring the source's own signature stays a receiver decision and is not the default, because
+  making it the default would move every published base-receipt `PASS` to `INCONCLUSIVE`. A receiver
+  can now say so in policy: `status_evidence: {"require_source_signature": true}` turns an
+  `ACCEPT_EVIDENCE_ONLY` over `issuer_account` into a bounded `HOLD` with
+  `reliance.reason: "status_source_signature_required"`. A `FAIL` is still refused.
+
 Four answers that were not true of the evidence:
 
 - **A layer that never ran no longer reports `PASS`.** When an integrity check fails, the receipt's
@@ -13,8 +34,10 @@ Four answers that were not true of the evidence:
   `NOT EVALUATED` ranks above `PASS` and below `INCONCLUSIVE` when the layers combine, so a receipt
   can never read `PASS` while one of its layers went unasked. A receipt that poses no status question
   at all — a `/3` receipt with no observation block and no `--status-evidence` — is a different case:
-  `authority_applicable` is `false`, nothing was skipped, and the layer still reads `PASS`. The report
-  carries both flags so a reader can tell the two apart.
+  `authority_applicable` is `false`, nothing was skipped, and the layer reads `NOT APPLICABLE`. It
+  ranks with `PASS` when the layers combine, so the receipt's own answer is unchanged; the word says
+  what happened instead of reporting an answer nobody asked for. The report carries both flags so a
+  reader can tell the three cases apart.
 - **The effective revocation time decides, not the label.** `decision: Allow` with a status carrying
   `revoked_at` at or before `issued_at` is a failure whatever `reason_code` says, and the single
   message the verifier prints says so. Previously only `reason_code: "revoked"` was compared, so an

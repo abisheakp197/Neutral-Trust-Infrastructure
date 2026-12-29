@@ -185,13 +185,16 @@ Read it in this order:
    questions could be put.
 3. `layers[*].verdict` — which layer refused. `integrity`/`authority` came from `nti-conformance`;
    the rest are receiver-side. `NOT EVALUATED` means the layer's questions were never put, because a
-   layer above it refused the document. That is a layer state, not a fourth verdict: it makes the
-   overall answer `INCONCLUSIVE`, so a receipt never reads `PASS` while one of its layers went
+   layer above it refused the document. `NOT APPLICABLE` means the receipt asks that layer nothing at
+   all: nothing was skipped, and `PASS` there would claim an answer nobody asked for. Both are layer
+   states, not a fourth verdict: `NOT EVALUATED` makes the overall answer `INCONCLUSIVE`, while
+   `NOT APPLICABLE` ranks with `PASS`, so a receipt never reads `PASS` while one of its layers went
    unasked.
 4. `layers[*].reasons` — the sentences that name what was wrong in that layer, with the digests
    involved. At the top of the report `reasons` holds codes; inside a layer it holds sentences.
-   Four vocabularies are kept apart: the overall verdict (three words), the layer state (four,
-   including `NOT EVALUATED` for a layer that was never asked), the `/7` dimension state
+   Four vocabularies are kept apart: the overall verdict (three words), the layer state (five,
+   including `NOT EVALUATED` for a layer that was never asked and `NOT APPLICABLE` for one the
+   receipt does not engage), the `/7` dimension state
    (`established`/`contradicted`/`not_established`/`not_applicable`) and the reason code (two).
    Collapsing any two of them is how a refusal turns into a pass; see
    [../README.md](../README.md) §7.
@@ -200,8 +203,19 @@ Read it in this order:
    tool does not decide what your application does next.
 
 With the verifier alone: `nti-conformance --receipt r.json --public-key k.pub --json`, which reports
-`integrity_verdict`, `authority_verdict`, their reasons, `final_verdict`, `reasons` and
-`claims.authorized_execution`.
+`integrity_verdict`, `authority_verdict`, their reasons, `final_verdict`, `reasons`,
+`authority_evidence` and `claims.authorized_execution`.
+
+`authority_evidence` says what an authority answer rests on, which matters more than the verdict when
+you are deciding what to rely on: `issuer_account` (the receipt's own root-bound status fields),
+`status_source` (a supplied `nti.status-response/1` that verified and bound to this receipt),
+`unverified_status_source`, `absent`, or `null` when the layer was not applicable or never reached.
+A `PASS` over `issuer_account` is unedited and consistent, and it is still the issuer's account of
+what a status source said. A receiver that needs the source's own word sets
+`status_evidence: {"require_source_signature": true}` in its `nti.receiver.policy/1`, which turns an
+acceptance over `issuer_account` into a bounded `HOLD` with
+`reliance.reason: "status_source_signature_required"`. The design reasoning, and the alternative of
+making it the default, is in [nti-spec-revision-2-plan.md](nti-spec-revision-2-plan.md) §3.
 
 Two more fields answer the question a `PASS` does not: `claims.dimensions.signer_identity.state` is
 `established`, `contradicted` or `not_established` for the key you pinned with

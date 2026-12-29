@@ -128,6 +128,12 @@ PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
 # never an overall verdict -- an applicable layer that was not evaluated makes
 # the evidence INCONCLUSIVE with the reason NOT_EVALUABLE below.
 NOT_EVALUATED = "NOT EVALUATED"
+# A receipt that poses no question to a layer has not passed it either. Saying
+# PASS there is the mistake this word exists to prevent: a base /4 receipt with
+# no observation block asks nothing about authority, and "PASS" reads as an
+# answer. It is the layer's own third word for "nothing to answer", ranked with
+# PASS because it neither raises nor lowers the overall verdict.
+NOT_APPLICABLE = "NOT APPLICABLE"
 # Why the answer is not a clean PASS. NOT_EVALUABLE is "the evidence needed to
 # ask the question is absent or could not be bound to this receipt"; STALE is
 # "the evidence was read and does not describe the instant asked about". An
@@ -137,10 +143,25 @@ NOT_EVALUATED = "NOT EVALUATED"
 NOT_EVALUABLE = "NOT_EVALUABLE"
 STALE = "STALE"
 REASON_CODES = (NOT_EVALUABLE, STALE)
-LAYER_SEVERITY = {PASS: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
+# Where the authority layer's answer came from, re-exported so a caller that
+# reads the report can name the values without a second import. The definitions
+# live in `status_evidence` because the receiver policy reads the same words.
+EVIDENCE_STATUS_SOURCE = status_evidence.EVIDENCE_STATUS_SOURCE
+EVIDENCE_ISSUER_ACCOUNT = status_evidence.EVIDENCE_ISSUER_ACCOUNT
+EVIDENCE_UNVERIFIED_SOURCE = status_evidence.EVIDENCE_UNVERIFIED_SOURCE
+EVIDENCE_ABSENT = status_evidence.EVIDENCE_ABSENT
+AUTHORITY_EVIDENCE = status_evidence.AUTHORITY_EVIDENCE
+LAYER_SEVERITY = {PASS: 0, NOT_APPLICABLE: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
 # Layer states collapse into the three overall verdicts here, in one place, so
-# no path can return a fourth overall word by accident.
-OVERALL_FROM_LAYER = {PASS: PASS, NOT_EVALUATED: INCONCLUSIVE, INCONCLUSIVE: INCONCLUSIVE, FAIL: FAIL}
+# no path can return a fourth overall word by accident. NOT APPLICABLE collapses
+# to PASS because a layer nobody asked about neither raises nor lowers the answer.
+OVERALL_FROM_LAYER = {
+    PASS: PASS,
+    NOT_APPLICABLE: PASS,
+    NOT_EVALUATED: INCONCLUSIVE,
+    INCONCLUSIVE: INCONCLUSIVE,
+    FAIL: FAIL,
+}
 SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
 
 EXIT_VERIFIED = 0
@@ -240,6 +261,14 @@ class Checks:
     # and not a missing one. A WIMSE profile or a /6 receipt does ask, whether or
     # not the block is present: its absence is the gap, not the question.
     authority_applicable: bool = False
+    # What the authority answer rests on: `status_source` when a supplied status
+    # response verified and bound to this receipt, `issuer_account` when the
+    # answer came from the receipt's own root-bound status fields, `absent` when
+    # a response was required and none arrived, `unverified_status_source` when
+    # one arrived and could not be tied to the receipt. None when the layer was
+    # not applicable or was never reached, so "no answer" and "an answer from
+    # nowhere" stay distinguishable.
+    authority_evidence: str | None = None
     # None means the layer is not part of this receipt's rule set. An empty list
     # means the layer was checked and found nothing, which is a different claim.
     anchor_failures: list[str] | None = None
@@ -285,7 +314,12 @@ class Checks:
         # With no contradiction found, a layer that was never put to its
         # questions has no answer -- not a favourable one. An integrity failure
         # stops here, and reporting PASS would claim the question was answered.
-        if self.authority_applicable and not self.authority_evaluated:
+        # A layer nobody asked about has no answer to give. Reporting PASS made
+        # an unasked question look answered, which is the one thing a reader
+        # cannot check from the receipt; NOT APPLICABLE says what happened.
+        if not self.authority_applicable:
+            return NOT_APPLICABLE
+        if not self.authority_evaluated:
             return NOT_EVALUATED
         return INCONCLUSIVE if self.authority_undecidable else PASS
 
@@ -907,6 +941,9 @@ def _status_response_findings(
         checks.authority_failures.extend(failures)
         checks.authority_undecidable.extend(undecidable)
         checks.stale_findings.extend(loaded.stale)
+        checks.authority_evidence = (
+            EVIDENCE_STATUS_SOURCE if loaded.verified else EVIDENCE_UNVERIFIED_SOURCE
+        )
         if loaded.verified:
             checks.notes.append(
                 f"status response verified: signed by {loaded.document.get('source_id')!r} under "
@@ -918,7 +955,10 @@ def _status_response_findings(
             "a signed status response was required and none was supplied: the authority question "
             "was answered, if at all, from the issuer's own account of what the source said"
         )
+        checks.authority_evidence = EVIDENCE_ABSENT
         return
+    if checks.authority_applicable and checks.authority_evaluated:
+        checks.authority_evidence = EVIDENCE_ISSUER_ACCOUNT
     if checks.authority == PASS:
         checks.notes.append(
             "authority PASS rests on status provenance the issuer wrote into the receipt. Those "
@@ -1263,6 +1303,7 @@ def report(
             "authority_verdict": checks.authority,
             "authority_evaluated": checks.authority_evaluated,
             "authority_applicable": checks.authority_applicable,
+            "authority_evidence": checks.authority_evidence,
             "final_verdict": final,
             "exit_code": EXIT_FOR[final],
             # Why the overall verdict came out as it did, as codes. Present even

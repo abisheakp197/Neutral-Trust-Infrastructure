@@ -36,7 +36,7 @@ be claiming an identity nobody checked.
 | `attacker-no-pin` | intact | `not_established` | PASS | 0 | a clean receipt by a different key holder: intact bytes say nothing about who wrote them |
 | `attacker-pinned` | intact | `contradicted` | FAIL | 1 | the signature is valid under the attacker's own key and it is not the pinned key |
 | `unsigned` | no signature | `not_established` | INCONCLUSIVE | 2 | nothing about the bytes is established |
-| `self-declared-pass` | intact | `not_established` | INCONCLUSIVE | 2 | the receipt asserts `claimed_verdict: "PASS"` about itself; the assertion is never read, and `authority_applicable` is `false` |
+| `self-declared-pass` | intact | `not_established` | INCONCLUSIVE | 2 | the receipt asserts `claimed_verdict: "PASS"` about itself; the assertion is never read, `authority_applicable` is `false`, and the layer reports `NOT APPLICABLE` rather than a `PASS` nobody asked for |
 
 Read `cases.json` for the exact layer verdicts, reason codes, and one paragraph
 per case on why the answer is the answer.

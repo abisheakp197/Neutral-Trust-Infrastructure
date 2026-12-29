@@ -38,6 +38,25 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
+# Where an authority answer came from. The verdict says whether the answer held;
+# this says what a receiver is entitled to conclude from it, and they are not the
+# same claim. `issuer_account` is the issuer's account of the status, bound into
+# the receipt root so it cannot be edited -- still the party under examination.
+# `status_source` is the source's own signed answer, verified against a key the
+# receiver pinned independently. A receiver that needs the second has to ask for
+# it (`--require-status-evidence`, or `status_evidence.require_source_signature`
+# in its policy); the default reports which one it got rather than choosing.
+EVIDENCE_STATUS_SOURCE = "status_source"
+EVIDENCE_ISSUER_ACCOUNT = "issuer_account"
+EVIDENCE_UNVERIFIED_SOURCE = "unverified_status_source"
+EVIDENCE_ABSENT = "absent"
+AUTHORITY_EVIDENCE = (
+    EVIDENCE_STATUS_SOURCE,
+    EVIDENCE_ISSUER_ACCOUNT,
+    EVIDENCE_UNVERIFIED_SOURCE,
+    EVIDENCE_ABSENT,
+)
+
 from .canonical import canonical_bytes, sha256_hex
 
 STATUS_RESPONSE_SCHEMA = "nti.status-response/1"

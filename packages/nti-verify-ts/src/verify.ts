@@ -42,12 +42,31 @@ export const INCONCLUSIVE = "INCONCLUSIVE";
 // is never an overall verdict: an applicable layer that was not evaluated makes
 // the evidence INCONCLUSIVE with the reason NOT_EVALUABLE.
 export const NOT_EVALUATED = "NOT EVALUATED";
+// A receipt that poses no question to a layer has not passed it either. A base
+// /4 receipt with no observation block asks nothing about authority, and "PASS"
+// there reads as an answer. Ranked with PASS: it neither raises nor lowers the
+// overall verdict.
+export const NOT_APPLICABLE = "NOT APPLICABLE";
 // Why an overall INCONCLUSIVE came out that way: the evidence needed is absent
 // or unbound (NOT_EVALUABLE), or it was read and does not describe the instant
 // asked about (STALE).
 export const NOT_EVALUABLE = "NOT_EVALUABLE";
 export const STALE = "STALE";
 export const REASON_CODES = [NOT_EVALUABLE, STALE];
+// Where the authority layer's answer came from. The verdict says whether the
+// answer held; this says what a receiver is entitled to conclude from it. A PASS
+// resting on `issuer_account` is the issuer's account of the status, bound into
+// the root so it cannot be edited, but not the status source's own word.
+export const EVIDENCE_STATUS_SOURCE = "status_source";
+export const EVIDENCE_ISSUER_ACCOUNT = "issuer_account";
+export const EVIDENCE_UNVERIFIED_SOURCE = "unverified_status_source";
+export const EVIDENCE_ABSENT = "absent";
+export const AUTHORITY_EVIDENCE = [
+  EVIDENCE_STATUS_SOURCE,
+  EVIDENCE_ISSUER_ACCOUNT,
+  EVIDENCE_UNVERIFIED_SOURCE,
+  EVIDENCE_ABSENT,
+];
 
 export const EXIT_VERIFIED = 0;
 export const EXIT_REJECTED = 1;
@@ -185,6 +204,12 @@ export class Checks {
   // or a status response the receiver supplied. A receipt that poses none leaves
   // this layer with nothing to answer, which is not the same as not answering.
   authorityApplicable = false;
+  // What the authority answer rests on: `status_source` when a supplied response
+  // verified and bound, `issuer_account` when it came from the receipt's own
+  // root-bound fields, `absent` when a response was required and none arrived,
+  // `unverified_status_source` when one arrived and could not be tied to the
+  // receipt. null when the layer was not applicable or never reached.
+  authorityEvidence: string | null = null;
   anchor: Layer | null = null;
   clearing: Layer | null = null;
   notes: string[] = [];
@@ -204,7 +229,10 @@ export class Checks {
     // layer could be reached. With no contradiction, an unreached layer has no
     // answer -- not a favourable one.
     if (this.authority.failures.length > 0) return FAIL;
-    if (this.authorityApplicable && !this.authorityEvaluated) return NOT_EVALUATED;
+    // A layer nobody asked about has no answer to give; "PASS" made an unasked
+    // question look answered.
+    if (!this.authorityApplicable) return NOT_APPLICABLE;
+    if (!this.authorityEvaluated) return NOT_EVALUATED;
     return this.authority.undecidable.length > 0 ? INCONCLUSIVE : PASS;
   }
   get anchorVerdict(): string | null {
@@ -252,10 +280,18 @@ export class Checks {
 
 // A layer that never ran outranks PASS when the question is what the receipt as a
 // whole establishes: an unasked question cannot be outvoted into a clean answer.
-const LAYER_SEVERITY: Record<string, number> = { [PASS]: 0, [NOT_EVALUATED]: 1, [INCONCLUSIVE]: 2, [FAIL]: 3 };
-// Layer states collapse into the three overall verdicts here, in one place.
+const LAYER_SEVERITY: Record<string, number> = {
+  [PASS]: 0,
+  [NOT_APPLICABLE]: 0,
+  [NOT_EVALUATED]: 1,
+  [INCONCLUSIVE]: 2,
+  [FAIL]: 3,
+};
+// Layer states collapse into the three overall verdicts here, in one place. NOT
+// APPLICABLE collapses to PASS: a layer nobody asked about changes nothing.
 const OVERALL_FROM_LAYER: Record<string, string> = {
   [PASS]: PASS,
+  [NOT_APPLICABLE]: PASS,
   [NOT_EVALUATED]: INCONCLUSIVE,
   [INCONCLUSIVE]: INCONCLUSIVE,
   [FAIL]: FAIL,
@@ -1168,6 +1204,7 @@ export interface Report {
   authority: string;
   authority_evaluated: boolean;
   authority_applicable: boolean;
+  authority_evidence: string | null;
   anchor: string | null;
   clearing: string | null;
   // Why the verdict came out as it did, as codes. Present even when empty, so a
@@ -1208,6 +1245,7 @@ function applyStatusResponse(checks: Checks, receipt: Obj, options: Options): vo
     checks.authority.failures.push(...findings.failures);
     checks.authority.undecidable.push(...findings.undecidable);
     checks.staleFindings.push(...findings.stale);
+    checks.authorityEvidence = loaded.verified ? EVIDENCE_STATUS_SOURCE : EVIDENCE_UNVERIFIED_SOURCE;
     if (loaded.verified && loaded.document !== null) {
       checks.notes.push(
         `status response verified: signed by ${JSON.stringify(loaded.document.source_id ?? null)} under ` +
@@ -1221,7 +1259,11 @@ function applyStatusResponse(checks: Checks, receipt: Obj, options: Options): vo
       "a signed status response was required and none was supplied: the authority question was " +
         "answered, if at all, from the issuer's own account of what the source said",
     );
+    checks.authorityEvidence = EVIDENCE_ABSENT;
     return;
+  }
+  if (checks.authorityApplicable && checks.authorityEvaluated) {
+    checks.authorityEvidence = EVIDENCE_ISSUER_ACCOUNT;
   }
   if (checks.authorityVerdict === PASS) {
     checks.notes.push(
@@ -1272,6 +1314,7 @@ export function verify(receiptText: string, publicKey: Uint8Array, options: Opti
     authority: checks.authorityVerdict,
     authority_evaluated: checks.authorityEvaluated,
     authority_applicable: checks.authorityApplicable,
+    authority_evidence: checks.authorityEvidence,
     anchor: checks.anchorVerdict,
     clearing: checks.clearingVerdict,
     reasons: checks.reasonCodes,

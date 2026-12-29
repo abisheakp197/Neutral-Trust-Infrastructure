@@ -112,10 +112,12 @@ a layer that was not reached, or an answer that could not be established, is
 `NOT EVALUATED` authority layer, and `unsigned` reports `INCONCLUSIVE` over the
 same.
 
-The opposite case is a receipt that asks the status questions and carries no
-status at all, such as `nti.receipt.pq/3`. Nothing was skipped there, so the layer
-reads `PASS` and the report says `authority_applicable: false`. Presence of that
-flag is how a reader tells "nothing was asked" from "the question went unasked".
+The opposite case is a receipt that carries no observation block and no profile
+that requires one, such as a bare `nti.receipt.pq/4` with no `observed_status`.
+Nothing was skipped there, so nothing was answered either: the layer reads
+`NOT APPLICABLE` and the report says `authority_applicable: false`. Presence of
+that flag, with the layer's own word, is how a reader tells "nothing was asked"
+from "the question went unasked" and from "the answer is a pass".
 
 ## Parity
 

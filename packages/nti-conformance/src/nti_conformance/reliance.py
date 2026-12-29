@@ -41,7 +41,7 @@ import re
 import stat
 from datetime import datetime, timedelta, timezone
 
-from . import authorization, jcs
+from . import authorization, jcs, status_evidence
 
 ACCEPT = "ACCEPT_EVIDENCE_ONLY"
 HOLD = "HOLD"
@@ -134,8 +134,17 @@ POLICY_MEMBERS = {
     "require_post_quantum",
     "evaluation",
     "hold",
+    "status_evidence",
     "extensions",
 }
+
+# `status_evidence` is how a receiver says what kind of status answer it needs.
+# The verifier reports what it got (`authority_evidence`); this is the policy
+# saying whether that is enough. It is not a verdict input: a receipt that fails
+# still fails, and a receipt that is intact but rests on the issuer's own account
+# is held rather than refused, because nothing about it is wrong -- something is
+# missing that this receiver requires.
+STATUS_EVIDENCE_MEMBERS = {"require_source_signature"}
 
 # The reference gate's own policy. An integrating receiver replaces every value
 # with one it can defend: a role it actually staffs, a condition it can check,
@@ -319,6 +328,19 @@ def policy_document(policy: dict | None) -> dict:
             raise ValueError(f"receiver policy hold carries unknown members: {sorted(unknown_hold)}")
         if hold.get("condition_check") is not None:
             _condition_check(hold["condition_check"])
+    if policy.get("status_evidence") is not None:
+        requirement = policy["status_evidence"]
+        if not isinstance(requirement, dict):
+            raise ValueError("receiver policy status_evidence must be an object when present")
+        unknown_status = set(requirement) - STATUS_EVIDENCE_MEMBERS
+        if unknown_status:
+            raise ValueError(
+                f"receiver policy status_evidence carries unknown members: {sorted(unknown_status)}"
+            )
+        if not isinstance(requirement.get("require_source_signature"), bool):
+            raise ValueError(
+                "receiver policy status_evidence.require_source_signature must be a boolean"
+            )
     if policy.get("trust_store") is not None and not isinstance(policy.get("trust_store"), dict):
         raise ValueError("receiver policy trust_store must be an object when present")
     return policy
@@ -466,6 +488,9 @@ def evidence_view(report: dict) -> dict:
         "reasons": list(report.get("reasons") or []),
         "integrity_verdict": report.get("integrity_verdict"),
         "authority_verdict": report.get("authority_verdict"),
+        # What the authority answer rests on. Copied, not judged: the policy below
+        # is where a receiver says whether `issuer_account` is enough for it.
+        "authority_evidence": report.get("authority_evidence"),
         "signer_identity": identity,
         "authorization_status": report.get("authorization_status"),
         "dimensions": states,
@@ -487,6 +512,12 @@ def disposition_from_evidence(report: dict) -> str:
     dimensions = (claims or {}).get("dimensions") or {}
     identity = (dimensions.get("signer_identity") or {}).get("state")
     return ACCEPT if identity == "established" else HOLD
+
+
+def _requires_source_signature(gate: dict) -> bool:
+    """Whether this receiver's policy asks for the status source's own signature."""
+    requirement = gate.get("status_evidence") or {}
+    return requirement.get("require_source_signature") is True
 
 
 def _reported_instant(report: dict) -> tuple[str | None, str | None]:
@@ -652,6 +683,24 @@ def decide(
         record["policy_extensions"] = {
             key: value.get("value") for key, value in extensions.items()
         }
+    if _requires_source_signature(gate) and base == ACCEPT:
+        if report.get("authority_evidence") != status_evidence.EVIDENCE_STATUS_SOURCE:
+            # ACCEPT_EVIDENCE_ONLY is a statement about the bytes and the pinned
+            # key. This receiver also asked for the status source's own answer,
+            # and the report says the answer came from somewhere else. That is a
+            # gap to be closed by the named owner, not a contradiction: HOLD.
+            record.update(
+                disposition=HOLD,
+                accepted=False,
+                reliance={
+                    "reason": "status_source_signature_required",
+                    "detail": (
+                        "the receiver policy requires the status source's own signed answer; this "
+                        f"report's authority answer rests on {report.get('authority_evidence')!r}"
+                    ),
+                },
+            )
+            base = HOLD
     if evaluation["instant"] is None and base != REFUSE:
         # Without the instant its policy selected, a receiver cannot reproduce
         # freshness or revocation later. It may still be non-acceptance, but it

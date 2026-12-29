@@ -28,6 +28,7 @@ import pytest
 
 from nti_conformance import cli
 from nti_conformance import reliance as receiver_policy
+from nti_conformance import status_evidence
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES_DIR = ROOT / "interop" / "uibc-eight"
@@ -1087,4 +1088,158 @@ def test_an_unknown_evaluation_member_is_refused():
     policy = gate_policy()
     policy["evaluation"]["wall_clock"] = True
     with pytest.raises(ValueError, match="evaluation carries unknown members"):
+        receiver_policy.policy_document(policy)
+
+
+# --- Where the authority answer came from, and whether that is enough -------
+#
+# Finding, from an independent baseline evaluation: a PASS on the authority
+# layer could rest on the issuer's own account of a status read and be read by a
+# receiver as if the status source had answered. The verdict is the same in both
+# cases; what differs is who said it. The report now names the provenance and the
+# receiver policy can require the source's own signature, so the requirement is
+# the receiver's decision instead of a guess about the verifier's default.
+
+PROVENANCE = status_evidence.AUTHORITY_EVIDENCE
+
+
+def review_report(name: str, *, pinned: bool = False) -> dict:
+    """The verifier's report for one review-2026-12 case, with its own arguments.
+
+    `pinned` names the signer key the receipt already carries, which is what a
+    receiver does when it knows whose evidence it asked for. Without it the
+    signer identity is `not_established` and every disposition is a hold, so a
+    test about what an acceptance rests on has to pin first.
+    """
+    case = json.loads((REVIEW / "cases.json").read_text(encoding="utf-8"))[name]
+    argv = ["--receipt", str(REVIEW / case["receipt"]), "--public-key", str(REVIEW / case["key"])]
+    if pinned:
+        receipt = json.loads((REVIEW / case["receipt"]).read_text(encoding="utf-8"))
+        argv += ["--signer-key-id", receipt["signing_key_id"]]
+    if case.get("status_evidence"):
+        argv += [
+            "--status-evidence",
+            str(REVIEW / case["status_evidence"]),
+            "--status-evidence-key",
+            str(REVIEW / case["status_key"]),
+            "--status-source",
+            case["status_source"],
+        ]
+    if case.get("require_status_evidence"):
+        argv.append("--require-status-evidence")
+    _, report = run_cli([*argv, "--json"])
+    return report, json.loads((REVIEW / case["receipt"]).read_text(encoding="utf-8"))
+
+
+def test_a_clean_receipt_reports_the_issuers_own_account():
+    """Nothing independent was supplied, and the report says so instead of implying otherwise."""
+    report, _ = review_report("allow-clean")
+    assert report["authority_verdict"] == "PASS"
+    assert report["authority_evidence"] == status_evidence.EVIDENCE_ISSUER_ACCOUNT
+    assert report["authority_evidence"] in PROVENANCE
+
+
+def test_a_verified_status_response_reports_the_source():
+    report, _ = review_report("allow-clean-with-response")
+    assert report["authority_verdict"] == "PASS"
+    assert report["authority_evidence"] == status_evidence.EVIDENCE_STATUS_SOURCE
+
+
+def test_a_tampered_status_response_is_not_reported_as_the_source():
+    """The bytes of the answer do not verify, so it cannot stand for the source's word."""
+    report, _ = review_report("allow-clean-tampered-response")
+    assert report["final_verdict"] == "FAIL"
+    assert report["authority_evidence"] == status_evidence.EVIDENCE_UNVERIFIED_SOURCE
+
+
+def test_a_required_but_absent_response_reports_absent():
+    """The layer was asked and could not answer: INCONCLUSIVE, and the answer is missing."""
+    report, _ = review_report("allow-clean-response-required-absent")
+    assert report["authority_verdict"] == cli.INCONCLUSIVE
+    assert report["authority_evidence"] == status_evidence.EVIDENCE_ABSENT
+    assert report["final_verdict"] == cli.INCONCLUSIVE
+
+
+def test_a_stale_status_answer_keeps_its_provenance_and_its_reason():
+    """A read that does not describe the instant is still a read the source signed."""
+    report, _ = review_report("allow-response-stale")
+    assert report["final_verdict"] == "INCONCLUSIVE"
+    assert report["authority_evidence"] == status_evidence.EVIDENCE_STATUS_SOURCE
+    assert report["reasons"] == [cli.STALE]
+
+
+def test_a_layer_that_was_not_reached_names_no_provenance():
+    """No answer, so no source for it: `None`, not a default that hides the gap."""
+    report, _ = evidence("edited-after-sealing")
+    assert report["authority_verdict"] == cli.NOT_EVALUATED
+    assert report["authority_evidence"] is None
+
+
+def test_a_layer_that_was_not_asked_names_no_provenance():
+    report, _ = evidence("self-declared-pass")
+    assert report["authority_verdict"] == cli.NOT_APPLICABLE
+    assert report["authority_evidence"] is None
+
+
+def _policy_requiring_source_signature() -> dict:
+    policy = gate_policy()
+    policy["status_evidence"] = {"require_source_signature": True}
+    return policy
+
+
+def _decide_with(report: dict, receipt: dict, policy: dict) -> dict:
+    return receiver_policy.decide(
+        report,
+        receipt,
+        policy=policy,
+        observed_at=NOW,
+        decided_at=NOW,
+        case="provenance",
+    )
+
+
+def test_a_receiver_that_requires_the_source_signature_holds_the_issuers_account():
+    report, receipt = review_report("allow-clean", pinned=True)
+    assert report["final_verdict"] == "PASS"
+    record = _decide_with(report, receipt, _policy_requiring_source_signature())
+    assert record["evidence"]["authority_evidence"] == status_evidence.EVIDENCE_ISSUER_ACCOUNT
+    assert record["disposition"] == receiver_policy.HOLD
+    assert record["accepted"] is False
+    assert record["reliance"]["reason"] == "status_source_signature_required"
+    assert record["hold"]["state"] == receiver_policy.OPEN
+
+
+def test_the_same_receiver_accepts_when_the_source_answered():
+    report, receipt = review_report("allow-clean-with-response", pinned=True)
+    record = _decide_with(report, receipt, _policy_requiring_source_signature())
+    assert record["evidence"]["authority_evidence"] == status_evidence.EVIDENCE_STATUS_SOURCE
+    assert record["disposition"] == receiver_policy.ACCEPT
+    assert record["accepted"] is True
+    assert "reliance" not in record
+
+
+def test_a_receiver_that_does_not_require_it_is_unaffected():
+    """The opt-out is the default: no policy member, no extra condition."""
+    report, receipt = review_report("allow-clean", pinned=True)
+    record = _decide_with(report, receipt, gate_policy())
+    assert record["evidence"]["authority_evidence"] == status_evidence.EVIDENCE_ISSUER_ACCOUNT
+    assert record.get("reliance") is None
+
+
+def test_a_failing_receipt_is_still_refused_by_a_requiring_receiver():
+    """The requirement never softens a refusal into a hold."""
+    report, receipt = review_report("allow-clean-tampered-response")
+    record = _decide_with(report, receipt, _policy_requiring_source_signature())
+    assert record["disposition"] == receiver_policy.REFUSE
+    assert record["accepted"] is False
+
+
+def test_the_status_evidence_policy_member_is_closed():
+    policy = _policy_requiring_source_signature()
+    policy["status_evidence"]["accept_anything"] = True
+    with pytest.raises(ValueError, match="status_evidence carries unknown members"):
+        receiver_policy.policy_document(policy)
+    policy = gate_policy()
+    policy["status_evidence"] = {"require_source_signature": "yes"}
+    with pytest.raises(ValueError, match="require_source_signature must be a boolean"):
         receiver_policy.policy_document(policy)

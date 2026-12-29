@@ -9,6 +9,7 @@ runner records the commit and working-tree state it saw, not who ran it.
 
 | Check | What it establishes |
 | :--- | :--- |
+| recorded pin | whether the checked-out commit is the one `PIN.json` names, or how far past it you are |
 | fixture manifests | every file covered by an `interop/**/MANIFEST.sha256` still hashes to its pinned value |
 | sealed UIBC vectors | the eight sealed cases return the verdict and reason they pin |
 | review vectors | the twenty-one review cases return the verdict and reason they pin |
@@ -26,8 +27,11 @@ evidence verdicts only.
 
 ## Pinned environment
 
-Use the commit your evaluation names. The runner prints the commit it actually
-read. Do not use `main` as a moving pin.
+Use the commit your evaluation names. `PIN.json` records the commit an external
+evaluation should check out, and the runner prints both that commit and the one it
+actually read, so a stale pin is visible rather than silent. Evaluating a later
+`main` is legitimate; report the commit you used. Do not use `main` as a moving pin
+without saying so.
 
 Tested environment for this review:
 

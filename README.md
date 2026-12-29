@@ -259,7 +259,7 @@ Common outcomes, all reproducible in this repository:
 | `NOT EVALUATED` on `authority` | an earlier layer refused the document, so the status questions were never put |
 | `INCONCLUSIVE` with `reasons: ["STALE"]` | the status read is outside the freshness window: ask the source again |
 | `INCONCLUSIVE` with `reasons: ["NOT_EVALUABLE"]` | nothing to read, or nothing bound to this receipt: supply the evidence |
-| `PASS` on `authority` with `authority_applicable: false` | the receipt asks no status question at all, so nothing was skipped |
+| `NOT APPLICABLE` on `authority` | the receipt asks no status question at all, so nothing was skipped; `PASS` would claim an answer nobody asked for |
 | exit `65` | the bundle or receipt could not be parsed; not an adjudication |
 
 ## 8. Security and trust boundaries
@@ -462,6 +462,14 @@ lists the six categories and the evidence behind each.
    working tarball.
 10. **The specification is a draft** (`1.0.0-draft`) under public discussion in the W3C AI Agent
     Protocol Community Group. It is not ratified by any standards body.
+11. **Selective disclosure is not implemented.** A receipt cannot be stripped down while keeping a
+    verifiable binding to what was removed. The design constraint is written down in
+    [the revision-2 plan](docs/nti-spec-revision-2-plan.md) §5 so it is not improvised later.
+12. **The default authority answer rests on the issuer's own account.** A base receipt's status fields
+    are root-bound and cannot be edited, but they are still the issuer's statement about what a status
+    source said. The report names this (`authority_evidence: issuer_account`); a receiver that needs
+    the source's own signature must ask for it (`--require-status-evidence`, or
+    `status_evidence.require_source_signature` in its policy).
 
 Gaps, per domain and per standard: [docs/three-domain-conformance-mapping.md](docs/three-domain-conformance-mapping.md).
 
@@ -470,6 +478,15 @@ Gaps, per domain and per standard: [docs/three-domain-conformance-mapping.md](do
 | Document | What it is |
 | :--- | :--- |
 | [First integration kit](docs/first-integration-kit.md) | **Start here.** Install, run, integrate, verify — one exercise, expected outputs, troubleshooting |
+| [Implementation status (revision 1)](docs/implementation-status-revision-1.md) | What is implemented, what is not, and the command that checks the statement |
+| [Authority model](docs/architecture-authority-model.md) | The layers, the five layer words, where each answer comes from, and where the verifier stops |
+| [Invariants](docs/invariants.md) | Properties that must hold after any change, each with the test that fails when it does not |
+| [Verification patterns](docs/verification-patterns.md) | Four patterns from self-verification to anchored evidence, with what each establishes |
+| [Adopter readiness](docs/adopter-readiness.md) | One page: what is ready, what is not, what a day buys |
+| [Organisation guide](docs/organization-adopter-guide.md) | For an architect deciding whether NTI fits a workflow they already have |
+| [Adoption and privacy](docs/adoption-and-privacy.md) | What a receipt exposes, what retention means, and what NTI does not protect |
+| [Evaluation package](docs/evaluation-package.md) | The pinned package an external evaluator can run without contacting the maintainer |
+| [Specification revision 2 plan](docs/nti-spec-revision-2-plan.md) | Open findings, the authority evidence model, the six status states, and the questions for the spec maintainers |
 | [Integration and evaluation guide](docs/integration-and-evaluation.md) | What your application provides, what NTI returns, trust configuration, replay, storage, limits |
 | [Technical evaluation guide](docs/technical-evaluation-guide.md) | How an external team evaluates this repository and reports results |
 | [Evaluator runner](tools/evaluator/README.md) | One command for manifests, fixtures, receiver decisions, attestation and reproduction |

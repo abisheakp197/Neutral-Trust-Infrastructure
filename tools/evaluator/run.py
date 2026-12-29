@@ -79,6 +79,33 @@ def git_state() -> dict:
     }
 
 
+def pin_check(state: dict) -> dict:
+    path = ROOT / "tools" / "evaluator" / "PIN.json"
+    pin = None
+    if path.is_file():
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            record = {}
+        tag = record.get("tag")
+        if tag:
+            resolved = command(["git", "rev-parse", f"{tag}^{{commit}}"])
+            pin = resolved["stdout"].strip() if resolved["exit"] == 0 else f"tag {tag} (unresolved)"
+        else:
+            pin = record.get("commit")
+    head = state.get("commit")
+    if pin in (None, "PENDING"):
+        note = "no pin recorded; the commit printed above is what was read"
+        ok = True
+    elif pin == head:
+        note = "the checked-out commit is the pinned commit"
+        ok = True
+    else:
+        note = f"evaluating {head}, pinned {pin}: results describe the tree as it is, not the pin"
+        ok = True
+    return {"name": "pin:commit", "ok": ok, "exit": 0, "pin": pin, "head": head, "detail": note}
+
+
 def verify_manifest(manifest: Path) -> dict:
     errors = []
     entries = 0
@@ -366,6 +393,10 @@ def main(argv: list[str] | None = None) -> int:
         out_dir = Path(directory)
 
         checks.extend(manifest_checks())
+        state = git_state()
+        pin = pin_check(state)
+        print(f"[{'ok' if pin['ok'] else 'FAIL'}] {pin['name']}: {pin['detail']}")
+        checks.append(pin)
 
         for name in ("interop/uibc-eight/verify_cases.py", "interop/review-2026-12/verify_cases.py"):
             result = command([sys.executable, str(ROOT / name)])

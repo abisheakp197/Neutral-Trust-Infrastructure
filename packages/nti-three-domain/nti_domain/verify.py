@@ -44,12 +44,23 @@ PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
 # A layer state, never an overall verdict: a layer that was not reached has no
 # answer, and an unasked question is not a favourable one.
 NOT_EVALUATED = "NOT EVALUATED"
+# A layer the receipt asks nothing of. "PASS" there would claim an answer to a
+# question nobody put, so the verifier says what happened instead.
+NOT_APPLICABLE = "NOT APPLICABLE"
 # Why an overall INCONCLUSIVE came out that way.
 NOT_EVALUABLE = "NOT_EVALUABLE"
 STALE = "STALE"
-LAYER_SEVERITY = {PASS: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
+# Ranked with PASS: a layer nobody asked about neither raises nor lowers the
+# worst answer.
+LAYER_SEVERITY = {PASS: 0, NOT_APPLICABLE: 0, NOT_EVALUATED: 1, INCONCLUSIVE: 2, FAIL: 3}
 # Layer states collapse into the three overall verdicts here, in one place.
-OVERALL_FROM_LAYER = {PASS: PASS, NOT_EVALUATED: INCONCLUSIVE, INCONCLUSIVE: INCONCLUSIVE, FAIL: FAIL}
+OVERALL_FROM_LAYER = {
+    PASS: PASS,
+    NOT_APPLICABLE: PASS,
+    NOT_EVALUATED: INCONCLUSIVE,
+    INCONCLUSIVE: INCONCLUSIVE,
+    FAIL: FAIL,
+}
 SEVERITY = {PASS: 0, INCONCLUSIVE: 1, FAIL: 2}
 REPORT_SCHEMA = "nti.three-domain.verdict/1"
 
