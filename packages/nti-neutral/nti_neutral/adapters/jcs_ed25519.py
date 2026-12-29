@@ -57,8 +57,11 @@ class Ed25519Adapter(Adapter):
             return Result(REJECT, ["payload is not an object"], "ed25519", False)
         message = _canonicalize(payload)
         if message is None:
+            # A missing canonicaliser is this verifier's gap, not a verdict on the
+            # document: `undecidable` would read as "the evidence does not settle
+            # it", which is a claim about the vector and not about us.
             return Result(
-                UNDECIDABLE,
+                UNSUPPORTED,
                 ["RFC 8785 canonicalisation is unavailable: install nti-conformance"],
                 "ed25519",
                 False,

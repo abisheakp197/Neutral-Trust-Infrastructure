@@ -89,7 +89,7 @@ def run(vectors, adapters=None):
         elif len(decided) < 2:
             why = "one verifier and no second opinion" if len(decided) == 1 else "no verifier was able to run"
             if missing:
-                why = f"{why} ({', '.join(missing)} not installed)"
+                why = f"{why} ({', '.join(missing)} could not run)"
             findings[GAP].append(
                 {"format": fmt, "vectors": count, "verifier": decided[0] if decided else None,
                  "missing": missing, "why": why}

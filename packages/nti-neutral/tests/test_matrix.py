@@ -132,3 +132,27 @@ class LiveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MissingDependencyTest(unittest.TestCase):
+    """A verifier that cannot run is a gap in the suite, not a bad vector.
+
+    The standalone CI job installs only what the repository contains, so the RFC
+    8785 canonicaliser is absent by design. Reporting `undecidable` there would
+    claim the vector was examined and did not settle, and the matrix would count
+    it as a mismatch against the documented answer.
+    """
+
+    def test_a_missing_canonicaliser_is_unsupported_not_undecidable(self):
+        from unittest import mock
+
+        from nti_neutral.adapters import jcs_ed25519
+
+        document = {"sig_alg": "Ed25519", "signature": "00" * 64, "payload": {"a": 1}}
+        # `None` in sys.modules makes the import raise, which is what an absent
+        # package does; patching only the submodule would still resolve through
+        # the parent package's already-imported attribute.
+        with mock.patch.dict(sys.modules, {"nti_conformance": None}):
+            result = jcs_ed25519.Ed25519Adapter().verify(document, {"keys": {}})
+        self.assertEqual(result.verdict, "unsupported")
+        self.assertIn("canonicalisation is unavailable", result.reasons[0])
