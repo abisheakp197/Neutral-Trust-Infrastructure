@@ -1,1 +1,3 @@
 the grant committed to one statement's hash, and the authority later published a revocation that cannot carry that hash. A statement that names this grant and is signed by the key the grant calls its authoriser is bound to it too, so the revocation is reachable. Without that second binding a revocation could never be observed after issuance
+
+The withdrawal is the authority's claim. Whether the receiver had applied it when it answered is a separate question, answered only by the receiver's own signed record (`nti.revocation.application/1`). Without that record the case is INCONCLUSIVE: interop/revocation-application/ pins the FAIL, PASS and INCONCLUSIVE answers on the same receipt.

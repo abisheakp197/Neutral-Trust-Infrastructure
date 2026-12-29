@@ -9,8 +9,9 @@
   "--authorizer-key",
   "authorizer.pub"
  ],
- "authorized_execution": "contradicted",
- "exit": 1,
- "verdict": "FAIL",
+ "authorized_execution": "not_established",
+ "exit": 2,
+ "note": "the authority records the withdrawal, and nothing in this case says when the receiver applied it: the ordering question is open, so the answer is INCONCLUSIVE rather than FAIL (see interop/revocation-application/ for the same evidence plus the receiver's own record)",
+ "verdict": "INCONCLUSIVE",
  "why": "revoked at 11:00, evaluated at 12:00, with the revocation signed by the authorizer"
 }

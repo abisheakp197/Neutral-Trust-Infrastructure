@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import grants
+from . import grants, revocation_applied
 from .canonical import canonical_bytes, sha256_hex
 
 ESTABLISHED = "established"
@@ -136,6 +136,11 @@ class Report:
     dimensions: tuple[str, ...] = DIMENSIONS
     admission: dict | None = None
     time: dict | None = None
+    # The verifier's own record of when it applied a revocation, and the order
+    # that record establishes against this report's instant. `None` means no
+    # record was supplied: the instant answers the authority's question and not
+    # the receiver's ordering question, and the report says so in the basis.
+    revocation_application: dict | None = None
 
     def set(self, dimension: str, state: str, basis: str, evidence: list[str] | None = None) -> None:
         self.claims[dimension] = Claim(dimension, state, basis, evidence or [])
@@ -164,6 +169,8 @@ class Report:
             payload["admission"] = self.admission
         if self.time is not None:
             payload["time"] = self.time
+        if self.revocation_application is not None:
+            payload["revocation_application"] = self.revocation_application
         return payload
 
 
@@ -548,7 +555,29 @@ def _authority_validity(
         )
 
 
-def _evaluation_time(report: Report, receipt: dict, instant: datetime | None, source: str, state) -> None:
+def note_application(report: Report, application, instant: datetime | None, order: str) -> None:
+    """Record the verifier's own ordering evidence on the report.
+
+    A reader needs to see which record produced the order and which instant it
+    was read against, so a later reviewer can reproduce the decision instead of
+    trusting the summary.
+    """
+    if application is None:
+        return
+    block = application.as_dict()
+    block["order"] = order
+    block["instant"] = _fmt(instant) if instant else None
+    report.revocation_application = block
+
+
+def _evaluation_time(
+    report: Report,
+    receipt: dict,
+    instant: datetime | None,
+    source: str,
+    state,
+    application=None,
+) -> None:
     if instant is None:
         report.set("evaluation_time_validity", NOT_ESTABLISHED, source)
         report.undecidable.append(source)
@@ -576,31 +605,22 @@ def _evaluation_time(report: Report, receipt: dict, instant: datetime | None, so
             [f"instant={_fmt(instant)}"],
         )
         return
-    if revoked_at is None:
-        report.set(
-            "evaluation_time_validity",
-            ESTABLISHED,
-            f"no revocation is recorded in {basis_source}",
-            [f"instant={_fmt(instant)}"],
-        )
-        return
-    if revoked_at <= instant:
-        report.set(
-            "evaluation_time_validity",
-            CONTRADICTED,
-            f"authority was revoked before the evaluation instant according to {basis_source}",
-            [f"revoked_at={_fmt(revoked_at)}", f"instant={_fmt(instant)}"],
-        )
-        report.failures.append(
-            f"authority revoked at {_fmt(revoked_at)}, before the evaluation instant {_fmt(instant)}"
-        )
-        return
-    report.set(
-        "evaluation_time_validity",
-        ESTABLISHED,
-        f"authority was still live at the evaluation instant: revocation at {_fmt(revoked_at)} follows it",
-        [f"instant={_fmt(instant)}"],
+    # A withdrawal is ordered against this verifier's own state, never against
+    # the authority's claim about when it took effect. Without a signed
+    # application record the order is not established, and the dimension says
+    # that instead of failing a decision on somebody else's clock.
+    verdict, basis, evidence, reason, order = revocation_applied.conclude(
+        revoked_at, instant, application, basis_source
     )
+    note_application(report, application, instant, order)
+    report.set("evaluation_time_validity", verdict, basis, evidence)
+    if verdict == CONTRADICTED:
+        report.failures.append(
+            f"the revocation recorded at {_fmt(revoked_at)} had been applied by this verifier at or "
+            f"before the evaluation instant {_fmt(instant)}"
+        )
+    elif verdict == NOT_ESTABLISHED and reason:
+        report.undecidable.append(f"{reason}: {basis}")
 
 
 def _observed_effect(report: Report, receipt: dict) -> None:
@@ -656,8 +676,15 @@ def evaluate(
     publication_log_id: str | None = None,
     require_append_only: bool = False,
     publication_error: str | None = None,
+    revocation_application=None,
 ) -> Report:
-    """Fill in every dimension, then let the caller decide what to do with it."""
+    """Fill in every dimension, then let the caller decide what to do with it.
+
+    `revocation_application` is this verifier's own signed record of when it
+    applied a revocation (`nti.revocation.application/1`). It orders the
+    verifier's decision against the revocation; it never changes what the
+    evidence says about itself.
+    """
     report = Report(policy=policy)
     signature = receipt.get("signature") if isinstance(receipt.get("signature"), dict) else {}
     report.set(
@@ -728,6 +755,7 @@ def evaluate(
             publication_log_id=publication_log_id,
             require_append_only=require_append_only,
             publication_error=publication_error,
+            revocation_application=revocation_application,
         )
     if schema in PRE_DECISION_SCHEMAS:
         # These revisions carry no decision, no observed status and no authority
@@ -765,7 +793,7 @@ def evaluate(
         _authority_validity(report, receipt, instant, None, lambda *_: False)
     else:
         _authority_validity(report, receipt, instant, authorizer_key, verifier)
-    _evaluation_time(report, receipt, instant, source, authority_state)
+    _evaluation_time(report, receipt, instant, source, authority_state, revocation_application)
     _observed_effect(report, receipt)
     return report
 

@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import grants
+from . import grants, revocation_applied
 from .authority_publication import PublicationEvidence, verify_publication
 from .authorization import (
     ADMISSION_SCHEMA,
@@ -56,6 +56,7 @@ from .authorization import (
     _fmt,
     _observed_effect,
     _status_consistency,
+    note_application,
     canonical_bytes,
     parse_instant,
     sha256_hex,
@@ -552,7 +553,7 @@ def fmt_value(moment) -> str:
     return _fmt(moment) if moment is not None else "no revocation"
 
 
-def _publication_v7(report, authority, *, instant, publication, require_append_only) -> None:
+def _publication_v7(report, authority, *, instant, publication, require_append_only, application=None) -> None:
     """Use a verified append-only record, not just a signed endpoint response.
 
     The ordinary authority-state path asks whether a statement is current. It
@@ -610,24 +611,31 @@ def _publication_v7(report, authority, *, instant, publication, require_append_o
             "the append-only record contains no bound revocation statement; absence is not established"
         )
         return
-    if state.revoked_at is not None and state.revoked_at <= instant:
-        report.set(
-            "revocation_status",
-            CONTRADICTED,
-            f"the append-only publication records a withdrawal at {_fmt(state.revoked_at)}, at or "
-            f"before the instant {_fmt(instant)}",
-            [
-                f"publication_log_id={publication.log_id}",
-                f"publication_checkpoint={publication.checkpoint_issued_at}",
-                f"statement_issued_at={publication.statement_issued_at}",
-                f"revoked_at={_fmt(state.revoked_at)}",
-            ],
+    if state.revoked_at is not None:
+        # The publication is the authority's record. Whether this verifier had
+        # applied that withdrawal when it answered is a separate question, and
+        # only its own signed application record answers it.
+        verdict, basis, order_evidence, reason, order = revocation_applied.conclude(
+            state.revoked_at, instant, application, "the append-only publication"
         )
-        report.failures.append(
-            f"authority was revoked at {_fmt(state.revoked_at)} in the append-only publication, "
-            f"before the instant {_fmt(instant)}"
-        )
-        return
+        evidence_lines = [
+            f"publication_log_id={publication.log_id}",
+            f"publication_checkpoint={publication.checkpoint_issued_at}",
+            f"statement_issued_at={publication.statement_issued_at}",
+        ] + order_evidence
+        report.set("revocation_status", verdict, basis, evidence_lines)
+        note_application(report, application, instant, order)
+        if verdict == CONTRADICTED:
+            report.failures.append(
+                f"the withdrawal recorded at {_fmt(state.revoked_at)} in the append-only publication "
+                f"had been applied by this verifier at or before the instant {_fmt(instant)}"
+            )
+        elif verdict == NOT_ESTABLISHED and reason:
+            report.undecidable.append(f"{reason}: {basis}")
+        if verdict == ESTABLISHED:
+            return
+        if verdict == NOT_ESTABLISHED:
+            return
     report.set(
         "revocation_status",
         NOT_ESTABLISHED,
@@ -640,7 +648,7 @@ def _publication_v7(report, authority, *, instant, publication, require_append_o
     )
 
 
-def _revocation_v7(report, receipt, authority, *, instant, evidence) -> None:
+def _revocation_v7(report, receipt, authority, *, instant, evidence, application=None) -> None:
     """Was the grant live, according to a statement the issuer did not write?"""
     if not isinstance(authority, dict):
         report.set(
@@ -703,24 +711,18 @@ def _revocation_v7(report, receipt, authority, *, instant, evidence) -> None:
             evidence_lines,
         )
         return
-    if state.revoked_at <= instant:
-        report.set(
-            "revocation_status",
-            CONTRADICTED,
-            f"the grant was withdrawn at {_fmt(state.revoked_at)}, at or before the instant {_fmt(instant)}",
-            evidence_lines + [f"revoked_at={_fmt(state.revoked_at)}"],
-        )
-        report.failures.append(
-            f"authority was revoked at {_fmt(state.revoked_at)}, before the instant {_fmt(instant)}"
-        )
-        return
-    report.set(
-        "revocation_status",
-        ESTABLISHED,
-        f"the withdrawal at {_fmt(state.revoked_at)} follows the instant {_fmt(instant)}: the grant was "
-        "live when it was read",
-        evidence_lines + [f"revoked_at={_fmt(state.revoked_at)}"],
+    verdict, basis, order_evidence, reason, order = revocation_applied.conclude(
+        state.revoked_at, instant, application, "the authority's statement of record"
     )
+    report.set("revocation_status", verdict, basis, evidence_lines + order_evidence)
+    note_application(report, application, instant, order)
+    if verdict == CONTRADICTED:
+        report.failures.append(
+            f"the withdrawal recorded at {_fmt(state.revoked_at)} had been applied by this verifier "
+            f"at or before the instant {_fmt(instant)}"
+        )
+    elif verdict == NOT_ESTABLISHED and reason:
+        report.undecidable.append(f"{reason}: {basis}")
 
 
 def _policy_v7(report, receipt, authority, *, policy_document, unevaluated_scope) -> str | None:
@@ -910,6 +912,7 @@ def evaluate_v7(
     publication_log_id=None,
     require_append_only=False,
     publication_error=None,
+    revocation_application=None,
 ) -> Report:
     """The thirteen questions a /7 receipt asks, in the order they must be asked."""
     report.dimensions = DIMENSIONS_V7
@@ -974,9 +977,9 @@ def evaluate_v7(
     scope_verdict = _capability_v7(report, receipt, authority, effective_scope=effective)
     if require_append_only:
         _publication_v7(report, authority, instant=instant, publication=publication_evidence,
-                        require_append_only=True)
+                        require_append_only=True, application=revocation_application)
     else:
-        _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence)
+        _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence, application=revocation_application)
     applied = _policy_v7(
         report, receipt, authority, policy_document=policy_document,
         unevaluated_scope=grants.unevaluable_constraints(
@@ -1020,9 +1023,9 @@ def evaluate_v7(
         )
         if require_append_only:
             _publication_v7(report, authority, instant=instant, publication=publication_evidence,
-                            require_append_only=True)
+                            require_append_only=True, application=revocation_application)
         else:
-            _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence)
+            _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence, application=revocation_application)
         chain = report.claims.get("delegation_validity")
         effective = None
         if chain is not None and chain.state == ESTABLISHED and isinstance(authority, dict):
@@ -1032,6 +1035,7 @@ def evaluate_v7(
     _status_consistency(report, receipt, instant)
     _expected_effect(report, receipt, expected_payload_hash)
     _observed_effect(report, receipt)
+    application = revocation_application
 
     if instant is None:
         report.set("evaluation_time_validity", NOT_ESTABLISHED, why_missing or "no instant could be resolved")
@@ -1063,18 +1067,23 @@ def evaluate_v7(
             report.undecidable.append(
                 "the append-only record contains no bound statement for the evaluation instant"
             )
-        elif publication_evidence.statement.revoked_at is not None and publication_evidence.statement.revoked_at <= instant:
-            report.set(
-                "evaluation_time_validity",
-                CONTRADICTED,
-                f"the append-only publication records a withdrawal at "
-                f"{_fmt(publication_evidence.statement.revoked_at)}, at or before {_fmt(instant)}",
-                [f"instant={_fmt(instant)}"],
+        elif publication_evidence.statement.revoked_at is not None:
+            verdict, basis, order_evidence, reason, order = revocation_applied.conclude(
+                publication_evidence.statement.revoked_at,
+                instant,
+                application,
+                "the append-only publication",
             )
-            report.failures.append(
-                f"authority revoked at {_fmt(publication_evidence.statement.revoked_at)} in the "
-                f"append-only publication, before the instant {_fmt(instant)}"
-            )
+            report.set("evaluation_time_validity", verdict, basis, order_evidence)
+            note_application(report, application, instant, order)
+            if verdict == CONTRADICTED:
+                report.failures.append(
+                    f"the withdrawal recorded at {_fmt(publication_evidence.statement.revoked_at)} in "
+                    f"the append-only publication had been applied by this verifier at or before the "
+                    f"instant {_fmt(instant)}"
+                )
+            elif verdict == NOT_ESTABLISHED and reason:
+                report.undecidable.append(f"{reason}: {basis}")
         else:
             report.set(
                 "evaluation_time_validity",
@@ -1096,17 +1105,19 @@ def evaluate_v7(
             f"{_fmt(instant)} is not answered by anything the issuer did not write",
             [f"instant={_fmt(instant)}"],
         )
-    elif statement.revoked_at is not None and statement.revoked_at <= instant:
-        report.set(
-            "evaluation_time_validity",
-            CONTRADICTED,
-            f"the grant was withdrawn at {_fmt(statement.revoked_at)}, at or before the instant "
-            f"{_fmt(instant)}",
-            [f"revoked_at={_fmt(statement.revoked_at)}", f"instant={_fmt(instant)}"],
+    elif statement.revoked_at is not None:
+        verdict, basis, order_evidence, reason, order = revocation_applied.conclude(
+            statement.revoked_at, instant, application, "the bound authority-state statement"
         )
-        report.failures.append(
-            f"authority revoked at {_fmt(statement.revoked_at)}, before the instant {_fmt(instant)}"
-        )
+        report.set("evaluation_time_validity", verdict, basis, order_evidence)
+        note_application(report, application, instant, order)
+        if verdict == CONTRADICTED:
+            report.failures.append(
+                f"the withdrawal recorded at {_fmt(statement.revoked_at)} had been applied by this "
+                f"verifier at or before the instant {_fmt(instant)}"
+            )
+        elif verdict == NOT_ESTABLISHED and reason:
+            report.undecidable.append(f"{reason}: {basis}")
     else:
         report.set(
             "evaluation_time_validity",

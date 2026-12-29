@@ -15,6 +15,7 @@ import { JsonNumber } from "./json-strict.ts";
 import { merkleRoot, sha256Hex } from "./merkle.ts";
 import { signatureVerifies } from "./pqc.ts";
 import { verifyPublication, type PublicationEvidence } from "./authority-publication.ts";
+import { conclude as concludeOrdering, type OrderedApplication } from "./revocation-applied.ts";
 
 export const ESTABLISHED = "established";
 export const CONTRADICTED = "contradicted";
@@ -97,6 +98,28 @@ export interface Snapshot {
   source?: string | null;
 }
 
+function noteApplication(
+  report: Report,
+  application: OrderedApplication | null,
+  instant: Date | null,
+  order: string,
+): void {
+  if (application === null) return;
+  report.revocation_application = {
+    verified: application.verified,
+    verifier_id: application.verifierId,
+    applied_at: application.appliedAt === null ? null : fmt(application.appliedAt),
+    uncertainty_seconds: application.uncertaintySeconds,
+    clock_source: application.clockSource,
+    proof_digest: application.proofDigest,
+    basis: application.why,
+    problems: [...application.problems],
+    records: application.supplied ? 1 : 0,
+    order,
+    instant: instant === null ? null : fmt(instant),
+  };
+}
+
 export interface Inputs {
   integrity: string;
   signatureVerdict: string | null;
@@ -119,6 +142,8 @@ export interface Inputs {
   publicationLogId?: string | null;
   requireAppendOnly?: boolean;
   publicationError?: string | null;
+  /** This verifier's own signed record of when it applied a revocation. */
+  revocationApplication?: OrderedApplication | null;
 }
 
 export interface Report {
@@ -129,6 +154,7 @@ export interface Report {
   dimensions: Record<string, Claim>;
   admission?: unknown;
   time?: unknown;
+  revocation_application?: unknown;
   failures: string[];
   undecidable: string[];
   notes: string[];
@@ -973,6 +999,7 @@ function applyPublication(
   authority: Record<string, unknown> | null,
   instant: Date | null,
   publication: PublicationEvidence,
+  application: OrderedApplication | null,
 ): void {
   if (report.dimensions.revocation_status !== undefined && report.dimensions.revocation_status.state === CONTRADICTED) {
     return;
@@ -1013,21 +1040,32 @@ function applyPublication(
     report.undecidable.push("the append-only record contains no bound revocation statement; absence is not established");
     return;
   }
-  if (statement.revoked_at !== null && statement.revoked_at.getTime() <= instant.getTime()) {
-    const basis = `the append-only publication records a withdrawal at ${fmt(statement.revoked_at)}, at or before the instant ${fmt(instant)}`;
+  if (statement.revoked_at !== null) {
+    const conclusion = concludeOrdering(
+      statement.revoked_at,
+      instant,
+      application,
+      "the append-only publication",
+    );
     report.dimensions.revocation_status = {
-      state: CONTRADICTED,
-      basis,
+      state: conclusion.state,
+      basis: conclusion.basis,
       evidence: [
         `publication_log_id=${publication.log_id}`,
         `publication_checkpoint=${publication.checkpoint_issued_at}`,
         `statement_issued_at=${publication.statement_issued_at}`,
-        `revoked_at=${fmt(statement.revoked_at)}`,
+        ...conclusion.evidence,
       ],
     };
-    report.failures.push(
-      `authority was revoked at ${fmt(statement.revoked_at)} in the append-only publication, before the instant ${fmt(instant)}`,
-    );
+    noteApplication(report, application, instant, conclusion.order);
+    if (conclusion.state === CONTRADICTED) {
+      report.failures.push(
+        `the withdrawal recorded at ${fmt(statement.revoked_at)} in the append-only publication had been applied by this verifier at or before the instant ${fmt(instant)}`,
+      );
+    } else if (conclusion.state === NOT_ESTABLISHED && conclusion.reason !== null) {
+      report.undecidable.push(`${conclusion.reason}: ${conclusion.basis}`);
+    }
+    if (conclusion.state !== NOT_ESTABLISHED) return;
     return;
   }
   const basis =
@@ -1428,7 +1466,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
     for (const line of evidence.discarded) evidenceLines.push(`not evidence: ${line}`);
     if (inputs.requireAppendOnly === true) {
       publicationEvidence = publicationFor(inputs, authority, resolved.instant);
-      applyPublication(report, authority, resolved.instant, publicationEvidence);
+      applyPublication(report, authority, resolved.instant, publicationEvidence, inputs.revocationApplication ?? null);
     } else if (reference === "") {
       set(
         "revocation_status",
@@ -1471,23 +1509,35 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
           `the authority's statement of record, issued at ${fmt(snapshot.issuedAt)} and named by the grant, records no revocation`,
           evidenceLines,
         );
-      } else if (snapshot.revokedAt.getTime() <= resolved.instant.getTime()) {
-        set(
-          "revocation_status",
-          CONTRADICTED,
-          `the grant was withdrawn at ${fmt(snapshot.revokedAt)}, at or before the instant ${fmt(resolved.instant)}`,
-          [...evidenceLines, `revoked_at=${fmt(snapshot.revokedAt)}`],
-        );
-        report.failures.push(
-          `authority was revoked at ${fmt(snapshot.revokedAt)}, before the instant ${fmt(resolved.instant)}`,
-        );
-      } else {
+      } else if (snapshot.revokedAt.getTime() > resolved.instant.getTime()) {
         set(
           "revocation_status",
           ESTABLISHED,
           `the withdrawal at ${fmt(snapshot.revokedAt)} follows the instant ${fmt(resolved.instant)}: the grant was live when it was read`,
           [...evidenceLines, `revoked_at=${fmt(snapshot.revokedAt)}`],
         );
+      } else {
+        // The statement is the authority's record. Whether this verifier had
+        // applied the withdrawal when it answered is its own question, and only
+        // its own signed application record answers it.
+        const conclusion = concludeOrdering(
+          snapshot.revokedAt,
+          resolved.instant,
+          inputs.revocationApplication ?? null,
+          "the authority's statement of record",
+        );
+        set("revocation_status", conclusion.state, conclusion.basis, [
+          ...evidenceLines,
+          ...conclusion.evidence,
+        ]);
+        noteApplication(report, inputs.revocationApplication ?? null, resolved.instant, conclusion.order);
+        if (conclusion.state === CONTRADICTED) {
+          report.failures.push(
+            `the withdrawal recorded at ${fmt(snapshot.revokedAt)} had been applied by this verifier at or before the instant ${fmt(resolved.instant)}`,
+          );
+        } else if (conclusion.state === NOT_ESTABLISHED && conclusion.reason !== null) {
+          report.undecidable.push(`${conclusion.reason}: ${conclusion.basis}`);
+        }
       }
     }
 
@@ -1564,7 +1614,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
           report.instant = resolved.instant === null ? null : fmt(resolved.instant);
           report.time = buildTime();
           if (inputs.requireAppendOnly === true) {
-            applyPublication(report, authority, resolved.instant, publicationEvidence);
+            applyPublication(report, authority, resolved.instant, publicationEvidence, inputs.revocationApplication ?? null);
           }
         }
         if (problems.length > 0) {
@@ -1800,19 +1850,22 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
         "the append-only record contains no bound statement at this instant; a log snapshot does not prove that no later revocation exists",
       );
       report.undecidable.push("the append-only record contains no bound statement for the evaluation instant");
-    } else if (
-      publicationEvidence.statement.revoked_at !== null &&
-      publicationEvidence.statement.revoked_at.getTime() <= resolved.instant.getTime()
-    ) {
-      set(
-        "evaluation_time_validity",
-        CONTRADICTED,
-        `the append-only publication records a withdrawal at ${fmt(publicationEvidence.statement.revoked_at)}, at or before ${fmt(resolved.instant)}`,
-        [`instant=${fmt(resolved.instant)}`],
+    } else if (publicationEvidence.statement.revoked_at !== null) {
+      const conclusion = concludeOrdering(
+        publicationEvidence.statement.revoked_at,
+        resolved.instant,
+        inputs.revocationApplication ?? null,
+        "the append-only publication",
       );
-      report.failures.push(
-        `authority revoked at ${fmt(publicationEvidence.statement.revoked_at)} in the append-only publication, before the instant ${fmt(resolved.instant)}`,
-      );
+      set("evaluation_time_validity", conclusion.state, conclusion.basis, conclusion.evidence);
+      noteApplication(report, inputs.revocationApplication ?? null, resolved.instant, conclusion.order);
+      if (conclusion.state === CONTRADICTED) {
+        report.failures.push(
+          `the withdrawal recorded at ${fmt(publicationEvidence.statement.revoked_at)} in the append-only publication had been applied by this verifier at or before the instant ${fmt(resolved.instant)}`,
+        );
+      } else if (conclusion.state === NOT_ESTABLISHED && conclusion.reason !== null) {
+        report.undecidable.push(`${conclusion.reason}: ${conclusion.basis}`);
+      }
     } else {
       set(
         "evaluation_time_validity",
@@ -1837,16 +1890,22 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
         `no verified authority-state statement was supplied, so whether the grant was live at ${fmt(resolved.instant)} is not answered by anything the issuer did not write`,
         [`instant=${fmt(resolved.instant)}`],
       );
-    } else if (snapshot.revokedAt !== null && snapshot.revokedAt.getTime() <= resolved.instant.getTime()) {
-      set(
-        "evaluation_time_validity",
-        CONTRADICTED,
-        `the grant was withdrawn at ${fmt(snapshot.revokedAt)}, at or before the instant ${fmt(resolved.instant)}`,
-        [`revoked_at=${fmt(snapshot.revokedAt)}`, `instant=${fmt(resolved.instant)}`],
+    } else if (snapshot.revokedAt !== null) {
+      const conclusion = concludeOrdering(
+        snapshot.revokedAt,
+        resolved.instant,
+        inputs.revocationApplication ?? null,
+        "the bound authority-state statement",
       );
-      report.failures.push(
-        `authority revoked at ${fmt(snapshot.revokedAt)}, before the instant ${fmt(resolved.instant)}`,
-      );
+      set("evaluation_time_validity", conclusion.state, conclusion.basis, conclusion.evidence);
+      noteApplication(report, inputs.revocationApplication ?? null, resolved.instant, conclusion.order);
+      if (conclusion.state === CONTRADICTED) {
+        report.failures.push(
+          `the withdrawal recorded at ${fmt(snapshot.revokedAt)} had been applied by this verifier at or before the instant ${fmt(resolved.instant)}`,
+        );
+      } else if (conclusion.state === NOT_ESTABLISHED && conclusion.reason !== null) {
+        report.undecidable.push(`${conclusion.reason}: ${conclusion.basis}`);
+      }
     } else {
       set(
         "evaluation_time_validity",
@@ -1883,23 +1942,22 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
         set("evaluation_time_validity", ESTABLISHED, `no revocation is recorded in ${source}`, [
           `instant=${fmt(resolved.instant)}`,
         ]);
-      } else if (revokedAt.getTime() <= resolved.instant.getTime()) {
-        set(
-          "evaluation_time_validity",
-          CONTRADICTED,
-          `authority was revoked before the evaluation instant according to ${source}`,
-          [`revoked_at=${fmt(revokedAt)}`, `instant=${fmt(resolved.instant)}`],
-        );
-        report.failures.push(
-          `authority revoked at ${fmt(revokedAt)}, before the evaluation instant ${fmt(resolved.instant)}`,
-        );
       } else {
-        set(
-          "evaluation_time_validity",
-          ESTABLISHED,
-          `authority was still live at the evaluation instant: revocation at ${fmt(revokedAt)} follows it`,
-          [`instant=${fmt(resolved.instant)}`],
+        const conclusion = concludeOrdering(
+          revokedAt,
+          resolved.instant,
+          inputs.revocationApplication ?? null,
+          source,
         );
+        set("evaluation_time_validity", conclusion.state, conclusion.basis, conclusion.evidence);
+        noteApplication(report, inputs.revocationApplication ?? null, resolved.instant, conclusion.order);
+        if (conclusion.state === CONTRADICTED) {
+          report.failures.push(
+            `the revocation recorded at ${fmt(revokedAt)} had been applied by this verifier at or before the evaluation instant ${fmt(resolved.instant)}`,
+          );
+        } else if (conclusion.state === NOT_ESTABLISHED && conclusion.reason !== null) {
+          report.undecidable.push(`${conclusion.reason}: ${conclusion.basis}`);
+        }
       }
     }
   }

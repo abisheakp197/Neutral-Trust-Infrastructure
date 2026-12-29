@@ -1,6 +1,6 @@
 # Changelog — nti-conformance
 
-## Unreleased
+## 0.6.1 — 2026-12-26
 
 Two corrections reported by an independent baseline evaluation, plus the
 `authority_evidence` field that answers the second half of the first one:
@@ -38,6 +38,18 @@ Four answers that were not true of the evidence:
   ranks with `PASS` when the layers combine, so the receipt's own answer is unchanged; the word says
   what happened instead of reporting an answer nobody asked for. The report carries both flags so a
   reader can tell the three cases apart.
+- **A withdrawal is ordered against the receiver's own record, not the authority's clock.**
+  `evaluation_time_validity` reported `contradicted` whenever the authority's `revoked_at` fell at or
+  before the evaluation instant, which failed a decision for a withdrawal that this verifier had never
+  applied: a claim about when the grant ended, read as a fact about this verifier's state. The
+  dimension now needs `--revocation-application` — a signed `nti.revocation.application/1` record from
+  this verifier, bound to the status statement, whose `applied_at` (with its declared uncertainty)
+  orders the withdrawal against the instant. Without one the dimension is `not_established` with
+  reason `revocation_application_missing`, and the record that was read is reported under
+  `revocation_application`. Five published vector expectations move with it (v7 `08`, `14`, `29`,
+  `31`, and `authorization-vectors/07`), and `interop/revocation-application/` pins eleven cases over
+  the new record in both implementations. A receipt that contradicts itself — status revoked at
+  10:15, `decision: Allow` at 10:30 — is still `FAIL`.
 - **The effective revocation time decides, not the label.** `decision: Allow` with a status carrying
   `revoked_at` at or before `issued_at` is a failure whatever `reason_code` says, and the single
   message the verifier prints says so. Previously only `reason_code: "revoked"` was compared, so an

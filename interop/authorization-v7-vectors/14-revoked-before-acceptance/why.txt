@@ -1,1 +1,3 @@
 the same evidence EMILIA asks for: withdrawn at 10:15, accepted at 10:30, and the rule governs authority at acceptance -- so the order bound without authority
+
+The withdrawal is the authority's claim. Whether the receiver had applied it when it answered is a separate question, answered only by the receiver's own signed record (`nti.revocation.application/1`). Without that record the case is INCONCLUSIVE: interop/revocation-application/ pins the FAIL, PASS and INCONCLUSIVE answers on the same receipt.

@@ -14,10 +14,11 @@
   "--authority-state",
   "authority-state-1.json"
  ],
- "authorized_execution": "contradicted",
+ "authorized_execution": "not_established",
  "dimensions": {
-  "revocation_status": "contradicted"
+  "revocation_status": "not_established"
  },
- "exit": 1,
- "verdict": "FAIL"
+ "exit": 2,
+ "note": "the authority records the withdrawal, and nothing in this case says when the receiver applied it: the ordering question is open, so the answer is INCONCLUSIVE rather than FAIL (see interop/revocation-application/ for the same evidence plus the receiver's own record)",
+ "verdict": "INCONCLUSIVE"
 }

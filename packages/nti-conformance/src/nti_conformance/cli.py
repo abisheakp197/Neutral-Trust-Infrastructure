@@ -17,6 +17,7 @@ from . import authorization_v7 as authz_v7
 from . import status_evidence
 from . import jcs
 from .authority_publication import PUBLICATION_SCHEMA
+from . import revocation_applied
 from .authority_state_lookup import (
     DEFAULT_MAX_BYTES,
     DEFAULT_TIMEOUT_SECONDS,
@@ -997,6 +998,7 @@ def check_receipt(
     status_source: str | None = None,
     accepted_status_versions=None,
     require_status_response: bool = False,
+    revocation_application=None,
 ) -> Checks:
     """Check a receipt and report each layer separately.
 
@@ -1047,6 +1049,7 @@ def check_receipt(
         publication_log_id=publication_log_id,
         require_append_only=require_append_only,
         publication_error=publication_error,
+        revocation_application=revocation_application,
     )
     checks.authorization = report
     checks.require_authorized_execution = require_authorized_execution or receipt.get("schema") == V6
@@ -1530,6 +1533,26 @@ def main(argv: list[str] | None = None) -> int:
         help=f"maximum response size for --authority-state-url (default: {DEFAULT_MAX_BYTES})",
     )
     parser.add_argument(
+        "--revocation-application",
+        metavar="PATH",
+        action="append",
+        help="this verifier's own signed record of when it applied a revocation "
+        f"({revocation_applied.SCHEMA}). It orders the verifier's decision against the revocation; "
+        "the authority's revoked_at is never used as the order. Repeatable, so conflicting records "
+        "can be presented and are reported as a conflict",
+    )
+    parser.add_argument(
+        "--revocation-application-key",
+        metavar="KEY",
+        help="public key of the verifier that signed --revocation-application: file path, hex, or -. "
+        "Without it the key id must resolve through --keyring",
+    )
+    parser.add_argument(
+        "--revocation-verifier-id",
+        metavar="ID",
+        help="the only verifier whose application record this receiver accepts as its own",
+    )
+    parser.add_argument(
         "--require-append-only-revocation",
         action="store_true",
         help="require a verified append-only publication for the revocation question; a current "
@@ -1772,6 +1795,31 @@ def main(argv: list[str] | None = None) -> int:
         authority_state.append(loaded)
     if not authority_state:
         authority_state = None
+    application = None
+    if args.revocation_application:
+        application_key = (
+            _read_key(args.revocation_application_key) if args.revocation_application_key else None
+        )
+        bound_to = None
+        if isinstance(authority_state, list) and len(authority_state) == 1:
+            bound_to = authority_state[0].document
+        elif status_response is not None:
+            bound_to = status_response
+        application = revocation_applied.load_paths(
+            args.revocation_application,
+            verifier,
+            keys,
+            public_key=application_key,
+            expected_verifier_id=args.revocation_verifier_id,
+            status_record=bound_to,
+            source=", ".join(args.revocation_application),
+            require_reference=True,
+        )
+        if not application.verified:
+            # Not fatal: a record that cannot carry the weight leaves the
+            # ordering question open, and the report says so. Saying it on
+            # stderr too keeps the exit code about the receipt.
+            print(f"note: revocation application is not usable: {application.why}", file=sys.stderr)
     if args.authority_publication:
         try:
             publication = loads_strict(Path(args.authority_publication).read_text(encoding="utf-8"))
@@ -1904,6 +1952,7 @@ def main(argv: list[str] | None = None) -> int:
                     status_source=args.status_source,
                     accepted_status_versions=accepted_status_versions,
                     require_status_response=args.require_status_evidence,
+                    revocation_application=application,
                 ),
             )
             for receipt in receipts

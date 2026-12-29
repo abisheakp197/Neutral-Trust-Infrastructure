@@ -256,6 +256,7 @@ that is the authorization layer's question, and it is Ed25519.
 | no authority presented | `INCONCLUSIVE` (`authorization`) with `reasons: ["NOT_EVALUABLE"]` | hold or refuse by policy; do not treat as pass |
 | status claim stale | `INCONCLUSIVE` (`authority`) with `reasons: ["STALE"]` | hold and re-read the status; check clocks and `--max-status-age` |
 | status claim has no provenance | `INCONCLUSIVE` (`authority`) with `reasons: ["NOT_EVALUABLE"]` | hold; the receipt does not name where the status came from |
+| a withdrawal is recorded and nothing orders it against your own state | `INCONCLUSIVE` (`revocation_status`) with reason `revocation_application_missing` | hold, or record your own application (see §9); the authority's `revoked_at` does not say what you had applied |
 | already acted on | `FAIL` (`replay`) | refuse; this is a duplicate, and possibly an attack |
 | unparsable bundle or receipt | exit `64`/`65`, no verdict | refuse to adjudicate: fix the pipeline, do not record a finding |
 
@@ -272,7 +273,74 @@ An `nti.meter-observation/1` record is a third party's claim about what it measu
 signature and key, which the receiver verifies. It is not proof that the measurement was right; it
 is proof of who said it.
 
-## 9. Replay protection
+## 9. Revocation ordering: the receiver's own record
+
+A withdrawal is a claim about the grant. It is not a statement about what *you* had done when you
+answered. Two different comparisons are easy to confuse here:
+
+- **Inside one signed document** the comparison is sound and still returns `FAIL`. A receipt whose own
+  status block records a revocation at or before the receipt's `issued_at` contradicts itself, and
+  `authorization_decision` refuses it.
+- **Across documents** the comparison is not sound. Ordering an authority's `revoked_at` against an
+  instant the receiver chose (its acceptance time, or the execution time in someone else's status
+  record) orders two other parties' clocks. A verifier that does it is guessing about your state from
+  someone else's evidence.
+
+So the ordering fact is yours to supply. An `nti.revocation.application/1` record, signed with the
+receiver's own key, says when this verifier applied a given withdrawal:
+
+```json
+{
+  "schema": "nti.revocation.application/1",
+  "verifier": {"id": "org:example:receiver"},
+  "applied_at": "2027-05-01T10:30:00Z",
+  "revocation": {
+    "status_source": "registry:example:authority",
+    "status_record_digest": "sha256:…",
+    "authorization_id": null,
+    "revoked_at": "2027-05-01T09:30:00Z",
+    "reason_code": "revoked"
+  },
+  "provenance": {"clock_source": "verifier-clock", "uncertainty_seconds": 0},
+  "signature": {"alg": "ML-DSA-87", "key_id": "sha256:…", "value": "…"}
+}
+```
+
+Three properties make it checkable rather than merely asserted: the record names the withdrawal it
+applied (`status_record_digest`, computed over the statement in hand, so an edited statement breaks
+the reference), it names the verifier that applied it, and it carries its own clock provenance
+(`verifier-clock`, `hsm-counter`, or `timestamp-authority` with a `proof_digest`).
+
+Feed it to the verifier beside the evidence it is about:
+
+```bash
+.venv/bin/python -m nti_conformance.cli \
+  --receipt receipt.json --public-key issuer.pub \
+  --authority-state authority-state.json \
+  --revocation-application applied.json \
+  --revocation-application-key receiver.pub \
+  --revocation-verifier-id org:example:receiver
+```
+
+| What the record says | `revocation_status` | Verdict |
+| :--- | :--- | :--- |
+| applied at or before the instant | `contradicted` | `FAIL`: the decision was taken on a state you already knew was withdrawn |
+| applied after the instant | `established` | the answer given for that instant stands |
+| no record, unreadable record, another verifier's record, a record about a different withdrawal, two records that disagree, or an uncertainty window covering the instant | `not_established` | `INCONCLUSIVE`, with `revocation_application_missing`, `…_unreliable`, `…_conflicting` or `…_order_indeterminate` |
+
+An unknown order is reported as unknown: it is never rounded up to a pass, and it is never turned
+into a failure on someone else's clock. Keep the record next to the decision it explains — it is the
+only artefact that says when you applied a withdrawal, and it is the receiver's own evidence, not the
+authority's.
+
+What it does not prove: that your clock was right (an `hsm-counter` or a `timestamp-authority`
+source is a claim like any other), or that the authority's `revoked_at` is true. Nothing here pushes
+revocations to you either; a stale trust store still accepts what a current one would refuse.
+
+Eleven worked cases, run against both implementations:
+[interop/revocation-application](../interop/revocation-application).
+
+## 10. Replay protection
 
 Replay protection is the receiver's memory, keyed by `receipt_id` and compared against the receipt
 digest:
@@ -290,7 +358,7 @@ digest:
   receipt exactly once, proven from two processes. Two databases with no shared log each accept it
   once. That is a real limit, not a configuration detail.
 
-## 10. Application storage requirements
+## 11. Application storage requirements
 
 The producer must keep: its private key (HSM/KMS in a deployment), and the bundles or receipts it
 issued for as long as a counterparty may ask.
@@ -305,12 +373,13 @@ The receiver must keep, for as long as the evidence matters:
 | replay memory | to refuse a second delivery | SQLite or PostgreSQL |
 | the verdict report | an auditor asks later what you decided and why | `reports` table, or a JSON file per bundle |
 | the authority documents consumed | single-use authorisations must be recorded as used | `used_authorizations` table |
+| your own revocation-application records | to answer later when you applied a withdrawal, and to re-run a past verdict | one signed record per decision, beside the report |
 
 Nothing in NTI expires the evidence itself. What goes stale is your ability to verify it: lose the
 historical public key and the receipt can no longer be checked. Retain keys at least as long as the
 evidence.
 
-## 11. Operational limitations
+## 12. Operational limitations
 
 Reproduced from the implementation documents, without softening:
 
@@ -326,12 +395,12 @@ Reproduced from the implementation documents, without softening:
 7. **No HSM in the default path**, and no ML-DSA-87 in a hardware token.
 8. **TLS is a pinned self-signed certificate**, not a PKI. The exchange service does not authenticate
    the producer; the evidence does, which is a different and stronger claim.
-9. **The published wheel (`nti-conformance` 0.5.1) is behind the source (0.6.0).** Install from the
+9. **The published wheel (`nti-conformance` 0.5.1) is behind the source (0.6.1).** Install from the
    repository when you need `--expected-payload-hash` or the `/5`–`/7` profiles.
 10. **A receipt proves neither truth nor legality.** See
     [what a receipt does not prove](blog/what-an-agent-receipt-does-not-prove.md).
 
-## 12. How to reproduce the demonstration
+## 13. How to reproduce the demonstration
 
 Every claim above is exercised by a command in this repository. The short list:
 
@@ -348,10 +417,13 @@ cd examples/machine-to-machine-reconciliation && ../../.venv/bin/python demo.py 
 
 # the layers, the replay store and the trust logic
 .venv/bin/python -m pytest packages/nti-three-domain/tests -q      # 119 passed, 7 skipped
-.venv/bin/python -m pytest tests/three-domain-interop -q            # 47 passed, 5 skipped
+.venv/bin/python -m pytest tests/three-domain-interop -q            # 52 passed
 
 # the independent verifier on its own
-.venv/bin/python -m pytest packages/nti-conformance/tests -q        # 295 passed, 73 skipped
+.venv/bin/python -m pytest packages/nti-conformance/tests -q        # 526 passed, 13 skipped
+
+# revocation ordering, in both implementations
+.venv/bin/python interop/revocation-application/verify_cases.py --verifier both   # 11/11
 ```
 
 A skip means the environment lacked something (SoftHSM, a PostgreSQL DSN, a Python verifier on

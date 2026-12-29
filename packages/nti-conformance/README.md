@@ -164,8 +164,13 @@ nti-conformance --receipt receipt.json --public-key pub.bin \
   --authority-publication-log-id log:authority:example --json
 ```
 
-A verified record that contains a bound later revocation is FAIL. A record with
-no bound later revocation is INCONCLUSIVE: one snapshot does not prove absence.
+A verified record that contains a bound later revocation is INCONCLUSIVE, like one
+that does not: the record orders the withdrawal against the checkpoint, not
+against this receiver, and only the receiver's own signed
+`nti.revocation.application/1` record (`--revocation-application`,
+`--revocation-application-key`) can say when it applied the withdrawal. A record
+with no bound later revocation is INCONCLUSIVE too: one snapshot does not prove
+absence.
 The `nti.authority-publication/1` shape and vectors are in
 `interop/authority-publication-vectors/`.
 

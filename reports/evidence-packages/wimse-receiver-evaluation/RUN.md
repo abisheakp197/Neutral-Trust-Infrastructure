@@ -4,7 +4,7 @@
 
 - A checkout of `main` that contains `b186f60f1e77e57d39c926bc16c52e151f4d9cff` and `3d3d6e3`. The A2/A7 fix and refreshed `interop/authorization-v7-vectors/` are in `b186f60`; the live URL option is in `3d3d6e3`. The fixture bytes in this package are copied from that tree. The result files were regenerated later and now show the `authorization_status` fields; the A0–A9 verdicts are unchanged. The append-only publication section is newer than the pinned commits and was executed from the working tree.
 - Python 3.9 or newer. This package was executed with CPython 3.13.15.
-- `nti-conformance` 0.6.0, with `dilithium-py` and `cryptography`.
+- `nti-conformance` 0.6.1, with `dilithium-py` and `cryptography`.
 - Node 22 or newer for the TypeScript verifier. This package was executed with
   Node v24.22.3.
 - No OpenSSL CLI is needed for this package. The VATE package has its own
@@ -87,7 +87,11 @@ $PYTHON -m nti_conformance.cli \
   --signer-key-id sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf
 ```
 
-Expected: `FAIL`, exit `1`, `revocation_status: contradicted`.
+Expected: `INCONCLUSIVE`, exit `2`, `revocation_status: not_established`.
+The statement establishes the withdrawal; it does not say when this receiver
+applied it. Add `--revocation-application` and
+`--revocation-application-key` to reach FAIL or PASS — see
+`interop/revocation-application/`.
 
 ### Live authority-state lookup, A0
 
@@ -168,7 +172,7 @@ $REPO/.venv/bin/python -m nti_conformance.cli \
   --authority-publication-log-id log:authority:example --json
 ```
 
-Expected: `FAIL`, exit `1`, `revocation_status: contradicted`, and
+Expected: `INCONCLUSIVE`, exit `2`, `revocation_status: not_established`, and
 `claims.time.revocation_publication.append_only` `true`. Replace
 `publication.json` with `publication-no-previous.json` or
 `publication-invalid.json` to get INCONCLUSIVE instead; neither is append-only

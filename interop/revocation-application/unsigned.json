@@ -1,0 +1,18 @@
+{
+  "applied_at": "2027-05-01T09:45:00Z",
+  "provenance": {
+    "clock_source": "verifier-clock",
+    "uncertainty_seconds": 0
+  },
+  "revocation": {
+    "authorization_id": null,
+    "reason_code": "revoked",
+    "revoked_at": "2027-05-01T09:30:00Z",
+    "status_record_digest": "sha256:f29099a2be36897c3132fc0fabe55bd4eacd6c21ce5ea7f8425dcf1350a397a1",
+    "status_source": "registry:example:authority"
+  },
+  "schema": "nti.revocation.application/1",
+  "verifier": {
+    "id": "org:example:receiver"
+  }
+}

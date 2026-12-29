@@ -60,17 +60,23 @@ test("the exact referenced statement without next_update is not current evidence
   assert.match(report.claims!.dimensions.revocation_status!.basis, /no next_update/);
 });
 
-test("an explicit revocation before the instant is contradicted without next_update", () => {
+test("an explicit revocation before the instant is inconclusive without next_update", () => {
   const report = run("29-revocation-after-issuance", ["authority-state.json"]);
-  assert.equal(report.verdict, FAIL);
-  assert.equal(report.claims!.authorized_execution, "contradicted");
-  assert.equal(dimension(report, "revocation_status"), "contradicted");
+  assert.equal(report.verdict, INCONCLUSIVE);
+  assert.equal(report.claims!.authorized_execution, "not_established");
+  // The withdrawal is the authority's claim. Whether this receiver had applied
+  // it when it answered needs the receiver's own record, which this case omits.
+  assert.equal(dimension(report, "revocation_status"), "not_established");
+  assert.match(report.claims!.dimensions.revocation_status!.basis, /no revocation-application record was supplied/);
 });
 
 test("the later revocation statement wins when both are supplied", () => {
   const report = run("31-two-statements-latest-wins", ["authority-state-0.json", "authority-state-1.json"]);
-  assert.equal(report.verdict, FAIL);
-  assert.equal(dimension(report, "revocation_status"), "contradicted");
+  assert.equal(report.verdict, INCONCLUSIVE);
+  assert.equal(dimension(report, "revocation_status"), "not_established");
+  // Ordering the statement is not the question here: the later statement is
+  // selected, and what the receiver did about it is still unknown.
+  assert.match(report.claims!.dimensions.revocation_status!.basis, /2027-05-01T09:59:00Z/);
 });
 
 test("missing authority-state evidence is inconclusive", () => {
@@ -170,9 +176,11 @@ test("an endpoint statement alone does not establish append-only evidence", () =
 
 test("an append-only record proves a later revocation", () => {
   const report = publicationRun("later-revocation", "publication.json");
-  assert.equal(report.verdict, FAIL);
-  assert.equal(report.claims!.authorized_execution, "contradicted");
-  assert.equal(dimension(report, "revocation_status"), "contradicted");
+  assert.equal(report.verdict, INCONCLUSIVE);
+  assert.equal(report.claims!.authorized_execution, "not_established");
+  // The log proves the withdrawal happened. It says nothing about when this
+  // receiver applied it, so the ordering question stays open.
+  assert.equal(dimension(report, "revocation_status"), "not_established");
   const publication = (report.claims!.time as Obj).revocation_publication as Obj;
   assert.equal(publication.verified, true);
   assert.equal(publication.append_only, true);

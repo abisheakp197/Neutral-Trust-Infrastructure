@@ -22,8 +22,8 @@
  {
   "name": "published-later-revocation",
   "directory": "later-revocation",
-  "expect": "FAIL",
-  "why": "the append-only record contains the bound later revocation",
+  "expect": "INCONCLUSIVE",
+  "why": "the append-only record contains the bound later revocation, and nothing says when the receiver applied it: the withdrawal is established, its ordering against the receiver's own state is not",
   "args": [
    "--require-authorized-execution",
    "--signer-key-id",

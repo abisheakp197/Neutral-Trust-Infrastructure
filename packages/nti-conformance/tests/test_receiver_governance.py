@@ -685,8 +685,14 @@ def test_a_dimension_failure_is_visible_even_when_reasons_is_empty():
     record = review_record("revoked-at-equals-issued")
     assert record["evidence"]["final_verdict"] == "FAIL"
     assert record["evidence"]["reasons"] == []
-    assert record["evidence"]["dimensions"]["evaluation_time_validity"] == "contradicted"
-    assert "evaluation_time_validity" in record["evidence"]["contradicted_dimensions"]
+    # The receipt contradicts itself: it decides Allow and records the
+    # withdrawal at its own issued_at. That is a failure the receipt's own bytes
+    # establish, with no receiver clock involved.
+    assert record["evidence"]["dimensions"]["authorization_decision"] == "contradicted"
+    assert "authorization_decision" in record["evidence"]["contradicted_dimensions"]
+    # Whether this receiver had applied that withdrawal when it answered is a
+    # different question, and the receipt's own status does not answer it.
+    assert record["evidence"]["dimensions"]["evaluation_time_validity"] == "not_established"
     assert record["disposition"] == receiver_policy.REFUSE
 
 

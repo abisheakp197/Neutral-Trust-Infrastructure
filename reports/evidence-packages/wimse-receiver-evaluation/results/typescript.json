@@ -60,9 +60,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -130,8 +130,10 @@
       "authority": "PASS",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": "PASS",
       "clearing": "PASS",
+      "reasons": [],
       "failures": [],
       "undecidable": [],
       "notes": [
@@ -206,9 +208,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -276,8 +278,10 @@
       "authority": "PASS",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": "PASS",
       "clearing": "FAIL",
+      "reasons": [],
       "failures": [
         "duplicate redemption: jti \"del-7f3a91\" is already anchored by receipt \"5f2c1a10-0003-4000-8000-0000000000ff\" at global sequence 88124"
       ],
@@ -354,9 +358,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -424,8 +428,10 @@
       "authority": "PASS",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": "FAIL",
       "clearing": "PASS",
+      "reasons": [],
       "failures": [
         "log \"log:transparency:example-a\" presented two different heads at size 4: the append-only property is violated, which is equivocation"
       ],
@@ -502,9 +508,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -572,8 +578,10 @@
       "authority": "PASS",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": "FAIL",
       "clearing": "PASS",
+      "reasons": [],
       "failures": [
         "inclusion proof does not rebuild the checkpoint head: the redemption is not in the log this receipt names"
       ],
@@ -648,9 +656,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -718,8 +726,10 @@
       "authority": "PASS",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": "INCONCLUSIVE",
       "clearing": "INCONCLUSIVE",
+      "reasons": [],
       "failures": [],
       "undecidable": [
         "no anchor: the receipt is self-asserted, and this mode requires a checkpoint from an accepted neutral log",
@@ -845,9 +855,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -922,8 +932,10 @@
       "authority": "PASS",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
+      "reasons": [],
       "failures": [],
       "undecidable": [],
       "notes": [
@@ -959,13 +971,13 @@
       "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
       "--json"
     ],
-    "returncode": 1,
-    "verdict": "FAIL",
-    "exit": 1,
+    "returncode": 2,
+    "verdict": "INCONCLUSIVE",
+    "exit": 2,
     "error": null,
     "report": {
       "claims": {
-        "authorized_execution": "contradicted",
+        "authorized_execution": "not_established",
         "rule_set": [
           "receipt_integrity",
           "signature_validity",
@@ -1029,12 +1041,14 @@
             ]
           },
           "revocation_status": {
-            "state": "contradicted",
-            "basis": "the grant was withdrawn at 2027-05-01T09:59:00Z, at or before the instant 2027-05-01T09:59:30Z",
+            "state": "not_established",
+            "basis": "the authority records a withdrawal at 2027-05-01T09:59:00Z in the authority's statement of record, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
             "evidence": [
               "revocation_ref=sha256:da0b28a2e8b826a2e513d1f49f15c53258758804db00fe5d46929c7d5bc85f25",
               "authority_state.issued_at=2027-05-01T18:00:00Z",
-              "revoked_at=2027-05-01T09:59:00Z"
+              "revoked_at=2027-05-01T09:59:00Z",
+              "instant=2027-05-01T09:59:30Z",
+              "revocation_application=no_application_record"
             ]
           },
           "policy_compliance": {
@@ -1047,9 +1061,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -1068,29 +1082,30 @@
             ]
           },
           "evaluation_time_validity": {
-            "state": "contradicted",
-            "basis": "the grant was withdrawn at 2027-05-01T09:59:00Z, at or before the instant 2027-05-01T09:59:30Z",
+            "state": "not_established",
+            "basis": "the authority records a withdrawal at 2027-05-01T09:59:00Z in the bound authority-state statement, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
             "evidence": [
               "revoked_at=2027-05-01T09:59:00Z",
-              "instant=2027-05-01T09:59:30Z"
+              "instant=2027-05-01T09:59:30Z",
+              "revocation_application=no_application_record"
             ]
           },
           "receiver_admission": {
-            "state": "contradicted",
-            "basis": "the admission policy requires revocation_status and it is contradicted; the admission policy requires evaluation_time_validity and it is contradicted",
+            "state": "not_established",
+            "basis": "the admission policy requires revocation_status and it is not_established; the admission policy requires evaluation_time_validity and it is not_established",
             "evidence": [
-              "the admission policy requires revocation_status and it is contradicted",
-              "the admission policy requires evaluation_time_validity and it is contradicted"
+              "the admission policy requires revocation_status and it is not_established",
+              "the admission policy requires evaluation_time_validity and it is not_established"
             ]
           }
         },
-        "failures": [
-          "authority was revoked at 2027-05-01T09:59:00Z, before the instant 2027-05-01T09:59:30Z",
-          "authority revoked at 2027-05-01T09:59:00Z, before the instant 2027-05-01T09:59:30Z",
-          "the admission policy requires revocation_status and it is contradicted",
-          "the admission policy requires evaluation_time_validity and it is contradicted"
+        "failures": [],
+        "undecidable": [
+          "revocation_application_missing: the authority records a withdrawal at 2027-05-01T09:59:00Z in the authority's statement of record, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
+          "revocation_application_missing: the authority records a withdrawal at 2027-05-01T09:59:00Z in the bound authority-state statement, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
+          "the admission policy requires revocation_status and it is not_established",
+          "the admission policy requires evaluation_time_validity and it is not_established"
         ],
-        "undecidable": [],
         "notes": [],
         "time": {
           "policy": "authority-at-execution",
@@ -1121,32 +1136,32 @@
           }
         },
         "admission": {
-          "admitted": "contradicted",
+          "admitted": "not_established",
           "reasons": [
-            "the admission policy requires revocation_status and it is contradicted",
-            "the admission policy requires evaluation_time_validity and it is contradicted"
+            "the admission policy requires revocation_status and it is not_established",
+            "the admission policy requires evaluation_time_validity and it is not_established"
           ]
         }
       },
-      "verdict": "FAIL",
+      "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
-      "authority": "FAIL",
+      "authority": "INCONCLUSIVE",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
-      "failures": [
-        "authority was revoked at 2027-05-01T09:59:00Z, before the instant 2027-05-01T09:59:30Z",
-        "authority revoked at 2027-05-01T09:59:00Z, before the instant 2027-05-01T09:59:30Z",
-        "the admission policy requires revocation_status and it is contradicted",
-        "the admission policy requires evaluation_time_validity and it is contradicted",
-        "authorized execution was required and is contradicted by this receipt"
+      "reasons": [
+        "NOT_EVALUABLE"
       ],
-      "undecidable": [],
+      "failures": [],
+      "undecidable": [
+        "authorized execution was required and is not established: revocation_status not_established, evaluation_time_validity not_established, receiver_admission not_established"
+      ],
       "notes": [],
-      "exit": 1,
+      "exit": 2,
       "profile": null,
-      "authorization_status": "contradicted",
+      "authorization_status": "not_established",
       "authorization_comparison": "matched",
       "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true
@@ -1261,9 +1276,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -1349,8 +1364,12 @@
       "authority": "INCONCLUSIVE",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
+      "reasons": [
+        "NOT_EVALUABLE"
+      ],
       "failures": [],
       "undecidable": [
         "authorized execution was required and is not established: revocation_status not_established, evaluation_time_validity not_established, receiver_admission not_established"
@@ -1472,9 +1491,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -1554,8 +1573,10 @@
       "authority": "FAIL",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
+      "reasons": [],
       "failures": [
         "delegation[0] expires at 2027-05-01T20:00:00Z and the grant above it expires at 2027-05-01T17:00:00Z: a delegation may not outlive its parent",
         "the admission policy requires delegation_validity and it is contradicted",
@@ -1593,13 +1614,13 @@
       "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
       "--json"
     ],
-    "returncode": 1,
-    "verdict": "FAIL",
-    "exit": 1,
+    "returncode": 2,
+    "verdict": "INCONCLUSIVE",
+    "exit": 2,
     "error": null,
     "report": {
       "claims": {
-        "authorized_execution": "contradicted",
+        "authorized_execution": "not_established",
         "rule_set": [
           "receipt_integrity",
           "signature_validity",
@@ -1663,12 +1684,14 @@
             ]
           },
           "revocation_status": {
-            "state": "contradicted",
-            "basis": "the grant was withdrawn at 2027-05-01T09:30:00Z, at or before the instant 2027-05-01T09:59:30Z",
+            "state": "not_established",
+            "basis": "the authority records a withdrawal at 2027-05-01T09:30:00Z in the authority's statement of record, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
             "evidence": [
               "revocation_ref=sha256:a2d6bdc273b096bcb764c318d5f9f6d7fe46a222e70e21b594d3a54ed76ce8cc",
               "authority_state.issued_at=2027-05-01T18:00:00Z",
-              "revoked_at=2027-05-01T09:30:00Z"
+              "revoked_at=2027-05-01T09:30:00Z",
+              "instant=2027-05-01T09:59:30Z",
+              "revocation_application=no_application_record"
             ]
           },
           "policy_compliance": {
@@ -1681,9 +1704,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -1702,29 +1725,30 @@
             ]
           },
           "evaluation_time_validity": {
-            "state": "contradicted",
-            "basis": "the grant was withdrawn at 2027-05-01T09:30:00Z, at or before the instant 2027-05-01T09:59:30Z",
+            "state": "not_established",
+            "basis": "the authority records a withdrawal at 2027-05-01T09:30:00Z in the bound authority-state statement, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
             "evidence": [
               "revoked_at=2027-05-01T09:30:00Z",
-              "instant=2027-05-01T09:59:30Z"
+              "instant=2027-05-01T09:59:30Z",
+              "revocation_application=no_application_record"
             ]
           },
           "receiver_admission": {
-            "state": "contradicted",
-            "basis": "the admission policy requires revocation_status and it is contradicted; the admission policy requires evaluation_time_validity and it is contradicted",
+            "state": "not_established",
+            "basis": "the admission policy requires revocation_status and it is not_established; the admission policy requires evaluation_time_validity and it is not_established",
             "evidence": [
-              "the admission policy requires revocation_status and it is contradicted",
-              "the admission policy requires evaluation_time_validity and it is contradicted"
+              "the admission policy requires revocation_status and it is not_established",
+              "the admission policy requires evaluation_time_validity and it is not_established"
             ]
           }
         },
-        "failures": [
-          "authority was revoked at 2027-05-01T09:30:00Z, before the instant 2027-05-01T09:59:30Z",
-          "authority revoked at 2027-05-01T09:30:00Z, before the instant 2027-05-01T09:59:30Z",
-          "the admission policy requires revocation_status and it is contradicted",
-          "the admission policy requires evaluation_time_validity and it is contradicted"
+        "failures": [],
+        "undecidable": [
+          "revocation_application_missing: the authority records a withdrawal at 2027-05-01T09:30:00Z in the authority's statement of record, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
+          "revocation_application_missing: the authority records a withdrawal at 2027-05-01T09:30:00Z in the bound authority-state statement, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
+          "the admission policy requires revocation_status and it is not_established",
+          "the admission policy requires evaluation_time_validity and it is not_established"
         ],
-        "undecidable": [],
         "notes": [],
         "time": {
           "policy": "authority-at-execution",
@@ -1755,32 +1779,32 @@
           }
         },
         "admission": {
-          "admitted": "contradicted",
+          "admitted": "not_established",
           "reasons": [
-            "the admission policy requires revocation_status and it is contradicted",
-            "the admission policy requires evaluation_time_validity and it is contradicted"
+            "the admission policy requires revocation_status and it is not_established",
+            "the admission policy requires evaluation_time_validity and it is not_established"
           ]
         }
       },
-      "verdict": "FAIL",
+      "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
-      "authority": "FAIL",
+      "authority": "INCONCLUSIVE",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
-      "failures": [
-        "authority was revoked at 2027-05-01T09:30:00Z, before the instant 2027-05-01T09:59:30Z",
-        "authority revoked at 2027-05-01T09:30:00Z, before the instant 2027-05-01T09:59:30Z",
-        "the admission policy requires revocation_status and it is contradicted",
-        "the admission policy requires evaluation_time_validity and it is contradicted",
-        "authorized execution was required and is contradicted by this receipt"
+      "reasons": [
+        "NOT_EVALUABLE"
       ],
-      "undecidable": [],
+      "failures": [],
+      "undecidable": [
+        "authorized execution was required and is not established: revocation_status not_established, evaluation_time_validity not_established, receiver_admission not_established"
+      ],
       "notes": [],
-      "exit": 1,
+      "exit": 2,
       "profile": null,
-      "authorization_status": "contradicted",
+      "authorization_status": "not_established",
       "authorization_comparison": "matched",
       "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true
@@ -1892,9 +1916,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -1974,8 +1998,10 @@
       "authority": "FAIL",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
+      "reasons": [],
       "failures": [
         "the grant covers [\"reports:read\"], and the action asks for transfers:write",
         "the admission policy requires capability_validity and it is contradicted",
@@ -2097,9 +2123,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -2183,8 +2209,12 @@
       "authority": "INCONCLUSIVE",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
+      "reasons": [
+        "NOT_EVALUABLE"
+      ],
       "failures": [],
       "undecidable": [
         "authorized execution was required and is not established: revocation_status not_established, evaluation_time_validity not_established, receiver_admission not_established"
@@ -2307,9 +2337,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -2395,8 +2425,12 @@
       "authority": "INCONCLUSIVE",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
+      "reasons": [
+        "NOT_EVALUABLE"
+      ],
       "failures": [],
       "undecidable": [
         "authorized execution was required and is not established: revocation_status not_established, evaluation_time_validity not_established, receiver_admission not_established"
@@ -2434,13 +2468,13 @@
       "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
       "--json"
     ],
-    "returncode": 1,
-    "verdict": "FAIL",
-    "exit": 1,
+    "returncode": 2,
+    "verdict": "INCONCLUSIVE",
+    "exit": 2,
     "error": null,
     "report": {
       "claims": {
-        "authorized_execution": "contradicted",
+        "authorized_execution": "not_established",
         "rule_set": [
           "receipt_integrity",
           "signature_validity",
@@ -2504,13 +2538,15 @@
             ]
           },
           "revocation_status": {
-            "state": "contradicted",
-            "basis": "the grant was withdrawn at 2027-05-01T09:59:00Z, at or before the instant 2027-05-01T09:59:30Z",
+            "state": "not_established",
+            "basis": "the authority records a withdrawal at 2027-05-01T09:59:00Z in the authority's statement of record, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
             "evidence": [
               "revocation_ref=sha256:da0b28a2e8b826a2e513d1f49f15c53258758804db00fe5d46929c7d5bc85f25",
               "not evidence: statement[0] leaves the grant live at 2027-05-01T09:59:30Z and carries no next_update: without it, the statement does not claim to describe the present",
               "authority_state.issued_at=2027-05-01T19:00:00Z",
-              "revoked_at=2027-05-01T09:59:00Z"
+              "revoked_at=2027-05-01T09:59:00Z",
+              "instant=2027-05-01T09:59:30Z",
+              "revocation_application=no_application_record"
             ]
           },
           "policy_compliance": {
@@ -2523,9 +2559,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -2544,29 +2580,30 @@
             ]
           },
           "evaluation_time_validity": {
-            "state": "contradicted",
-            "basis": "the grant was withdrawn at 2027-05-01T09:59:00Z, at or before the instant 2027-05-01T09:59:30Z",
+            "state": "not_established",
+            "basis": "the authority records a withdrawal at 2027-05-01T09:59:00Z in the bound authority-state statement, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
             "evidence": [
               "revoked_at=2027-05-01T09:59:00Z",
-              "instant=2027-05-01T09:59:30Z"
+              "instant=2027-05-01T09:59:30Z",
+              "revocation_application=no_application_record"
             ]
           },
           "receiver_admission": {
-            "state": "contradicted",
-            "basis": "the admission policy requires revocation_status and it is contradicted; the admission policy requires evaluation_time_validity and it is contradicted",
+            "state": "not_established",
+            "basis": "the admission policy requires revocation_status and it is not_established; the admission policy requires evaluation_time_validity and it is not_established",
             "evidence": [
-              "the admission policy requires revocation_status and it is contradicted",
-              "the admission policy requires evaluation_time_validity and it is contradicted"
+              "the admission policy requires revocation_status and it is not_established",
+              "the admission policy requires evaluation_time_validity and it is not_established"
             ]
           }
         },
-        "failures": [
-          "authority was revoked at 2027-05-01T09:59:00Z, before the instant 2027-05-01T09:59:30Z",
-          "authority revoked at 2027-05-01T09:59:00Z, before the instant 2027-05-01T09:59:30Z",
-          "the admission policy requires revocation_status and it is contradicted",
-          "the admission policy requires evaluation_time_validity and it is contradicted"
+        "failures": [],
+        "undecidable": [
+          "revocation_application_missing: the authority records a withdrawal at 2027-05-01T09:59:00Z in the authority's statement of record, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
+          "revocation_application_missing: the authority records a withdrawal at 2027-05-01T09:59:00Z in the bound authority-state statement, at or before the instant 2027-05-01T09:59:30Z, and no revocation-application record was supplied, so when this verifier applied the revocation is not established: whether this verifier had applied it when it answered is not established",
+          "the admission policy requires revocation_status and it is not_established",
+          "the admission policy requires evaluation_time_validity and it is not_established"
         ],
-        "undecidable": [],
         "notes": [],
         "time": {
           "policy": "authority-at-execution",
@@ -2599,32 +2636,32 @@
           }
         },
         "admission": {
-          "admitted": "contradicted",
+          "admitted": "not_established",
           "reasons": [
-            "the admission policy requires revocation_status and it is contradicted",
-            "the admission policy requires evaluation_time_validity and it is contradicted"
+            "the admission policy requires revocation_status and it is not_established",
+            "the admission policy requires evaluation_time_validity and it is not_established"
           ]
         }
       },
-      "verdict": "FAIL",
+      "verdict": "INCONCLUSIVE",
       "integrity": "PASS",
-      "authority": "FAIL",
+      "authority": "INCONCLUSIVE",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
-      "failures": [
-        "authority was revoked at 2027-05-01T09:59:00Z, before the instant 2027-05-01T09:59:30Z",
-        "authority revoked at 2027-05-01T09:59:00Z, before the instant 2027-05-01T09:59:30Z",
-        "the admission policy requires revocation_status and it is contradicted",
-        "the admission policy requires evaluation_time_validity and it is contradicted",
-        "authorized execution was required and is contradicted by this receipt"
+      "reasons": [
+        "NOT_EVALUABLE"
       ],
-      "undecidable": [],
+      "failures": [],
+      "undecidable": [
+        "authorized execution was required and is not established: revocation_status not_established, evaluation_time_validity not_established, receiver_admission not_established"
+      ],
       "notes": [],
-      "exit": 1,
+      "exit": 2,
       "profile": null,
-      "authorization_status": "contradicted",
+      "authorization_status": "not_established",
       "authorization_comparison": "matched",
       "authorization_comparison_basis": "authority.approved_effect_digest equals action.payload_hash",
       "requires_authorized_execution": true
@@ -2722,9 +2759,9 @@
           },
           "authorization_decision": {
             "state": "established",
-            "basis": "decision is Allow and the status evidence does not contradict it",
+            "basis": "decision is Allow and the status records that the action was permitted",
             "evidence": [
-              "reason_code=\"executed\""
+              "reason_code=executed"
             ]
           },
           "expected_effect_match": {
@@ -2802,8 +2839,12 @@
       "authority": "INCONCLUSIVE",
       "authority_evaluated": true,
       "authority_applicable": true,
+      "authority_evidence": "issuer_account",
       "anchor": null,
       "clearing": null,
+      "reasons": [
+        "NOT_EVALUABLE"
+      ],
       "failures": [],
       "undecidable": [
         "authorized execution was required and is not established: signer_identity not_established, authority_validity not_established, delegation_validity not_established, revocation_status not_established, policy_compliance not_established, evaluation_time_validity not_established, receiver_admission not_established"

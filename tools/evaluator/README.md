@@ -40,7 +40,7 @@ Tested environment for this review:
 | Python | 3.13.15 (3.10 or newer is required) |
 | Node.js (TypeScript optional) | 24.22.3 |
 | OS | Linux x86_64 |
-| Verifier package | `0.6.0` from this source checkout |
+| Verifier package | `0.6.1` from this source checkout |
 | Published wheel | `nti-conformance==0.5.1` on PyPI, which does **not** contain `nti_conformance.reliance`; do not install it for this kit |
 
 No Docker, database, HSM, GPU or network service is required after installation.

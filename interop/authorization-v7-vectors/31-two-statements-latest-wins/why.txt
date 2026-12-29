@@ -1,1 +1,3 @@
 two statements signed by the authority, both bound to this grant: one records no revocation at 18:00 and one records a withdrawal at 19:00. The latest issued_at is the statement of record, so the later withdrawal speaks. A receiver that held only the earlier one would reach the other answer, which is why a statement may carry next_update
+
+The withdrawal is the authority's claim. Whether the receiver had applied it when it answered is a separate question, answered only by the receiver's own signed record (`nti.revocation.application/1`). Without that record the case is INCONCLUSIVE: interop/revocation-application/ pins the FAIL, PASS and INCONCLUSIVE answers on the same receipt.

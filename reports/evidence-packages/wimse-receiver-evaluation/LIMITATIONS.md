@@ -82,20 +82,28 @@ set that carries the grant, chain, policy and authority state. This package must
 not be cited as evidence that WIMSE v3 implements delegation or scope
 verification. It is evidence that NTI's separate authorization rule set does.
 
-## 4. "Outside revocation evidence: REFUSE" is conditional
+## 4. "Outside revocation evidence: REFUSE" needs the receiver's own record
 
-A1, A4 and A8 return FAIL/1 only when a current revocation statement is supplied
-and bound to the grant. The implementation does not have a general "refuse if
-revocation evidence is outside the package" switch: it cannot know what the
-receiver did not supply. When the evidence is missing, A6 returns
-INCONCLUSIVE/2. When only a historical no-revocation statement is supplied, A2
-and A7 return INCONCLUSIVE/2, because that statement does not describe the
-present.
+A1, A4 and A8 return INCONCLUSIVE/2. A current revocation statement bound to the
+grant establishes that the authority withdrew it; it does not establish when this
+receiver applied the withdrawal, and ordering the two needs the receiver's own
+signed `nti.revocation.application/1` record. Before 2026-12-26 these cases
+returned FAIL/1, which failed a receiver on the authority's clock; the REFUSE
+posture is now a receiver policy that supplies that record, and
+`interop/revocation-application/` pins the FAIL/1, PASS/0 and INCONCLUSIVE/2
+answers on one receipt.
+
+The implementation does not have a general "refuse if revocation evidence is
+outside the package" switch: it cannot know what the receiver did not supply.
+When the evidence is missing, A6 returns INCONCLUSIVE/2. When only a historical
+no-revocation statement is supplied, A2 and A7 return INCONCLUSIVE/2, because
+that statement does not describe the present.
 
 So the supplied interpretation is implemented for the case where the receiver
-holds the revocation evidence: it returns FAIL. It is also implemented for the
-case where the evidence is absent: it returns INCONCLUSIVE, not PASS. What it
-cannot do is prove that a document the receiver never saw does not exist.
+holds the revocation evidence and its own application record: it returns FAIL. It
+is also implemented for the case where the evidence is absent: it returns
+INCONCLUSIVE, not PASS. What it cannot do is prove that a document the receiver
+never saw does not exist.
 
 ## 5. No independent third-party validation
 
@@ -144,10 +152,13 @@ establish absence: a publisher can sign two inconsistent histories, and a
 snapshot cannot prove that no statement exists outside it. A verified record
 with no revocation leaves `revocation_status` `not_established`, so the mode is
 a refusal to pass on a current endpoint statement, not a proof that the grant is
-live.
+live. A verified record that does contain a revocation also leaves
+`revocation_status` `not_established` unless the receiver supplies its own
+`nti.revocation.application/1` record: the publication orders the authority's
+withdrawal against the checkpoint, not against the receiver's decision.
 
 The vector set is `interop/authority-publication-vectors/`; it is not part of
 the A0–A9 runner. The endpoint-only case is INCONCLUSIVE, the record with the
-later revocation is FAIL, and a record without a previous checkpoint or with a
-root that does not match its entries is INCONCLUSIVE. A required publication
-that cannot be fetched is INCONCLUSIVE.
+later revocation is INCONCLUSIVE, and a record without a previous checkpoint or
+with a root that does not match its entries is INCONCLUSIVE. A required
+publication that cannot be fetched is INCONCLUSIVE.

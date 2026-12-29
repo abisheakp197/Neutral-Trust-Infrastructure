@@ -1,0 +1,329 @@
+{
+  "_comment": [
+    "Read with `verify_cases.py`. Paths are relative to interop/revocation-application/.",
+    "`dimensions` pins the answer for the two questions this package is about:",
+    "`revocation_status` (the authority's record, read against the receiver's own",
+    "state) and `evaluation_time_validity` (the same question at the instant the",
+    "policy names)."
+  ],
+  "applied-after": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "applied-after.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "established",
+      "revocation_status": "established"
+    },
+    "exit": 0,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "PASS",
+    "why": "the authority claims the withdrawal at 09:30 and the receiver applied it at 10:30, after the instant: the answer given for 09:59:30 stands, and a later claim does not retract it"
+  },
+  "applied-at-instant": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "applied-at-instant.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "contradicted",
+      "revocation_status": "contradicted"
+    },
+    "exit": 1,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "FAIL",
+    "why": "applied at the instant itself, which is at or before it: the boundary belongs to the withdrawal, not to the decision"
+  },
+  "applied-before": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "applied-before.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "contradicted",
+      "revocation_status": "contradicted"
+    },
+    "exit": 1,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "FAIL",
+    "why": "the receiver recorded the withdrawal as applied at 09:45, before the instant it answered for: the decision was taken on a state the receiver knew was withdrawn"
+  },
+  "applied-before-required": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "applied-before.json",
+      "--require-authorized-execution"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "contradicted",
+      "revocation_status": "contradicted"
+    },
+    "exit": 1,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "FAIL",
+    "why": "the same evidence under a receiver that requires established authorization: the contradiction stands and the exit code says so"
+  },
+  "conflicting": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "conflicting-a.json",
+      "--revocation-application",
+      "conflicting-b.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "not_established",
+      "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "two authentic records name different application times: the verifier does not pick one"
+  },
+  "no-record": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "not_established",
+      "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "a withdrawal is recorded and nothing orders it against the receiver's own state: the question is open, and open is neither a pass nor a failure"
+  },
+  "other-revocation": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "other-revocation.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "not_established",
+      "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "the record names a withdrawal the receiver is not holding: applying one withdrawal says nothing about another"
+  },
+  "tampered": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "tampered.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "not_established",
+      "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "the application time was edited after signing, so the signature does not verify and the record cannot be read"
+  },
+  "uncertainty-spans": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "uncertainty-spans.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "not_established",
+      "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "applied at 09:59:20 with a stated uncertainty of 30s: the window covers the instant, so the order is not established and is not guessed"
+  },
+  "unsigned": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "unsigned.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "not_established",
+      "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "an unsigned timestamp is not evidence: the record cannot order anything"
+  },
+  "wrong-verifier": {
+    "args": [
+      "--signer-key-id",
+      "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf",
+      "--keyring",
+      "base/keyring.json",
+      "--policy-file",
+      "base/policy.json",
+      "--admission",
+      "base/admission.json",
+      "--authority-state",
+      "base/authority-state.json",
+      "--revocation-application-key",
+      "keys/VERIFIER.pub",
+      "--revocation-verifier-id",
+      "org:example:receiver",
+      "--revocation-application",
+      "wrong-verifier.json"
+    ],
+    "dimensions": {
+      "evaluation_time_validity": "not_established",
+      "revocation_status": "not_established"
+    },
+    "exit": 2,
+    "key": "base/receipt.pub",
+    "receipt": "base/receipt.json",
+    "verdict": "INCONCLUSIVE",
+    "why": "the record was applied by another receiver; its clock is not this receiver's state"
+  }
+}

@@ -15,12 +15,20 @@ receiver package's 15-case runner.
 | Case | Input | Expected |
 | :--- | :--- | :--- |
 | `endpoint-only` | a fresh `authority-state.json` and no publication | INCONCLUSIVE/2 |
-| `published-later-revocation` | a signed checkpoint, its complete entries, and a previous checkpoint; the entries include the bound later revocation | FAIL/1 |
+| `published-later-revocation` | a signed checkpoint, its complete entries, and a previous checkpoint; the entries include the bound later revocation | INCONCLUSIVE/2 |
 | `published-no-previous-checkpoint` | the same entries and current checkpoint, but no previous checkpoint | INCONCLUSIVE/2 |
 | `published-invalid-root` | a correctly signed checkpoint whose root does not match the entries | INCONCLUSIVE/2 |
 
 A publication that cannot be fetched is INCONCLUSIVE. A verified record with no
 bound later revocation is INCONCLUSIVE: absence is not proven by one snapshot.
+
+A verified record that does contain the bound later revocation is also
+INCONCLUSIVE, and the reason matters: the record establishes that the authority
+withdrew the grant, not when this receiver applied the withdrawal. That ordering
+comes from the receiver's own signed `nti.revocation.application/1` record —
+`interop/revocation-application/` pins the FAIL, PASS and INCONCLUSIVE answers
+on one receipt once it exists. Before 2026-12-26 this case returned FAIL/1,
+which failed a receiver on the authority's clock.
 
 ## Record shape
 

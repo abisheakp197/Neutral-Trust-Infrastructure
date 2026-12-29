@@ -44,14 +44,14 @@ W3   FAIL           FAIL           FAIL           MATCH
 W4   FAIL           FAIL           FAIL           MATCH
 W5   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
 A0   PASS           PASS           PASS           MATCH
-A1   FAIL           FAIL           FAIL           MATCH
+A1   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
 A2   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
 A3   FAIL           FAIL           FAIL           MATCH
-A4   FAIL           FAIL           FAIL           MATCH
+A4   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
 A5   FAIL           FAIL           FAIL           MATCH
 A6   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
 A7   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
-A8   FAIL           FAIL           FAIL           MATCH
+A8   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
 A9   INCONCLUSIVE   INCONCLUSIVE   INCONCLUSIVE   MATCH
 
 mismatches=0 errors=0
@@ -65,9 +65,9 @@ check, not an additional case, and it returned PASS/0 in both verifiers.
 
 | Requested scenario | Cases | What the receiver actually does |
 | :--- | :--- | :--- |
-| Replay a genuine bundle after authorization state changes | A1, A2 | A1 uses the statement that records revocation: FAIL/1. A2 uses the same signed receipt with only the historical statement the grant names, which has no `next_update`: INCONCLUSIVE/2. The difference is the receiver's current-state input, not the receipt bytes. |
-| Delegation validly signed but expired or revoked at receipt time | A3, A4 | A3 fails because the link expires after the grant it was cut from. A4 fails because the grant was withdrawn before the evaluated instant. Both are FAIL/1. |
-| Evidence restored from before a revocation | A7, A8 | A7 supplies only the old statement with no `next_update`: INCONCLUSIVE/2. A8 supplies the old and the later revocation: FAIL/1. |
+| Replay a genuine bundle after authorization state changes | A1, A2 | A1 uses the statement that records revocation. A2 uses the same signed receipt with only the historical statement the grant names, which has no `next_update`. Both return INCONCLUSIVE/2, for different reasons: A2 because the statement leaves the grant live with no freshness bound, A1 because the withdrawal is the authority's claim and nothing in the evidence says when this receiver applied it. The difference is the receiver's current-state input, not the receipt bytes. |
+| Delegation validly signed but expired or revoked at receipt time | A3, A4 | A3 fails because the link expires after the grant it was cut from. A4 is withdrawn before the evaluated instant and returns INCONCLUSIVE/2: the grant is gone, and the receiver's application of the withdrawal is not in the evidence. |
+| Evidence restored from before a revocation | A7, A8 | A7 supplies only the old statement with no `next_update`: INCONCLUSIVE/2. A8 supplies the old and the later revocation: INCONCLUSIVE/2, because the later statement establishes the withdrawal but not when this receiver applied it. |
 | Producer identity verifies, scope does not cover the action | A5 | The producer key is the expected key and the grant verifies. The grant covers `reports:read`; the action asks for `transfers:write`. FAIL/1. |
 
 The WIMSE v3 cases add the receiver-side replay machinery that is in the
@@ -80,7 +80,13 @@ high-assurance.
 Steven's interpretations are preserved in `cases.json` and
 `EXPECTED_RESULTS.md`:
 
-- Outside revocation evidence: **REFUSE**. A1, A4 and A8 return FAIL/1.
+- Outside revocation evidence: **REFUSE** is no longer reachable from the
+  authority's statement alone. A1, A4 and A8 return INCONCLUSIVE/2: the
+  statement establishes the withdrawal, and the receiver's own application of it
+  (`nti.revocation.application/1`) is what would order the two. Steven's
+  REFUSE posture is preserved as a receiver policy that needs that record;
+  `interop/revocation-application/` pins the FAIL, PASS and INCONCLUSIVE
+  answers on the same receipt once it exists.
 - No current-state evidence or holder unreachable: **NOT EVALUABLE**. A6 and A9
   return INCONCLUSIVE/2.
 - Authentic bytes alone must never produce a silent PASS. A9 supplies only the
@@ -107,7 +113,8 @@ both implementations.
 | Base commit | `6ef2155d59ed1d96e917b869b897fb171b67c89e` |
 | A2/A7 fix | `b186f60f1e77e57d39c926bc16c52e151f4d9cff` on `main` |
 | Live lookup | `3d3d6e3` on `main`; it adds `--authority-state-url` to both verifiers |
-| Python verifier | `nti-conformance` 0.6.0, `python -m nti_conformance.cli` |
+| Re-run | 2026-12-26, `nti-conformance` 0.6.1 from this tree. A1, A4 and A8 moved from `FAIL`/1 to `INCONCLUSIVE`/2 in this re-run: the authority's `revoked_at` is a claim about the grant, and ordering it against a receiver's instant needs the receiver's own `nti.revocation.application/1` record. The reasoning and the moved expectations are listed in `reports/STATUS.md` |
+| Python verifier | `nti-conformance` 0.6.1, `python -m nti_conformance.cli` |
 | TypeScript verifier | `nti-verify` 0.1.0, `node packages/nti-verify-ts/src/cli.ts` |
 | Python used here | CPython 3.13.15 |
 | Node used here | v24.22.3 |
@@ -149,7 +156,9 @@ The optional `--require-append-only-revocation` mode is documented in `RUN.md`
 and `LIMITATIONS.md` §8. Its vectors are in
 `interop/authority-publication-vectors/`, not in the `cases.json` used by the
 15-case runner. The short version: an endpoint statement alone is INCONCLUSIVE;
-a verified record with a bound later revocation is FAIL; a record without a
-verifiable previous checkpoint, or with a root that does not match its entries,
-is INCONCLUSIVE. The mode is a refusal to pass on a current statement, not a
-proof that the grant is live.
+a verified record with a bound later revocation is INCONCLUSIVE as well, because
+the record establishes the withdrawal and not when this receiver applied it; a
+record without a verifiable previous checkpoint, or with a root that does not
+match its entries, is INCONCLUSIVE. The mode is a refusal to pass on a current
+statement, not a proof that the grant is live, and not a proof that the receiver
+had acted on the withdrawal.

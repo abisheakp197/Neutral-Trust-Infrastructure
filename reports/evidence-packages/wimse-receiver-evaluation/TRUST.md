@@ -47,7 +47,7 @@ Required external inputs for a real decision:
 
 | Interpretation | Input that decides it | Shipped result |
 | :--- | :--- | :--- |
-| Outside revocation evidence is REFUSE | A current statement that records revocation, bound to the grant | A1, A4, A8: FAIL/1 |
+| Outside revocation evidence is REFUSE | A current statement that records revocation, bound to the grant, **and the receiver's own application of it** | A1, A4, A8: INCONCLUSIVE/2 without that record; `interop/revocation-application/` shows the FAIL/1 it produces with one |
 | No current-state evidence is NOT EVALUABLE | No authority-state statement, an unverified one, or only a historical statement with no `next_update` | A2, A6, A7, A9: INCONCLUSIVE/2 |
 | Authentic bytes alone never silent PASS | No keyring, policy, admission or authority state | A9: INCONCLUSIVE/2, JSON `authorized execution: not_established`; the human-readable output adds the `NOT-AN-AUTHORIZATION-CLAIM` note |
 | Evidence restored from before a revocation | The receiver holds only the grant's historical no-revocation statement | A2, A7: INCONCLUSIVE/2 |

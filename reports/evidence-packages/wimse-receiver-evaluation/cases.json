@@ -1,7 +1,7 @@
 {
   "schema": "nti.evaluation-cases/1",
   "pinned_commit": "b186f60f1e77e57d39c926bc16c52e151f4d9cff (A2/A7 fix; live lookup in 3d3d6e3)",
-  "note": "W1-W5 exercise the WIMSE v3 projection. A0-A9 exercise nti.receipt.pq/7 authorization because the WIMSE v3 projection does not carry a delegation, scope or revocation object. Expected values are the values documented in the source fixture or, for A2 and A7, Steven's receiver interpretation. The A2/A7 freshness rule is now part of the draft and both verifiers: a statement that leaves the grant live at the instant must carry next_update at or after it. A2 and A7 therefore return INCONCLUSIVE/2.",
+  "note": "W1-W5 exercise the WIMSE v3 projection. A0-A9 exercise nti.receipt.pq/7 authorization because the WIMSE v3 projection does not carry a delegation, scope or revocation object. Expected values are the values documented in the source fixture or, for A2 and A7, Steven's receiver interpretation. The A2/A7 freshness rule is now part of the draft and both verifiers: a statement that leaves the grant live at the instant must carry next_update at or after it. A2 and A7 therefore return INCONCLUSIVE/2. Revision 2026-12-26: A1, A4 and A8 expect INCONCLUSIVE/2 rather than FAIL/1. The authority's statement records the withdrawal; nothing in these cases says when this receiver applied it, so the ordering question is open (see interop/revocation-application/, which supplies the receiver's own nti.revocation.application/1 record and pins FAIL, PASS and INCONCLUSIVE on the same receipt). The delivered copy of this package predates that revision.",
   "cases": [
     {
       "id": "W1",
@@ -252,10 +252,10 @@
         "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
       ],
       "expected": {
-        "final_verdict": "FAIL",
-        "exit": 1
+        "final_verdict": "INCONCLUSIVE",
+        "exit": 2
       },
-      "expectation_source": "interop/authorization-v7-vectors/29-revocation-after-issuance/expected.json; Steven: outside revocation evidence is REFUSE"
+      "expectation_source": "interop/authorization-v7-vectors/29-revocation-after-issuance/expected.json; revised 2026-12-26: the withdrawal is the authority's claim, and the receiver's application of it is not in this evidence"
     },
     {
       "id": "A2",
@@ -384,10 +384,10 @@
         "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
       ],
       "expected": {
-        "final_verdict": "FAIL",
-        "exit": 1
+        "final_verdict": "INCONCLUSIVE",
+        "exit": 2
       },
-      "expectation_source": "interop/authorization-v7-vectors/08-revoked-before-instant/expected.json"
+      "expectation_source": "interop/authorization-v7-vectors/08-revoked-before-instant/expected.json; revised 2026-12-26: the withdrawal is the authority's claim, and the receiver's application of it is not in this evidence"
     },
     {
       "id": "A5",
@@ -560,10 +560,10 @@
         "sha256:55338e648d9c57473ac2fd6ca28175d06486720e0d5f2deb9f9b8b5a881750bf"
       ],
       "expected": {
-        "final_verdict": "FAIL",
-        "exit": 1
+        "final_verdict": "INCONCLUSIVE",
+        "exit": 2
       },
-      "expectation_source": "interop/authorization-v7-vectors/31-two-statements-latest-wins/expected.json; Steven: outside revocation evidence is REFUSE"
+      "expectation_source": "interop/authorization-v7-vectors/31-two-statements-latest-wins/expected.json; revised 2026-12-26: the withdrawal is the authority's claim, and the receiver's application of it is not in this evidence"
     },
     {
       "id": "A9",

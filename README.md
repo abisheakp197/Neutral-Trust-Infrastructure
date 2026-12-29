@@ -76,6 +76,7 @@ travels inside the signature; the interop profiles commit it into the root as a 
 | Verifier `nti-conformance` | separate implementation, offline, fail-closed, no shared signing code | `packages/nti-conformance` |
 | Verdicts | `PASS` / `FAIL` / `INCONCLUSIVE` as exit codes `0` / `1` / `2` (`64` usage, `65` malformed) | `nti_conformance/cli.py` |
 | Receiver layers | issuer trust, effect binding, authorization, delegation, observation, required evidence, replay | `packages/nti-three-domain` |
+| Revocation-application record `nti.revocation.application/1` | the receiver's own signed statement of when it applied a revocation, so ordering is not read off the authority's clock | `packages/nti-conformance`, `packages/nti-verify-ts` |
 | Interop profiles | `nti.wimse.interop/2` (five slots) and `/3` (six slots, anchored) | `interop/wimse-v2`, `interop/wimse-v3` |
 | Key manifest | `nti.key-manifest/1`: identity binding, validity windows, revocation | `examples/firecrawl-evaluation/keyring.py` |
 | Second verifier | TypeScript re-implementation of canonicalisation, Merkle and signature checks | `packages/nti-verify-ts` |
@@ -337,7 +338,7 @@ python -m venv .venv
 ```
 
 Install the verifier from this repository, not from PyPI: the published `nti-conformance` wheel is
-`0.5.1`, while the receipt work described here is `0.6.0` in source, and the two do not behave
+`0.5.1`, while the receipt work described here is `0.6.1` in source, and the two do not behave
 identically.
 
 Run all three domains:
@@ -384,9 +385,10 @@ evidence actually is.
 ### Verify the published vectors
 
 ```bash
-.venv/bin/python -m pytest packages/nti-conformance/tests -q      # 387 passed, 13 skipped
+.venv/bin/python -m pytest packages/nti-conformance/tests -q      # 526 passed, 13 skipped
 .venv/bin/python -m pytest tests/three-domain-interop -q           # 52 passed
 PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q
+.venv/bin/python interop/revocation-application/verify_cases.py --verifier both   # 11/11, both verifiers
 ```
 
 Skipped tests state why they skipped (no SoftHSM, no PostgreSQL DSN, no Python verifier on `PATH`,
@@ -424,6 +426,7 @@ is an endorsement, a certification, or an adoption.
 | Review vectors, 21 cases | One directory per case an intuitive verifier gets wrong: a receipt refused for the wrong reason, a revocation whose label contradicts its own timestamp and one that lands exactly on the boundary, a status read that is signed, bound and 3605s stale, a signed answer about a different receipt, an empty digest that binds nothing, a layer that never ran reported as `NOT EVALUATED`. Each case ships the receipt, the key, the expected layer verdicts and reason codes, and `verify_cases.py` reproduces the table without pytest. | [interop/review-2026-12](interop/review-2026-12) |
 | Sealed-evidence matrix, 8 cases | What a valid signature does and does not let a receiver conclude: intact bytes with no key pinned, the same bytes with the key pinned, an edit after sealing, a required answer that is absent, a receipt signed by another key holder, the same receipt with the expected key pinned, no signature, and a receipt that declares its own `PASS`. `verify_cases.py` prints the verdict beside the `signer_identity` dimension; `receiver.py` turns the same reports into gate dispositions, resolves keys against an `nti.trust.issuers/1` store, bounds every `HOLD`, and can attest the decision with the receiver's key. Two cases read `PASS` and must still not be admitted. | [interop/uibc-eight](interop/uibc-eight) |
 | Reciprocal vector bundle, 31 cases | An external party's cases across receipt revisions 1–3, run against one verifier build: 11 expected `PASS`, 9 `INCONCLUSIVE`, 11 `FAIL`; `run_all.py` exits non-zero on any difference. | [interop/external/njal-2026-12](interop/external/njal-2026-12) |
+| Revocation-ordering vectors, 11 cases | One receipt under eleven receiver-side situations: a record applied before, at and after the instant, two records that disagree, no record, a record bound to another revocation, an edited record, an unsigned record, another verifier's record, an uncertainty window that spans the instant, and the same evidence under a receiver that requires established authorization. `verify_cases.py --verifier both` runs the Python and TypeScript verifiers and reports both, so a disagreement between them fails the run. Currently `11/11 as expected` in both. | [interop/revocation-application](interop/revocation-application) |
 | Independent clean-environment reproduction | A third party re-ran `nti-conformance` 0.5.0 and `ube-foundation` 0.5.1 on their own machine and published the result, including a broken link they found. Reproduction, not endorsement. | [ADOPTERS.md](ADOPTERS.md) |
 | Registered test case | One evidence bundle registered in a SAG-CTR / SCITT ledger on 2026-12-20 after a third-party risk assessment. | [interop/external/sag-ctr-2026-12](interop/external/sag-ctr-2026-12) |
 | Firecrawl evaluation package | A caller-signed receipt bundle, a recorded run against the live API, a TypeScript cross-check, and an explicit statement that no provider signature exists anywhere in it. | [examples/firecrawl-evaluation](examples/firecrawl-evaluation) |
@@ -457,7 +460,7 @@ lists the six categories and the evidence behind each.
 7. **No HSM in the default path.** Private keys are files with mode `0600`; a PKCS#11 seam exists
    and is tested against SoftHSM, not against hardware.
 8. **The published wheel is behind the source.** `pip install nti-conformance` gives `0.5.1`; the
-   work described above is `0.6.0` in this repository.
+   work described above is `0.6.1` in this repository.
 9. **`nti-verify` is not on npm.** The TypeScript verifier is source-only; `npm pack` produces a
    working tarball.
 10. **The specification is a draft** (`1.0.0-draft`) under public discussion in the W3C AI Agent

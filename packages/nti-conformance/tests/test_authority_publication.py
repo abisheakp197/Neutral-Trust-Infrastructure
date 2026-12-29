@@ -84,7 +84,11 @@ def test_publication_case(case: dict, capsys) -> None:
     elif case["name"] == "published-later-revocation":
         assert publication["verified"] is True
         assert publication["append_only"] is True
-        assert out["claims"]["dimensions"]["revocation_status"]["state"] == "contradicted"
+        # The log establishes the withdrawal. It does not say when this receiver
+        # applied it, and the receiver's own clock is not in the evidence.
+        basis = out["claims"]["dimensions"]["revocation_status"]["basis"]
+        assert out["claims"]["dimensions"]["revocation_status"]["state"] == "not_established"
+        assert "no revocation-application record was supplied" in basis
     else:
         assert publication["verified"] is False
         assert out["claims"]["dimensions"]["revocation_status"]["state"] == "not_established"

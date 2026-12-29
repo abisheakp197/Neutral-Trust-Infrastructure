@@ -17,6 +17,7 @@
 
 import { canonicalBytes, canonicalText } from "./canonical.ts";
 import { checkAgainstReceipt, loadStatusResponse, statusDigest } from "./status-evidence.ts";
+import { loadApplication } from "./revocation-applied.ts";
 import { DuplicateKeyError, JsonNumber, JsonSyntaxError, isIntegerValue, num, parseStrict, type JsonValue } from "./json-strict.ts";
 import { bytesToHex, hexToBytes, merkleRoot, sha256Hex, verifyInclusion } from "./merkle.ts";
 import {
@@ -659,6 +660,12 @@ interface Options {
   snapshotDocument?: unknown;
   /** More than one statement about the same grant; each is loaded and verified. */
   snapshotDocuments?: unknown[];
+  /** This verifier's own signed record(s) of when it applied a revocation. */
+  revocationApplications?: unknown[] | null;
+  /** Public key of the verifier that signed `revocationApplications`. */
+  revocationApplicationKey?: Uint8Array | null;
+  /** The only verifier whose application record this receiver accepts as its own. */
+  revocationVerifierId?: string | null;
   /** Provenance labels for `snapshotDocument`/`snapshotDocuments`, in the same order. */
   snapshotSources?: (string | null)[];
   policy?: string;
@@ -960,6 +967,27 @@ function finishAuthorization(
     }
   }
   const verified = snapshots.filter((loaded) => loaded.verified);
+  let revocationApplication = null;
+  if (options.revocationApplications && options.revocationApplications.length > 0) {
+    const bound =
+      verified.length === 1
+        ? (verified[0]!.document as Record<string, unknown>)
+        : options.statusResponse !== undefined && options.statusResponse !== null
+          ? (options.statusResponse as Record<string, unknown>)
+          : null;
+    revocationApplication = loadApplication(options.revocationApplications, verifySignature, {
+      keys,
+      publicKey: options.revocationApplicationKey ?? null,
+      expectedVerifierId: options.revocationVerifierId ?? null,
+      statusRecord: bound,
+      requireReference: true,
+    });
+    if (!revocationApplication.verified) {
+      checks.authority.notes.push(
+        `revocation application is not usable: ${revocationApplication.why}`,
+      );
+    }
+  }
   const authorization = evaluateAuthorization(receipt as never, {
     integrity,
     signatureVerdict,
@@ -980,6 +1008,7 @@ function finishAuthorization(
     publicationLogId: options.authorityPublicationLogId ?? null,
     requireAppendOnly: options.requireAppendOnlyRevocation === true,
     publicationError: options.authorityPublicationError ?? null,
+    revocationApplication,
   });
   checks.authorization = authorization;
   checks.requireAuthorizedExecution =

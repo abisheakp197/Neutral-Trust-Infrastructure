@@ -72,7 +72,7 @@ Then install the two Python packages from this repository, editable:
 ```
 
 **Install the verifier from the repository, not from PyPI.** `pip install nti-conformance` gives
-`0.5.1`, the last published wheel. The code below is `0.6.0` in source, and `0.5.1` does not accept
+`0.5.1`, the last published wheel. The code below is `0.6.1` in source, and `0.5.1` does not accept
 `--expected-payload-hash`, which the demonstrations use, and does not contain
 `nti_conformance.reliance`, which the receiver gate below uses. This is a real packaging gap,
 recorded in [../reports/STATUS.md](../reports/STATUS.md), not a documentation shortcut.
@@ -906,6 +906,29 @@ the layers are separate.
 - Exit code `65` is the receiver's own convention here (`transport.BundleError`); the verifier's own
   usage and data errors also use `64`/`65`. Whatever your application does with it, do not turn it
   into `FAIL`: "I could not read this" and "this is contradicted" are different operational events.
+
+### D.6.1 The receiver's own revocation record
+
+One layer of the exercise is deliberately absent: this producer never withdraws anything, so nothing
+here asks *when the receiver applied a withdrawal*. In a real workflow that question arrives, and it
+is the receiver's to answer. The authority's `revoked_at` is a claim about the grant; it says nothing
+about what B had done when it answered.
+
+The record B keeps is an `nti.revocation.application/1` document signed with B's own key:
+
+```bash
+# in the eleven published cases, this is what changes the answer
+.venv/bin/python interop/revocation-application/verify_cases.py --verifier both
+```
+
+`applied-before` fails the decision, `applied-after` leaves it standing, and every case where the
+order cannot be established reads `INCONCLUSIVE` rather than guessing. The full contract — fields,
+clock provenance, the reason codes, what it does not prove — is §9 of the
+[integration and evaluation guide](integration-and-evaluation.md#9-revocation-ordering-the-receivers-own-record).
+
+If your application stores a decision, store the record beside it. It is the only artefact that can
+answer later when you applied a withdrawal, and losing it turns a question with an answer into one
+without.
 
 ### D.7 Troubleshooting
 

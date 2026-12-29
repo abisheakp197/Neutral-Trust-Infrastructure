@@ -33,6 +33,7 @@ from dilithium_py.ml_dsa import ML_DSA_87
 from nti_conformance import authorization as authz
 from nti_conformance import authorization_v7 as v7
 from nti_conformance import grants
+from nti_conformance import revocation_applied
 from nti_conformance.canonical import canonical_bytes, merkle_root, sha256_hex
 
 ALG = "ML-DSA-87"
@@ -48,6 +49,33 @@ def kid(pk: bytes) -> str:
 
 
 GATE_ID, GRANT_ID, OPS_ID, OTHER_ID = kid(GATE_PK), kid(GRANT_PK), kid(OPS_PK), kid(OTHER_PK)
+
+
+def application(applied_at: str, *, state: dict, uncertainty: int = 0):
+    """This receiver's own signed record of when it applied a withdrawal.
+
+    Built and checked here rather than by hand: a record that does not verify is
+    not evidence, and a test that skips the check tests the skip.
+    """
+    public, secret = ML_DSA_87.keygen()
+    document = revocation_applied.build(
+        "org:example:receiver",
+        applied_at,
+        status_source="registry:example",
+        status_record=state,
+        revoked_at=state.get("revoked_at"),
+        reason_code="revoked",
+        clock_source="verifier-clock",
+        uncertainty_seconds=uncertainty,
+    )
+    signed = revocation_applied.sign(document, secret, public)
+    return revocation_applied.load(
+        [signed],
+        lambda *_: True,
+        public_key=public,
+        expected_verifier_id="org:example:receiver",
+        status_record=state,
+    )
 
 AUTHORIZER = "org:example:authority"
 OPS = "org:example:ops"
@@ -528,7 +556,15 @@ def test_an_explicit_revocation_does_not_need_next_update() -> None:
     """A withdrawal already observed is not made less true by the absence of a freshness bound."""
     revoked = snapshot(revoked_at=RECORDED_AT, next_update=None)
     authority = grant(state=revoked)
-    report = evaluate(receipt(authority, []), state=revoked)
+    open_report = evaluate(receipt(authority, []), state=revoked)
+    # The authority's statement says the grant was withdrawn. It does not say
+    # what this receiver had done about it, so the question stays open.
+    assert state_of(open_report, "revocation_status") == authz.NOT_ESTABLISHED
+    report = evaluate(
+        receipt(authority, []),
+        state=revoked,
+        revocation_application=application(RECORDED_AT, state=revoked),
+    )
     assert state_of(report, "revocation_status") == authz.CONTRADICTED
 
 
@@ -572,7 +608,15 @@ def test_an_unreadable_revocation_time_is_not_no_revocation() -> None:
 def test_withdrawal_at_the_instant_is_a_contradiction() -> None:
     withdrawn = snapshot(revoked_at=RECORDED_AT)
     authority = grant(state=withdrawn)
-    report = evaluate(receipt(authority, []), state=withdrawn)
+    open_report = evaluate(receipt(authority, []), state=withdrawn)
+    assert state_of(open_report, "revocation_status") == authz.NOT_ESTABLISHED
+    assert state_of(open_report, "evaluation_time_validity") == authz.NOT_ESTABLISHED
+    # Applied at the instant itself, which is at or before it.
+    report = evaluate(
+        receipt(authority, []),
+        state=withdrawn,
+        revocation_application=application(RECORDED_AT, state=withdrawn),
+    )
     assert state_of(report, "revocation_status") == authz.CONTRADICTED
     assert state_of(report, "evaluation_time_validity") == authz.CONTRADICTED
 
@@ -617,7 +661,19 @@ def test_the_same_bytes_answer_differently_under_two_policies() -> None:
         [],
         acceptance={"accepted_at": "2027-05-01T10:30:00Z", "accepted_by": "org:supplier-a"},
     )
-    under_acceptance = evaluate(accepted_at, policy=by_acceptance, state=withdrawn)
+    open_acceptance = evaluate(accepted_at, policy=by_acceptance, state=withdrawn)
+    assert state_of(open_acceptance, "revocation_status") == authz.NOT_ESTABLISHED
+    assert open_acceptance.authorized_execution == authz.NOT_ESTABLISHED
+
+    # The same receipt and the same statement, plus the receiver's own record of
+    # having applied the withdrawal before it accepted: now the answer given for
+    # 10:30 is one the receiver already knew to be wrong.
+    under_acceptance = evaluate(
+        accepted_at,
+        policy=by_acceptance,
+        state=withdrawn,
+        revocation_application=application("2027-05-01T10:20:00Z", state=withdrawn),
+    )
     assert state_of(under_acceptance, "revocation_status") == authz.CONTRADICTED
     assert under_acceptance.authorized_execution == authz.CONTRADICTED
 
@@ -926,7 +982,7 @@ def test_a_malformed_link_stops_the_walk_instead_of_being_skipped() -> None:
 # --------------------------------------------------------------------------
 
 
-def _with_states(document, states):
+def _with_states(document, states, **kwargs):
     return authz.evaluate(
         document,
         integrity="PASS",
@@ -938,6 +994,7 @@ def _with_states(document, states):
         admission_policy=admission(),
         authority_state=[state_obj(state) for state in states],
         signer_key_id=GATE_ID,
+        **kwargs,
     )
 
 
@@ -954,7 +1011,13 @@ def test_an_earlier_reprieve_does_not_override_a_later_withdrawal() -> None:
     live_first = snapshot(revoked_at=None, issued_at="2027-05-01T18:00:00Z")
     revoked_later = snapshot(revoked_at="2027-05-01T09:59:00Z", issued_at="2027-05-01T19:00:00Z")
     authority = grant(state=revoked_later)
-    report = _with_states(receipt(authority, []), [live_first, revoked_later])
+    open_report = _with_states(receipt(authority, []), [live_first, revoked_later])
+    assert state_of(open_report, "revocation_status") == authz.NOT_ESTABLISHED
+    report = _with_states(
+        receipt(authority, []),
+        [live_first, revoked_later],
+        revocation_application=application("2027-05-01T09:00:00Z", state=revoked_later),
+    )
     assert state_of(report, "revocation_status") == authz.CONTRADICTED
 
 

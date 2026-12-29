@@ -1,1 +1,3 @@
 the authority was withdrawn at 09:30 and the policy governs authority at the execution instant 09:59:30: the grant was gone before the action
+
+The withdrawal is the authority's claim. Whether the receiver had applied it when it answered is a separate question, answered only by the receiver's own signed record (`nti.revocation.application/1`). Without that record the case is INCONCLUSIVE: interop/revocation-application/ pins the FAIL, PASS and INCONCLUSIVE answers on the same receipt.

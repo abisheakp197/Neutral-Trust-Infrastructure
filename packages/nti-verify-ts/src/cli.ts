@@ -27,6 +27,8 @@ function usage(message?: string): never {
       "       [--mode local|high-assurance] [--trust-store file] [--anchor-state file] [--json]\n" +
       "       [--keyring file] [--authorizer-key hex|file] [--policy-file file]\n" +
       "       [--admission file] [--authority-state file]... [--authority-state-url URL]...\n" +
+      "       [--revocation-application file]... [--revocation-application-key key]\n" +
+      "       [--revocation-verifier-id ID]\n" +
       "       [--require-append-only-revocation] [--authority-publication file]\n" +
       "       [--authority-publication-url URL] [--authority-publication-key key]\n" +
       "       [--authority-publication-log-id LOG]\n" +
@@ -74,9 +76,12 @@ async function main(argv: string[]): Promise<number> {
   let anchorState: string | undefined;
   let keyring: string | undefined;
   let authorizerKey: string | undefined;
+  let revocationApplicationKey: string | undefined;
+  let revocationVerifierId: string | undefined;
   let policyFile: string | undefined;
   let admission: string | undefined;
   const authorityStates: string[] = [];
+  const revocationApplications: string[] = [];
   const authorityStateUrls: string[] = [];
   let policy: string | undefined;
   let evaluateAt: string | undefined;
@@ -146,6 +151,17 @@ async function main(argv: string[]): Promise<number> {
         break;
       case "--authority-state-url":
         authorityStateUrls.push(next());
+        break;
+      case "--revocation-application":
+        // Repeatable: two records that disagree are a conflict, and a receiver
+        // that is shown only one of them cannot report the conflict.
+        revocationApplications.push(next());
+        break;
+      case "--revocation-application-key":
+        revocationApplicationKey = next();
+        break;
+      case "--revocation-verifier-id":
+        revocationVerifierId = next();
         break;
       case "--authority-state-timeout":
         authorityStateTimeoutMs = Number(next()) * 1000;
@@ -279,6 +295,11 @@ async function main(argv: string[]): Promise<number> {
   if (authorityStateDocuments.length === 1) options.snapshotDocument = authorityStateDocuments[0];
   if (authorityStateDocuments.length > 1) options.snapshotDocuments = authorityStateDocuments;
   options.snapshotSources = authorityStateSources;
+  if (revocationApplications.length > 0) {
+    options.revocationApplications = revocationApplications.map((path) => parseStrict(readJsonFile(path)));
+  }
+  if (revocationApplicationKey) options.revocationApplicationKey = readKey(revocationApplicationKey);
+  if (revocationVerifierId) options.revocationVerifierId = revocationVerifierId;
   if (authorityPublication) {
     options.authorityPublication = parseStrict(readJsonFile(authorityPublication));
   }

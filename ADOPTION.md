@@ -27,7 +27,7 @@ queue.
 |---|---|---|---|
 | **Container image (GHCR)** | `docker pull`, Kubernetes manifests, Compose files, devcontainers | done | **Live.** `ghcr.io/abisheakp197/nti-verify:latest` runs `verify.py demo`; the same image is an MCP server (`mcp_server.py`) |
 | **OPA policy bundle (GHCR)** | stacks that already run OPA | done | **Live.** `ghcr.io/abisheakp197/nti-policy:latest`; decisions match `TrustEngine.evaluate()` |
-| **PyPI** | `pip install` — the default discovery path | done, one gap | **Live, behind source.** `ube-foundation` 0.5.1; `nti-conformance` 0.5.1, while the source is 0.6.0 (issue 161) |
+| **PyPI** | `pip install` — the default discovery path | done, one gap | **Live, behind source.** `ube-foundation` 0.5.1; `nti-conformance` 0.5.1, while the source is 0.6.1 (issue 161) |
 | **GitHub Marketplace action** | Teams search Marketplace and Actions autocomplete | release tag + listing checkbox | **Action in the repository; listing not verified.** Do not claim a listing until it is visible in Marketplace search |
 | **Framework integration docs** | users of LangChain/CrewAI/AutoGen/OpenHands read their pages, not ours | listing PRs upstream | **Wrappers exist, by the same author.** No upstream listing, no independent user |
 | **Artifact Hub (Helm chart)** | first place a platform engineer looks for anything in Kubernetes | chart + registration | **Not built** |
@@ -50,7 +50,7 @@ Shipped and verified on a clean machine:
 
 Next, in the order that unblocks an external evaluator:
 
-1. **Publish `nti-conformance` 0.6.0 to PyPI.** Until then every external evaluation installs from
+1. **Publish `nti-conformance` 0.6.1 to PyPI.** Until then every external evaluation installs from
    source, and issue 161 stays open.
 2. **Marketplace listing** for the action, once the release tag exists and the listing is
    demonstrably visible.
@@ -71,7 +71,7 @@ Next, in the order that unblocks an external evaluator:
 
 | Week | Ship | Check |
 |---|---|---|
-| 1 | `nti-conformance` 0.6.0 on PyPI | `pip install nti-conformance` accepts `--expected-payload-hash` |
+| 1 | `nti-conformance` 0.6.1 on PyPI | `pip install nti-conformance` accepts `--expected-payload-hash` |
 | 2 | Marketplace listing for the action | the action appears in Marketplace search, not only in the repository |
 | 3 | Helm chart + Artifact Hub registration | chart installs into a kind cluster in under 5 minutes |
 | 4 | integration listing PRs (frameworks), npm tarball for `nti-verify` | one install or one reproduction by someone other than the maintainer |

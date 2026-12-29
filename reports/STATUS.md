@@ -33,6 +33,56 @@ Two verdicts changed on artefacts that were already published:
 Both are visible in the participant reports rather than silently absorbed: EMILIA's report says
 which test changed and why, and the VAID report says the same for its three rows.
 
+## Revocation ordering, after the 0.6.0 candidate was built (ships in 0.6.1)
+
+The 0.6.0 candidate (`be891a5`) answered one question with another one's evidence.
+`evaluation_time_validity` was marked `contradicted` whenever the authority's
+`revoked_at` fell at or before the verifier's instant, and a `contradicted`
+dimension fails the report. The dimension therefore reported *this decision was
+revoked* on the strength of a claim about *when the authority says the grant
+ended*. The receiver had attested nothing, and a verifier that had never seen the
+withdrawal was failed on somebody else's clock.
+
+The rule now separates the two records:
+
+| Evidence present | `evaluation_time_validity` |
+|---|---|
+| no revocation recorded anywhere | `established` |
+| authority says revoked after the instant | `established`, naming the later `revoked_at` |
+| authority says revoked at or before the instant, no receiver record | `not_established`, basis names the missing `nti.revocation.application/1` |
+| receiver's own signed application record, `applied_at` after the instant | `established`, naming the record |
+| receiver's own signed application record, `applied_at` at or before the instant | `contradicted` → `FAIL` |
+
+A receiver that needs the stronger answer supplies its own record with
+`--revocation-application`. There is deliberately no switch that fails a decision
+on the authority's `revoked_at` alone: that would put a claim back where an
+attestation belongs.
+
+What this moved, all of it visible rather than absorbed:
+
+- `reports/evidence-packages/wimse-receiver-evaluation`: A1, A4 and A8 went from
+  `FAIL`/1 to `INCONCLUSIVE`/2, and `EXPECTED_RESULTS.md`, `LIMITATIONS.md` §4 and
+  the results files were regenerated from the run.
+- `interop/authorization-v7-vectors/08-revoked-before-instant`,
+  `14-revoked-before-acceptance`, `29-revocation-after-issuance`,
+  `31-two-statements-latest-wins` and `interop/authorization-vectors/07-revoked-before-instant`:
+  `authorized_execution` moved from `contradicted` to `not_established`.
+- `interop/authority-publication-vectors` `published-later-revocation`: `FAIL` to
+  `INCONCLUSIVE`, because one snapshot of a publication log cannot prove that no
+  later revocation exists.
+- `interop/revocation-application/`: eleven sealed cases, one per ordering outcome
+  and per failure of the record itself (unsigned, tampered, wrong verifier,
+  conflicting pair, instant exactly on `applied_at`), run by both verifiers.
+
+Unchanged: a receipt that contradicts *itself* (status says revoked at 10:15,
+`decision: Allow` at 10:30) is still `FAIL`. That is EMILIA's finding and it never
+depended on whose clock the revocation was read from.
+
+The version moves to `0.6.1`. The `0.6.0` candidate was reviewed and recorded but
+never published, and a change that moves five published expectations should not
+arrive under a version whose artefacts already exist; `releases/0.6.1.json` names
+the commit and digests of the build that carries this one.
+
 ## What is still open
 
 - **`nti.receipt.pq/5` and `/6` are not implemented in the TypeScript verifier.** It handles
@@ -46,16 +96,23 @@ which test changed and why, and the VAID report says the same for its three rows
 - **Revocation is read from the receipt, never resolved.** `evaluation_time_validity` is
   `not_established` without independently signed authority-state evidence, which is why the
   authorization layer exists rather than a policy engine.
+- **Revocation application records are not distributed.** Nothing publishes or registers an
+  `nti.revocation.application/1` record; a receiver mints its own and hands it to its own verifier.
+  There is no feed, registry or gossip channel, so a receiver that has not applied a withdrawal says
+  `not_established` — correctly, and for as long as nobody builds the distribution step.
 
-## Test state at 0.6.0
+## Test state at 0.6.1
+
+Measured on 2026-12-26, Linux, Python 3.13, with the dependency lock installed and `dist/` built.
 
 | Suite | Result |
 |---|---|
-| `packages/nti-conformance` | 188 passed |
-| `packages/nti-neutral` | 34 passed |
-| `packages/nti-verify-ts` | 89 passed, 1 skipped (live Python comparison, no verifier on `PATH`); 6 of 6 with `NTI_PYTHON_VERIFIER` set |
-| `reports/participant-evaluations` | 25 passed |
+| `packages/nti-conformance` | 526 passed, 13 skipped |
+| `packages/nti-neutral` | 35 passed |
+| `packages/nti-verify-ts` | 139 passed, 1 skipped (live Python comparison, no verifier on `PATH`); 140 of 140 with `NTI_PYTHON_VERIFIER` set |
+| `reports/participant-evaluations` | 29 passed |
 | `tests/three-domain-interop` | 52 passed |
 | `examples/firecrawl-evaluation` | 49 passed |
+| `interop/revocation-application` | 11/11 in both the Python and TypeScript verifiers |
 | REHT matrix | 11 agree, 0 disagree |
 | SynomosAI matrix | Python and TypeScript agree on 10 of 10 |

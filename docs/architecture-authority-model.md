@@ -110,6 +110,15 @@ That shape is deliberate: "no grant was presented" and "a grant was presented an
 the effect is not in it" are different findings with different repairs, and a
 receiver's policy may treat them differently.
 
+`revocation_status` and `evaluation_time_validity` follow one more rule: a
+withdrawal is the authority's claim, and ordering it against the receiver's own
+decision needs the receiver's own signed `nti.revocation.application/1` record.
+Without that record the dimension is `not_established`, not `contradicted`, so a
+receiver is never failed on a clock it does not control. A contradiction inside
+one signed document — a receipt whose own status block records a revocation at or
+before its `issued_at` — still returns `contradicted` through
+`authorization_decision`.
+
 ## 6. Where the verifier stops
 
 | Statement | Who may make it |

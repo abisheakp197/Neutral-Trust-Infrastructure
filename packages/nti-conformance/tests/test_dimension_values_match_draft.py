@@ -19,7 +19,7 @@ import sys
 import pytest
 from dilithium_py.ml_dsa import ML_DSA_87
 
-from nti_conformance import authorization, cli
+from nti_conformance import authorization, cli, revocation_applied
 from nti_conformance.canonical import (
     LEAF_PREFIX,
     NODE_PREFIX,
@@ -160,6 +160,51 @@ def authority(approved="sha256:" + "11" * 32, **overrides):
     return document
 
 
+def authority_state(revoked_at: str | None = None):
+    """A statement about the grant that this receiver has already checked."""
+    return authorization.AuthorityState(
+        document={},
+        authorized_at=None,
+        expires_at=None,
+        revoked_at=authorization.parse_instant(revoked_at),
+        issued_at=None,
+        authorizer_id="org:authority",
+        verified=True,
+        why="",
+    )
+
+
+REVOKED_STATUS = {
+    "reason_code": "revoked",
+    "revoked_at": "2027-05-01T09:59:00Z",
+    "response_digest": "sha256:" + "22" * 32,
+    "recorded_at": "2027-05-01T09:59:30Z",
+}
+
+
+def applied(applied_at: str, *, uncertainty: int = 0):
+    """This receiver's own signed record of when it applied the withdrawal."""
+    public, secret = ML_DSA_87.keygen()
+    document = revocation_applied.build(
+        "org:receiver",
+        applied_at,
+        status_source="registry:test",
+        status_record=REVOKED_STATUS,
+        revoked_at=REVOKED_STATUS["revoked_at"],
+        reason_code="revoked",
+        clock_source="verifier-clock",
+        uncertainty_seconds=uncertainty,
+    )
+    signed = revocation_applied.sign(document, secret, public)
+    return revocation_applied.load(
+        [signed],
+        lambda *_: True,
+        public_key=public,
+        expected_verifier_id="org:receiver",
+        status_record=REVOKED_STATUS,
+    )
+
+
 APPROVED = "sha256:" + "11" * 32
 OTHER = "sha256:" + "22" * 32
 
@@ -219,13 +264,25 @@ CASES = [
         "response_digest": OTHER, "recorded_at": "2027-05-01T09:59:30Z"}}, dict(
         integrity="PASS", authority_verdict="PASS", signature_verdict="PASS",
         authorizer_key=b"k", verifier=lambda *_: True, signer_key_id=BASE["signing_key_id"])),
+    ("the receiver had applied the withdrawal the snapshot records", BASE, dict(
+        integrity="PASS", authority_verdict="PASS", signature_verdict="PASS",
+        authorizer_key=b"k", verifier=lambda *_: True, signer_key_id=BASE["signing_key_id"],
+        authority_state=authority_state(revoked_at="2027-05-01T09:30:00Z"),
+        revocation_application=applied("2027-05-01T09:00:00Z"))),
+    ("the receiver applied that withdrawal after the instant", BASE, dict(
+        integrity="PASS", authority_verdict="PASS", signature_verdict="PASS",
+        authorizer_key=b"k", verifier=lambda *_: True, signer_key_id=BASE["signing_key_id"],
+        authority_state=authority_state(revoked_at="2027-05-01T09:30:00Z"),
+        revocation_application=applied("2027-05-01T11:00:00Z"))),
+    ("the receiver's clock uncertainty spans the instant", BASE, dict(
+        integrity="PASS", authority_verdict="PASS", signature_verdict="PASS",
+        authorizer_key=b"k", verifier=lambda *_: True, signer_key_id=BASE["signing_key_id"],
+        authority_state=authority_state(revoked_at="2027-05-01T09:30:00Z"),
+        revocation_application=applied("2027-05-01T09:59:20Z", uncertainty=30))),
     ("a signed snapshot says the authority was gone", BASE, dict(
         integrity="PASS", authority_verdict="PASS", signature_verdict="PASS",
         authorizer_key=b"k", verifier=lambda *_: True, signer_key_id=BASE["signing_key_id"],
-        authority_state=authorization.AuthorityState(
-            document={}, authorized_at=None, expires_at=None,
-            revoked_at=authorization.parse_instant("2027-05-01T09:30:00Z"),
-            issued_at=None, authorizer_id="org:authority", verified=True, why=""))),
+        authority_state=authority_state(revoked_at="2027-05-01T09:30:00Z"))),
     ("the authority approved another effect", {**BASE, "action": {"payload_hash": OTHER}}, dict(
         integrity="PASS", authority_verdict="PASS", signature_verdict="PASS",
         authorizer_key=b"k", verifier=lambda *_: True, signer_key_id=BASE["signing_key_id"])),

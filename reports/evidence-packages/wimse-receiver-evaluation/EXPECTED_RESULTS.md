@@ -44,14 +44,14 @@ They do not answer Steven's authorization scenarios.
 | Case | Scenario | Expected | Python | TypeScript | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | A0 | positive control: authorized execution established | PASS/0 | PASS/0 | PASS/0 | MATCH |
-| A1 | replay with the current statement that records revocation | FAIL/1 | FAIL/1 | FAIL/1 | MATCH |
+| A1 | replay with the current statement that records revocation | INCONCLUSIVE/2 | INCONCLUSIVE/2 | INCONCLUSIVE/2 | MATCH |
 | A2 | same signed bytes as A1, only the grant's named statement held | INCONCLUSIVE/2 | INCONCLUSIVE/2 | INCONCLUSIVE/2 | MATCH |
 | A3 | delegation link outlives its parent grant | FAIL/1 | FAIL/1 | FAIL/1 | MATCH |
-| A4 | delegation revoked before the evaluated action | FAIL/1 | FAIL/1 | FAIL/1 | MATCH |
+| A4 | delegation revoked before the evaluated action | INCONCLUSIVE/2 | INCONCLUSIVE/2 | INCONCLUSIVE/2 | MATCH |
 | A5 | producer identity verifies, scope excludes the action | FAIL/1 | FAIL/1 | FAIL/1 | MATCH |
 | A6 | no authority-state statement supplied | INCONCLUSIVE/2 | INCONCLUSIVE/2 | INCONCLUSIVE/2 | MATCH |
 | A7 | only the grant's named no-revocation statement supplied | INCONCLUSIVE/2 | INCONCLUSIVE/2 | INCONCLUSIVE/2 | MATCH |
-| A8 | restored statement plus the later revocation statement | FAIL/1 | FAIL/1 | FAIL/1 | MATCH |
+| A8 | restored statement plus the later revocation statement | INCONCLUSIVE/2 | INCONCLUSIVE/2 | INCONCLUSIVE/2 | MATCH |
 | A9 | authentic bytes alone, no receiver configuration | INCONCLUSIVE/2 | INCONCLUSIVE/2 | INCONCLUSIVE/2 | MATCH |
 
 ## Case notes
@@ -63,8 +63,13 @@ authority statement records no revocation and carries `next_update`
 
 **A1** — the receipt is unchanged from A2. The supplied authority statement is
 issued at 18:00 and records a withdrawal at 09:59:00. The evaluation instant is
-09:59:30. `revocation_status` and `evaluation_time_validity` are contradicted.
-FAIL/1. This is the REFUSE outcome for outside revocation evidence.
+09:59:30. `revocation_status` and `evaluation_time_validity` are
+not_established: the statement establishes the withdrawal, and nothing in the
+evidence says when this receiver applied it. INCONCLUSIVE/2. Since 2026-12-26
+this is the answer; before it, the case returned FAIL/1, which failed the
+receiver on the authority's clock. The receiver that wants the REFUSE outcome
+supplies its own `nti.revocation.application/1` record, and
+`interop/revocation-application/` shows all three answers on one receipt.
 
 **A2** — the same receipt bytes as A1. Only the authority-state input changes:
 the receiver holds the historical statement the grant names by content hash
@@ -81,8 +86,11 @@ delegation-lifetime failure. It is not a wall-clock test of a link that expires
 between issuance and receipt; see `LIMITATIONS.md`.
 
 **A4** — the authority was withdrawn at 09:30, before the evaluated instant
-09:59:30. FAIL/1. The delegation signature is valid; the authority behind it is
-gone.
+09:59:30. The delegation signature is valid; the authority behind it is gone.
+INCONCLUSIVE/2, on the same reasoning as A1: the withdrawal is established, the
+receiver's application of it is not in the evidence. With the receiver's own
+application record this becomes the `applied-before` FAIL in
+`interop/revocation-application/`.
 
 **A5** — the producer key is the expected key, the grant signature verifies, and
 the delegation chain is valid. The grant covers `reports:read`; the action asks
@@ -101,8 +109,11 @@ supplied. The verifier returns INCONCLUSIVE/2, the same answer as A2: a
 no-revocation statement with no freshness bound is not current evidence.
 
 **A8** — the same receipt with both statements. The later statement wins and
-records a withdrawal at 09:59:00, before 09:59:30. FAIL/1. This is the REFUSE
-outcome when the current revocation evidence is present.
+records a withdrawal at 09:59:00, before 09:59:30. INCONCLUSIVE/2: the later
+statement establishes the withdrawal, and the receiver's own application of it is
+still missing, so the ordering is open rather than REFUSE. Supplying the
+receiver's record turns this into FAIL/1 (applied before) or PASS/0 (applied
+after) — see `interop/revocation-application/`.
 
 **A9** — only the receipt and its public key are supplied. No keyring, policy,
 admission or authority state. The run returns INCONCLUSIVE/2 and the JSON
@@ -148,12 +159,15 @@ is not enough:
 | Case | Expected | What it shows |
 | :--- | :--- | :--- |
 | endpoint-only | INCONCLUSIVE/2 | a fresh signed statement is not an append-only record |
-| published-later-revocation | FAIL/1 | a verified record contains the bound later revocation |
+| published-later-revocation | INCONCLUSIVE/2 | a verified record contains the bound later revocation; the receiver applied it at a time the record does not state |
 | published-no-previous-checkpoint | INCONCLUSIVE/2 | a snapshot without an append-only prefix is not append-only evidence |
 | published-invalid-root | INCONCLUSIVE/2 | a signed checkpoint whose root does not match its entries is not evidence |
 
 A required publication that cannot be fetched is also INCONCLUSIVE. A verified
 record with no later revocation remains INCONCLUSIVE: the record establishes a
-contained revocation, not the absence of one outside it. Both Python and
+contained revocation, not the absence of one outside it. A verified record that
+contains one is INCONCLUSIVE too unless the receiver supplies its own
+application record, because the record says nothing about when the receiver
+acted on the withdrawal. Both Python and
 TypeScript are exercised by `packages/nti-conformance/tests/test_authority_publication.py`
 and `packages/nti-verify-ts/test/authorization-v7.test.ts`.

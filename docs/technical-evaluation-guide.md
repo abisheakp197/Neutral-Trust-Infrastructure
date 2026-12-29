@@ -30,7 +30,7 @@ python3 -m venv .venv
 | Step | What it installs | Why the pinned lock |
 | :--- | :--- | :--- |
 | `requirements/receipt-conformance.txt` | `ube-foundation`, `cryptography`, `dilithium-py`, `pytest`, `build` | every version is hashed, so two people install identical bytes |
-| `-e packages/nti-conformance` | the verifier (`0.6.0` in source) | the PyPI wheel is `0.5.1` and lacks `--expected-payload-hash`; installing from the repository is required for the tests below |
+| `-e packages/nti-conformance` | the verifier (`0.6.1` in source) | the PyPI wheel is `0.5.1` and lacks `--expected-payload-hash`; installing from the repository is required for the tests below |
 | `-e packages/nti-three-domain` | receiver-side layers, service, state | used by the three demonstrations |
 
 Optional, only if you want the TypeScript verifier and the parity checks:
@@ -58,16 +58,16 @@ satisfied requirement and this guide does not count one as a pass.
 ## 3. Reproduction commands
 
 Run each of these and compare against the counts below. These numbers were produced on
-2026-12-27, Linux, Python 3.13, with the dependency lock installed and `dist/` built.
+2026-12-26, Linux, Python 3.13, with the dependency lock installed and `dist/` built.
 
 | Command | Expected (measured 2026-12-27) |
 | :--- | :--- |
-| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `507 passed, 13 skipped` |
+| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `526 passed, 13 skipped` |
 | `.venv/bin/python -m pytest packages/nti-three-domain/tests -q` | `119 passed, 7 skipped` |
 | `.venv/bin/python -m pytest examples/firecrawl-evaluation -q` | `49 passed` |
 | `.venv/bin/python -m pytest integrations/agentic-datacenter -q` | `81 passed` |
 | `.venv/bin/python -m pytest reports/participant-evaluations -q` | `29 passed` |
-| `PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q` | `34 passed` |
+| `PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q` | `35 passed` |
 | `.venv/bin/python tools/evaluator/run.py --full --out evaluator-result.json` | all evaluator checks pass; exit 0 |
 | `.venv/bin/python interop/external/njal-2026-12/run_all.py "$(pwd)/.venv/bin/nti-conformance"` | 31 lines `ok`, ends `31/31 as expected` |
 | `cd interop/review-2026-12 && sha256sum -c MANIFEST.sha256` | every line `OK` |
@@ -75,8 +75,10 @@ Run each of these and compare against the counts below. These numbers were produ
 | `cd interop/uibc-eight && sha256sum -c MANIFEST.sha256` | every line `OK` |
 | `.venv/bin/python interop/uibc-eight/verify_cases.py` (8 cases) | `8/8 as expected`, with the `signer_identity` dimension per case |
 | `.venv/bin/python interop/uibc-eight/receiver.py --decided-at 2026-12-27T00:00:00Z` (8 cases + 2 halt cases) | one line per case, each `evidence` verdict beside the gate's `disposition`; every `HOLD` names an owner, a condition and a deadline |
-| `cd packages/nti-verify-ts && npm test` | `123 tests, 122 pass, 1 skipped` |
-| `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` (same directory) | `123 tests, 123 pass, 0 skipped` |
+| `.venv/bin/python interop/revocation-application/verify_cases.py` (11 cases) | `11/11 as expected`, one line per case with its verdict and exit code |
+| `.venv/bin/python interop/revocation-application/verify_cases.py --verifier both` (11 cases, two implementations) | `11/11 as expected`, and no case where the Python and TypeScript verdicts differ |
+| `cd packages/nti-verify-ts && npm test` | `140 tests, 139 pass, 1 skipped` |
+| `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` (same directory) | `140 tests, 140 pass, 0 skipped` |
 | `cd packages/nti-verify-ts && npx tsc --noEmit -p tsconfig.json` | no output, exit 0 |
 | `cd packages/nti-verify-ts && npm run build` | exit 0 |
 
@@ -119,7 +121,7 @@ Cross-implementation parity, three independent parsers on the same bytes:
 
 | Pair | Command | Expected (measured) |
 | :--- | :--- | :--- |
-| Python ↔ TypeScript (`packages/nti-verify-ts`) | `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` in `packages/nti-verify-ts` | 112/112, no disagreement on any vector |
+| Python ↔ TypeScript (`packages/nti-verify-ts`) | `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` in `packages/nti-verify-ts` | 140/140, no disagreement on any vector |
 | Python ↔ independent Node verifier (`interop/second-implementation`) | `npm run parity` in that directory | `5 passed`: both implementations return the same verdict on every published case |
 | Python ↔ neutral matrix | `PYTHONPATH=packages/nti-neutral .venv/bin/python -m nti_neutral --vectors interop/neutral-vectors` | every row agrees; `gap: 2` |
 
