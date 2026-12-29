@@ -170,3 +170,22 @@ nti-conformance: error: --public-key is required unless --canonical is given
 
 The test read `stdout`, found no dimension lines, iterated over none of them, and
 passed.
+
+## After the review: what 0.6.1 records
+
+Everything above is the 0.6.0 record: reviewed commit `7db9250`, build commit
+`be891a5`, artefact digests in `reports/releases/0.6.0.json`. `0.6.0` was never
+published.
+
+Work continued past `be891a5`, and the last change moves published expectations:
+`evaluation_time_validity` no longer fails a decision on the authority's
+`revoked_at` alone, because that compares two claims made by other parties; it
+needs the receiver's own signed `nti.revocation.application/1` record.
+`reports/STATUS.md` lists every expectation that moved and why, and
+`interop/revocation-application/` pins the new rule in eleven cases.
+
+The build that carries that change is `reports/releases/0.6.1.json`, at commit
+`685d13b`. Its `test_state` block holds the counts measured at that commit, and
+its `verified` block records the checks run against the installed wheel,
+including the eleven ordering cases and `interop/authorization-vectors/01`. Where
+this document and that record disagree, the record is later.

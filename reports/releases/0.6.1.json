@@ -1,0 +1,53 @@
+{
+  "version": "0.6.1",
+  "distribution": "nti-conformance",
+  "commit": "685d13b452a7811531d1bb600055638b92009f3e",
+  "built_from": "packages/nti-conformance",
+  "built_on": "2026-12-29",
+  "built_at": "2026-12-29T17:32:26Z",
+  "python": "3.13.15",
+  "artifacts": {
+    "nti_conformance-0.6.1-py3-none-any.whl": {
+      "sha256": "497c3c52b17c6e2c1e116c123e7025f34d7e3bf3c35f5893431d1fd7f42fd187",
+      "bytes": 97601,
+      "content_sha256": "de58b00c8c2874475324843d5f5e4cbd7f0acf8d60971cbd164f1a5dd068a825"
+    },
+    "nti_conformance-0.6.1.tar.gz": {
+      "sha256": "8fb5655d9a22f9549a307be4224bffa3333909aaeccd14a8f346264166ee3504",
+      "bytes": 144103,
+      "content_sha256": "69c574279080624bc7e3f4896a3aa268136ad9d1425e953a58de45b36f843a11"
+    }
+  },
+  "how_to_reproduce": [
+    "git worktree add /tmp/build 685d13b452a7811531d1bb600055638b92009f3e",
+    "cd /tmp/build && python -m build --outdir dist packages/nti-conformance",
+    "sha256sum dist/*",
+    "python3 -c \"import hashlib,zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);print(hashlib.sha256(chr(10).join(sorted(f'{n}:{hashlib.sha256(z.read(n)).hexdigest()}' for n in z.namelist())).encode()).hexdigest())\" dist/nti_conformance-0.6.1-py3-none-any.whl",
+    "python3 -c \"import hashlib,tarfile,sys;t=tarfile.open(sys.argv[1]);print(hashlib.sha256(chr(10).join(sorted(f'{m.name}:{hashlib.sha256(t.extractfile(m).read()).hexdigest()}' for m in t.getmembers() if m.isfile())).encode()).hexdigest())\" dist/nti_conformance-0.6.1.tar.gz"
+  ],
+  "what_reproduces": {
+    "content_sha256": "the digest of the archive's members, name and bytes, sorted. Rebuild from the commit and it is the same digest, for the wheel and for the sdist: this is the part that says 'this artifact is that code'. Two builds from this commit produced these two digests.",
+    "sha256": "the digest of the file. A wheel carries zip timestamps and an sdist carries tar member times and a gzip header, so a rebuild produces a different one, and the sdist can differ in byte count as well. It identifies this build, not the code.",
+    "check": "both commands are in how_to_reproduce, unchanged from the 0.6.0 record."
+  },
+  "verified": [
+    "the wheel installed into a clean venv (python3 -m venv /tmp/cv; pip install dist/nti_conformance-0.6.1-py3-none-any.whl) reports nti_conformance.__version__ == '0.6.1' on Python 3.13.15",
+    "interop/revocation-application/verify_cases.py, run with that clean venv's interpreter so that `-m nti_conformance.cli` resolves to the installed wheel, returns 11/11 as expected: applied-after PASS/0, applied-before FAIL/1, applied-at-instant FAIL/1, applied-before-required FAIL/1, conflicting INCONCLUSIVE/2, no-record INCONCLUSIVE/2, other-revocation INCONCLUSIVE/2, tampered INCONCLUSIVE/2, uncertainty-spans INCONCLUSIVE/2, unsigned INCONCLUSIVE/2, wrong-verifier INCONCLUSIVE/2",
+    "interop/authorization-vectors/01-authorized-execution-established, run from the installed wheel with its own expected.json arguments, returns final_verdict PASS, authorization_status established and exit 0",
+    "the installed wheel carries nti_conformance-0.6.1.dist-info/licenses/LICENSE and .../NOTICE, and its metadata says License-Expression: Apache-2.0 with Requires-Dist: dilithium-py>=1.5.0, cryptography>=42",
+    "two builds from this commit produced the same content_sha256 for the wheel and for the sdist, and different file sha256 for both"
+  ],
+  "test_state": {
+    "packages/nti-conformance": "526 passed, 13 skipped",
+    "packages/nti-three-domain": "119 passed, 7 skipped",
+    "packages/nti-neutral": "35 passed",
+    "packages/nti-verify-ts": "140 passed, 0 skipped with NTI_PYTHON_VERIFIER set to the Python verifier command; 139 passed, 1 skipped without it",
+    "reports/participant-evaluations": "29 passed",
+    "examples/firecrawl-evaluation": "49 passed",
+    "tests": "52 passed",
+    "interop verifiers": "revocation-application 11/11, review-2026-12 21/21, uibc-eight 8/8, both implementations",
+    "reports/evidence-packages/wimse-receiver-evaluation": "15/15 MATCH, mismatches=0 errors=0"
+  },
+  "note": "0.6.1 exists because the 0.6.0 candidate (commit be891a5, reports/releases/0.6.0.json) was reviewed and recorded but never published, and a change that moves five published vector expectations should not arrive under a version whose artefacts already exist. The change is the revocation-ordering rule: `evaluation_time_validity` no longer fails a decision on the authority's `revoked_at` alone, and needs the receiver's own signed `nti.revocation.application/1` record. reports/STATUS.md lists every expectation that moved and why. built_on and built_at are the UTC clock of the machine that ran the build, as in the 0.6.0 record; that clock reads 2026-12-29, while the prose in packages/nti-conformance/CHANGELOG.md and reports/STATUS.md uses 2026-12-26, the date the work was scheduled against. The commits carry the same machine clock. Nothing in this record claims the package was published: publication is a separate step that needs a credential this repository does not hold.",
+  "published": false
+}

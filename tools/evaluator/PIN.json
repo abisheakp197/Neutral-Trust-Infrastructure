@@ -2,8 +2,8 @@
   "schema": "nti.evaluator.pin/1",
   "note": "The commit an external evaluation should check out, named by tag so it does not move when this file is edited. The runner resolves the tag and prints both it and the commit it actually read, so a stale pin is visible rather than silent.",
   "repository": "https://github.com/abisheakp197/Neutral-Trust-Infrastructure",
-  "tag": "evaluation-2026-12-26",
-  "verifier_version": "0.6.0",
+  "tag": "evaluation-2026-12-26-r2",
+  "verifier_version": "0.6.1",
   "python": "3.13 (3.10 or newer required)",
   "package": "docs/evaluation-package.md",
   "runner": "tools/evaluator/run.py"

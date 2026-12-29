@@ -9,6 +9,12 @@ Build commit named by the record: `be891a5`. These two documents are added in th
 commit after the one reviewed: they change no code, and neither is inside the
 artefact.
 
+This review covers `0.6.0`, which was never published. A later change moved five
+published vector expectations, so the build that carries it is `0.6.1`:
+`reports/releases/0.6.1.json` names that commit, its digests and its test counts,
+and `reports/STATUS.md` explains what moved. Read this document as the 0.6.0
+record, not as the current state.
+
 ## Verdict
 
 **Ready to tag, with three conditions.** The code and the artefacts stand up: every
