@@ -8,7 +8,7 @@ to evaluate NTI but does not want a call first.
 | :--- | :--- |
 | Repository | `https://github.com/abisheakp197/Neutral-Trust-Infrastructure` |
 | Pin | the tag named in `tools/evaluator/PIN.json` (`evaluation-2026-12-26-r2`), which resolves to one commit |
-| Verifier | `nti-conformance` source in the pin; the published wheel `0.5.1` is **not** sufficient (no `nti_conformance.reliance`) |
+| Verifier | `nti-conformance` source in the pin, or the published wheel `0.6.1`, which carries the same modules (`nti_conformance.reliance` included) |
 | Python | 3.13 (3.10 or newer required) |
 | Node.js | 22 or newer, only for the TypeScript half |
 | Runner | `tools/evaluator/run.py`, see `tools/evaluator/README.md` |

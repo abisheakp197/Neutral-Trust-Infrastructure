@@ -189,3 +189,9 @@ The build that carries that change is `reports/releases/0.6.1.json`, at commit
 its `verified` block records the checks run against the installed wheel,
 including the eleven ordering cases and `interop/authorization-vectors/01`. Where
 this document and that record disagree, the record is later.
+
+Published 2026-12-29: tag `nti-conformance-v0.6.1` at `685d13b`, workflow run
+52579969083, `nti-conformance` 0.6.1 on PyPI with provenance. The wheel PyPI
+serves is 97601 bytes — the same size as the local build — with content digest
+`de58b00c…`, and the sdist's content digest is `69c57427…`; both are the values in
+`reports/releases/0.6.1.json`. File digests differ, as the record says they will.

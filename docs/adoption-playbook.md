@@ -146,7 +146,7 @@ friction source this repository had, and what was done about it:
 | no single install-and-integrate path | each evaluator invented their own first step | [first integration kit](first-integration-kit.md) |
 | stale absolute paths in the quickstart (`/workspace/nti`) | copy-paste failure on the first command | corrected to repository-relative commands |
 | an unpinned dependency graph | "works on my machine" decisions mid-evaluation | one hashed lock file for the conformance path |
-| a published wheel behind the source | an evaluator installs `0.5.1` and a flag in the documentation does not exist | documented explicitly in the kit, README and evaluation guide |
+| a published wheel behind the source | an evaluator installs an old wheel and a flag in the documentation does not exist | closed on 2026-12-29 by publishing `0.6.1` from a tag; the release record carries the digests |
 | verification described without showing refusals | evaluators could not see what NTI catches | every suite asserts expected `PASS`/`FAIL`/`INCONCLUSIVE` per case, and the kit walks through four refusals |
 | no way to report a difference | an evaluator's finding died in a private thread | issue template with artefact, commands, expected verdict, environment |
 

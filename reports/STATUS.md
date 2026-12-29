@@ -136,5 +136,7 @@ most of those are in the revocation area, where a receiver that recorded no
 application of a withdrawal cannot be shown to have applied one. A package that
 reported `PASS` there would be asserting something the evidence does not carry.
 
-`tools/evaluator/run.py` now runs 18 checks rather than 17: the
-`interop/revocation-application` manifest joined the manifest set.
+`tools/evaluator/run.py` runs 17 checks: nine manifests (including
+`interop/revocation-application`), the pin, two fixture runners and five receiver
+checks. It exits non-zero on the first failure, so an evaluator can run it before
+reading anything else.

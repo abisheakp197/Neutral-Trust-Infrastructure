@@ -337,9 +337,10 @@ python -m venv .venv
 .venv/bin/python -m pip install -e packages/nti-conformance -e packages/nti-three-domain
 ```
 
-Install the verifier from this repository, not from PyPI: the published `nti-conformance` wheel is
-`0.5.1`, while the receipt work described here is `0.6.1` in source, and the two do not behave
-identically.
+Install the verifier from this repository to pin the commit you are reading. `pip install
+nti-conformance` gives `0.6.1` as well — published 2026-12-29 from the tag
+`nti-conformance-v0.6.1` — but a wheel is a convenience, and the demonstrations below are the ones
+in this checkout.
 
 Run all three domains:
 
@@ -459,8 +460,10 @@ lists the six categories and the evidence behind each.
    stale store accepts what a current one would refuse.
 7. **No HSM in the default path.** Private keys are files with mode `0600`; a PKCS#11 seam exists
    and is tested against SoftHSM, not against hardware.
-8. **The published wheel is behind the source.** `pip install nti-conformance` gives `0.5.1`; the
-   work described above is `0.6.1` in this repository.
+8. **`pip install nti-conformance` gives the source's version.** `0.6.1` was published on
+   2026-12-29 from tag `nti-conformance-v0.6.1`, with PyPI provenance, and carries the receiver
+   layers described above. It was `0.5.1` until then, which is why the release record and the
+   content digests are in [reports/releases/0.6.1.json](reports/releases/0.6.1.json).
 9. **`nti-verify` is not on npm.** The TypeScript verifier is source-only; `npm pack` produces a
    working tarball.
 10. **The specification is a draft** (`1.0.0-draft`) under public discussion in the W3C AI Agent

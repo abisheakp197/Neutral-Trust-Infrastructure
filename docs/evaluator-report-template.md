@@ -35,7 +35,7 @@ personal data before publishing.
 | Working tree clean? | yes / no |
 | `interop/uibc-eight/MANIFEST.sha256` result | pass / fail |
 | Other manifests checked | |
-| Published wheel used? | no (0.5.1 lacks `nti_conformance.reliance`) / yes, with reason |
+| Published wheel used? | no, repository source at the pin / yes, `nti-conformance` 0.6.1 from PyPI |
 
 ## 4. Commands executed
 

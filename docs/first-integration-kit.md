@@ -71,11 +71,12 @@ Then install the two Python packages from this repository, editable:
 .venv/bin/python -m pip install -e packages/nti-conformance -e packages/nti-three-domain
 ```
 
-**Install the verifier from the repository, not from PyPI.** `pip install nti-conformance` gives
-`0.5.1`, the last published wheel. The code below is `0.6.1` in source, and `0.5.1` does not accept
-`--expected-payload-hash`, which the demonstrations use, and does not contain
-`nti_conformance.reliance`, which the receiver gate below uses. This is a real packaging gap,
-recorded in [../reports/STATUS.md](../reports/STATUS.md), not a documentation shortcut.
+**Install the verifier from the repository when you want the exact commit.** `pip install
+nti-conformance` now gives `0.6.1`, published 2026-12-29, which accepts `--expected-payload-hash`
+and contains `nti_conformance.reliance` for the receiver gate below. Installing `-e` from the
+checkout is still what this kit does, because the flags and the cases you are about to run are the
+ones in the checkout; a wheel is a convenience, not the pin. If `pip` resolves an older version,
+`nti-conformance --version` will say so.
 
 ### A.4 Repository installation check
 
@@ -936,7 +937,7 @@ without.
 | :--- | :--- | :--- |
 | `ModuleNotFoundError: nti_domain` | the packages were not installed from this repository | `.venv/bin/python -m pip install -e packages/nti-conformance -e packages/nti-three-domain` |
 | `ModuleNotFoundError: nti_conformance` when verifying | the verifier is not on `PATH` for the process that runs `verify_receipt` | install `-e packages/nti-conformance` in the same environment, or set `NTI_CONFORMANCE=/path/to/nti-conformance` |
-| `unrecognized arguments: --expected-payload-hash` | a PyPI `nti-conformance` 0.5.1 is shadowing the repository copy | install from the repository; check with `nti-conformance --help` |
+| `unrecognized arguments: --expected-payload-hash` | an old `nti-conformance` (0.5.1 or earlier) is shadowing the repository copy | `nti-conformance --version`; reinstall from the repository or upgrade to 0.6.1 |
 | `PASS` where you expected `FAIL` on replay | a new `--replay-state`/`replay.json` was used, or the file was deleted | reuse the receiver's own state file |
 | `the envelope does not match its content id` | the bundle was edited after it was built | rebuild the bundle; editing the receipt means re-signing |
 | `key_not_registered_for_issuer` | B pinned a different key than the one that signed | exchange the public key out of band again; check the `.pub` file is the producer's |
@@ -980,7 +981,7 @@ one has. The remaining items are external by construction:
 
 | Needed for | State |
 | :--- | :--- |
-| a pinned artifact that contains `nti_conformance.reliance` and the receiver gate | a wheel built from this source contains both; no published wheel does, and PyPI is at 0.5.1 |
+| a pinned artifact that contains `nti_conformance.reliance` and the receiver gate | `nti-conformance==0.6.1` on PyPI contains both, and its content digests match a local build of the tag (`reports/releases/0.6.1.json`) |
 | a reproducible evaluator run | `tools/evaluator/run.py` verifies manifests, fixtures, receiver decisions, attestation and reproduction, and exits non-zero on failure |
 | a published expected matrix | `tools/evaluator/expected-results.json` names the reference policy and its dispositions; a different receiver policy may differ |
 | an evaluator report format | `docs/evaluator-report-template.md` keeps maintainer, independent-reproduction and operational-integration claims separate |

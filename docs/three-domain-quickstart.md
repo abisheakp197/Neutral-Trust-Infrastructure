@@ -18,8 +18,8 @@ python3 -m venv .venv
 ```
 
 The lock file already contains `pytest` and `cryptography`. **Install the verifier from the
-repository, not from PyPI:** the published `nti-conformance` wheel is `0.5.1` and does not accept
-`--expected-payload-hash`, which the demonstrations use.
+repository to pin the commit:** the published wheel is `0.6.1` and accepts `--expected-payload-hash`,
+but the demonstrations below are the ones in this checkout.
 
 Check the baseline before changing anything:
 

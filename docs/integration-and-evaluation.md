@@ -395,8 +395,9 @@ Reproduced from the implementation documents, without softening:
 7. **No HSM in the default path**, and no ML-DSA-87 in a hardware token.
 8. **TLS is a pinned self-signed certificate**, not a PKI. The exchange service does not authenticate
    the producer; the evidence does, which is a different and stronger claim.
-9. **The published wheel (`nti-conformance` 0.5.1) is behind the source (0.6.1).** Install from the
-   repository when you need `--expected-payload-hash` or the `/5`–`/7` profiles.
+9. **The published wheel is `0.6.1`, not the commit you are reading.** Install from the repository
+   when you need the exact tree the expectations were measured on; `--expected-payload-hash` and the
+   `/5`–`/7` profiles are in both.
 10. **A receipt proves neither truth nor legality.** See
     [what a receipt does not prove](blog/what-an-agent-receipt-does-not-prove.md).
 

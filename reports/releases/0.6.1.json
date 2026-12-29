@@ -48,6 +48,32 @@
     "interop verifiers": "revocation-application 11/11, review-2026-12 21/21, uibc-eight 8/8, both implementations",
     "reports/evidence-packages/wimse-receiver-evaluation": "15/15 MATCH, mismatches=0 errors=0"
   },
-  "note": "0.6.1 exists because the 0.6.0 candidate (commit be891a5, reports/releases/0.6.0.json) was reviewed and recorded but never published, and a change that moves five published vector expectations should not arrive under a version whose artefacts already exist. The change is the revocation-ordering rule: `evaluation_time_validity` no longer fails a decision on the authority's `revoked_at` alone, and needs the receiver's own signed `nti.revocation.application/1` record. reports/STATUS.md lists every expectation that moved and why. built_on and built_at are the UTC clock of the machine that ran the build, as in the 0.6.0 record; that clock reads 2026-12-29, while the prose in packages/nti-conformance/CHANGELOG.md and reports/STATUS.md uses 2026-12-26, the date the work was scheduled against. The commits carry the same machine clock. Nothing in this record claims the package was published: publication is a separate step that needs a credential this repository does not hold.",
-  "published": false
+  "note": "0.6.1 exists because the 0.6.0 candidate (commit be891a5, reports/releases/0.6.0.json) was reviewed and recorded but never published, and a change that moves five published vector expectations should not arrive under a version whose artefacts already exist. The change is the revocation-ordering rule: `evaluation_time_validity` no longer fails a decision on the authority's `revoked_at` alone, and needs the receiver's own signed `nti.revocation.application/1` record. reports/STATUS.md lists every expectation that moved and why. built_on and built_at are the UTC clock of the machine that ran the build, as in the 0.6.0 record; that clock reads 2026-12-29, while the prose in packages/nti-conformance/CHANGELOG.md and reports/STATUS.md uses 2026-12-26, the date the work was scheduled against. The commits carry the same machine clock. Publication is the tag push: `nti-conformance-v0.6.1` triggers the OIDC trusted-publishing workflow, which needs no stored credential. The tag names this commit; the artefacts PyPI serves carry the same content digests as the local build recorded above.",
+  "published": true,
+  "published_at": "2026-12-29T17:55Z",
+  "pypi": {
+    "release": "https://pypi.org/project/nti-conformance/0.6.1/",
+    "tag": "nti-conformance-v0.6.1",
+    "tag_commit": "685d13b452a7811531d1bb600055638b92009f3e",
+    "workflow_run": "https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/runs/52579969083",
+    "artifacts": {
+      "nti_conformance-0.6.1-py3-none-any.whl": {
+        "sha256": "4cccc82cfc0d1507e25582365c6b8e3538d02b7f096381701ca4845ff218c221",
+        "bytes": 97601,
+        "content_sha256": "de58b00c8c2874475324843d5f5e4cbd7f0acf8d60971cbd164f1a5dd068a825",
+        "provenance": "https://pypi.org/integrity/nti-conformance/0.6.1/nti_conformance-0.6.1-py3-none-any.whl/provenance"
+      },
+      "nti_conformance-0.6.1.tar.gz": {
+        "sha256": "bac40757bc615424be403063808953f88d80c8e66b0f8e064c8c453734462e04",
+        "bytes": 144037,
+        "content_sha256": "69c574279080624bc7e3f4896a3aa268136ad9d1425e953a58de45b36f843a11",
+        "provenance": "https://pypi.org/integrity/nti-conformance/0.6.1/nti_conformance-0.6.1.tar.gz/provenance"
+      }
+    },
+    "what_matches_the_local_build": "both content_sha256 values are the ones in artifacts above, computed the same way from the files PyPI serves. The wheel is the same size to the byte; the sdist differs in file size (144037 against 144103) because tar member times and the gzip header are not reproducible, which is why the content digest is the claim and the file digest is not.",
+    "checked_after_publishing": [
+      "python3 -m venv /tmp/cv061 && /tmp/cv061/bin/pip install nti-conformance==0.6.1 reports nti_conformance.__version__ == '0.6.1'",
+      "interop/revocation-application/verify_cases.py, run with /tmp/cv061/bin/python so that `-m nti_conformance.cli` resolves to the published wheel, returns 11/11 as expected"
+    ]
+  }
 }

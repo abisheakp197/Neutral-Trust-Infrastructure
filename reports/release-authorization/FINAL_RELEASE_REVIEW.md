@@ -179,3 +179,28 @@ package directory, and the metadata says `License-Expression: Apache-2.0`.
 - `packages/nti-conformance/build/` is a stale, gitignored build directory from
   2026-12-23. It is not shipped and does not affect a build from a clean checkout,
   but `python -m build` run in-tree will reuse it.
+
+## Outcome: 0.6.1 was tagged and published
+
+The review above is the 0.6.0 record. The release that carries the
+revocation-ordering change went out afterwards, and the parts this review listed
+as not performed were performed:
+
+| | |
+| :--- | :--- |
+| Tag | `nti-conformance-v0.6.1`, annotated, at `685d13b` — the commit `reports/releases/0.6.1.json` names |
+| Workflow | [run 52579969083](https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/runs/52579969083), `build` and `publish` both `success` |
+| PyPI | `nti-conformance` 0.6.1, uploaded 2026-12-29, with a provenance attestation for each artefact |
+| Wheel | `4cccc82c…`, 97601 bytes, content digest `de58b00c…` — the digest the local build recorded |
+| sdist | `bac40757…`, 144037 bytes, content digest `69c57427…` — the digest the local build recorded |
+
+The wheel is the same size to the byte as the local build and the two content
+digests are identical, which is the claim the record makes: the artefacts on PyPI
+are a build of that commit. The sdist differs in file size because tar member
+times and the gzip header are not reproducible, exactly as
+`reports/releases/0.6.1.json` says to expect.
+
+Checked after publishing: `pip install nti-conformance==0.6.1` in a clean venv
+reports `0.6.1`, imports `nti_conformance.reliance`, accepts
+`--expected-payload-hash`, and `interop/revocation-application/verify_cases.py`
+returns 11/11 as expected when run with that venv's interpreter.

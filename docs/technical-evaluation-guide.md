@@ -30,7 +30,7 @@ python3 -m venv .venv
 | Step | What it installs | Why the pinned lock |
 | :--- | :--- | :--- |
 | `requirements/receipt-conformance.txt` | `ube-foundation`, `cryptography`, `dilithium-py`, `pytest`, `build` | every version is hashed, so two people install identical bytes |
-| `-e packages/nti-conformance` | the verifier (`0.6.1` in source) | the PyPI wheel is `0.5.1` and lacks `--expected-payload-hash`; installing from the repository is required for the tests below |
+| `-e packages/nti-conformance` | the verifier (`0.6.1`, also published as `nti-conformance==0.6.1`) | installing from the repository pins the commit the counts below were measured on; the PyPI wheel of the same version behaves the same but is not the pin |
 | `-e packages/nti-three-domain` | receiver-side layers, service, state | used by the three demonstrations |
 
 Optional, only if you want the TypeScript verifier and the parity checks:
