@@ -43,8 +43,8 @@ cd packages/nti-verify-ts && npm ci && npm run build && npm test && cd -
 
 Exit 0 means every check passed. The JSON records the commit and working-tree
 state it read, every command with its exit code, and any deviation from the
-expected matrix. There are 16 checks: 1 pin, 5 manifest, 2 fixture matrices, 5
-receiver checks, and with `--full` the Python suites. The first line states whether
+expected matrix. There are 16 checks: 1 pin, 8 manifest, 2 fixture matrices, 5 receiver
+checks, and with `--full` the Python suites as a seventeenth. The first line states whether
 the tree you checked out is the pinned commit or how far past it you are.
 
 ## 3. Expected results at the pin
