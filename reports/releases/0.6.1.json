@@ -50,7 +50,7 @@
   },
   "note": "0.6.1 exists because the 0.6.0 candidate (commit be891a5, reports/releases/0.6.0.json) was reviewed and recorded but never published, and a change that moves five published vector expectations should not arrive under a version whose artefacts already exist. The change is the revocation-ordering rule: `evaluation_time_validity` no longer fails a decision on the authority's `revoked_at` alone, and needs the receiver's own signed `nti.revocation.application/1` record. reports/STATUS.md lists every expectation that moved and why. built_on and built_at are the UTC clock of the machine that ran the build, as in the 0.6.0 record; that clock reads 2026-12-29, while the prose in packages/nti-conformance/CHANGELOG.md and reports/STATUS.md uses 2026-12-26, the date the work was scheduled against. The commits carry the same machine clock. Publication is the tag push: `nti-conformance-v0.6.1` triggers the OIDC trusted-publishing workflow, which needs no stored credential. The tag names this commit; the artefacts PyPI serves carry the same content digests as the local build recorded above.",
   "published": true,
-  "published_at": "2026-12-29T17:55Z",
+  "published_at": "2026-12-29T17:56:35Z",
   "pypi": {
     "release": "https://pypi.org/project/nti-conformance/0.6.1/",
     "tag": "nti-conformance-v0.6.1",
@@ -74,6 +74,10 @@
     "checked_after_publishing": [
       "python3 -m venv /tmp/cv061 && /tmp/cv061/bin/pip install nti-conformance==0.6.1 reports nti_conformance.__version__ == '0.6.1'",
       "interop/revocation-application/verify_cases.py, run with /tmp/cv061/bin/python so that `-m nti_conformance.cli` resolves to the published wheel, returns 11/11 as expected"
-    ]
+    ],
+    "upload_times": {
+      "nti_conformance-0.6.1-py3-none-any.whl": "2026-12-29T17:56:35.827091Z",
+      "nti_conformance-0.6.1.tar.gz": "2026-12-29T17:56:37.592029Z"
+    }
   }
 }
