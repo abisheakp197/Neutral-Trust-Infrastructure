@@ -45,6 +45,10 @@ NOT_YET_VALID = "key_not_yet_valid"
 EXPIRED_BEFORE = "key_expired_before_issue"
 MALFORMED = "malformed_trust_store"
 KEY_MISMATCH = "signing_key_id_does_not_match_trusted_key"
+AUTHORITY_NOT_CONSTRAINED = "issuer_authority_not_constrained"
+AUTHORITY_GRANTED = "issuer_authorized_for_action"
+AUTHORITY_DENIED = "issuer_not_authorized_for_action"
+AUTHORITY_MEMBERS = frozenset({"capabilities", "actors"})
 
 
 class TrustStoreError(ValueError):
@@ -78,6 +82,21 @@ class Resolution:
     detail: str = ""
 
 
+@dataclass(frozen=True)
+class Authority:
+    """The answer to "may this issuer speak for this actor and capability?".
+
+    `authorized` is `None` when the issuer record carries no authority scope.
+    That is the legacy key-recognition-only behaviour, and the record says so
+    rather than pretending the question was answered. It is never `None` when a
+    scope is present.
+    """
+
+    authorized: bool | None
+    reason: str
+    detail: str = ""
+
+
 def _timestamp(value) -> datetime | None:
     if value is None:
         return None
@@ -103,6 +122,38 @@ def load(path: str | Path) -> dict:
     return validate(store)
 
 
+def _validate_authority(issuer: dict) -> None:
+    """Refuse a malformed issuer authority scope before it is ever consulted.
+
+    Key recognition and issuer authority are separate questions. The scope is
+    optional for compatibility: absent means key recognition only. When present,
+    it names the actors and capabilities the issuer may speak for; a list is an
+    allow-list, `"*"` is a wildcard, and an absent member leaves that dimension
+    unconstrained.
+    """
+    scope = issuer.get("authority")
+    if scope is None:
+        return
+    if not isinstance(scope, dict):
+        raise TrustStoreError(f"issuer {issuer['issuer_id']!r} authority must be an object")
+    unknown = set(scope) - AUTHORITY_MEMBERS
+    if unknown:
+        raise TrustStoreError(
+            f"issuer {issuer['issuer_id']!r} authority carries unknown members: {sorted(unknown)}"
+        )
+    for name in ("capabilities", "actors"):
+        if name not in scope:
+            continue
+        values = scope[name]
+        if not isinstance(values, list):
+            raise TrustStoreError(f"issuer {issuer['issuer_id']!r} authority.{name} must be a list")
+        for value in values:
+            if not isinstance(value, str) or not value.strip():
+                raise TrustStoreError(
+                    f"issuer {issuer['issuer_id']!r} authority.{name} has a blank or non-string entry"
+                )
+
+
 def validate(store: dict) -> dict:
     if not isinstance(store, dict):
         raise TrustStoreError("trust store is not an object")
@@ -118,6 +169,7 @@ def validate(store: dict) -> dict:
         if issuer["issuer_id"] in seen:
             raise TrustStoreError(f"issuer {issuer['issuer_id']!r} appears twice")
         seen.add(issuer["issuer_id"])
+        _validate_authority(issuer)
         keys = issuer.get("keys")
         if not isinstance(keys, list) or not keys:
             raise TrustStoreError(f"issuer {issuer['issuer_id']!r} has no keys")
@@ -215,3 +267,57 @@ def resolve(store: dict, issuer_id: str | None, signing_key_id: str | None, issu
     elif record.status == "retired":
         detail = "the key is retired: receipts issued while it was active still verify"
     return Resolution(True, TRUSTED, issuer_id, record, detail)
+
+
+def authority(
+    store: dict,
+    issuer_id: str | None,
+    actor: str | None,
+    capability: str | None,
+) -> Authority:
+    """Whether an accepted issuer may speak for this actor and capability.
+
+    This is deliberately separate from `resolve`. A key can be recognised and
+    valid while the issuer's authority scope excludes the action; the receiver
+    then refuses for an authority reason, not a signature or key reason. An
+    issuer record without a scope returns `authorized=None`: the receiver did
+    not state an issuer-level authority rule, so it must not be reported as one.
+    """
+    if not issuer_id:
+        return Authority(False, UNKNOWN_ISSUER, "the receipt names no signer")
+    issuer = next(
+        (item for item in store.get("issuers", []) if item["issuer_id"] == issuer_id), None
+    )
+    if issuer is None:
+        return Authority(
+            False,
+            UNKNOWN_ISSUER,
+            f"{issuer_id!r} is not in {store.get('policy_id')!r}",
+        )
+    scope = issuer.get("authority")
+    if scope is None:
+        return Authority(
+            None,
+            AUTHORITY_NOT_CONSTRAINED,
+            "the issuer record carries no authority scope; only its key was recognised",
+        )
+
+    def allows(values, value) -> bool:
+        if values is None:
+            return True
+        return "*" in values or (isinstance(value, str) and value in values)
+
+    capability_ok = allows(scope.get("capabilities"), capability)
+    actor_ok = allows(scope.get("actors"), actor)
+    if capability_ok and actor_ok:
+        return Authority(
+            True,
+            AUTHORITY_GRANTED,
+            f"{issuer_id!r} is scoped for capability {capability!r} and actor {actor!r}",
+        )
+    problems = []
+    if not capability_ok:
+        problems.append(f"capability {capability!r} is outside {scope.get('capabilities')!r}")
+    if not actor_ok:
+        problems.append(f"actor {actor!r} is outside {scope.get('actors')!r}")
+    return Authority(False, AUTHORITY_DENIED, "; ".join(problems))

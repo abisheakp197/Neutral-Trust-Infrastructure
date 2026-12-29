@@ -73,6 +73,19 @@ The specification repository's interop notes now name `NOT EVALUATED` as a layer
 code, canonical form, Merkle root or signature rule moved, and a verifier that reports only the
 three verdicts is still conformant.
 
+Receiver-side reliance gained a shared implementation. `nti_conformance.reliance` turns a verifier
+report into an `nti.receiver.decision/1` record under a `nti.receiver.policy/1`: the evidence
+verdict is copied, a `HOLD` names an owner, condition and deadline, a missing or expired hold is
+`NOT_EVALUABLE`/`REFUSE`, the policy-selected evaluation instant is recorded beside the other
+instants and its source, a receipt's key can be resolved against an `nti.trust.issuers/1` store,
+and the record can be attested with the receiver's ML-DSA-87 key. The reference gate in
+`interop/uibc-eight/receiver.py` now uses this module and requires `--decided-at`, so a hold
+deadline is resolved against a recorded instant rather than the machine's clock.
+
+A receiver policy that declared the earlier `nti.receiver.gate-policy/1` schema must change its
+`schema` member to `nti.receiver.policy/1`; the other members are unchanged. The two consumers now
+read one schema, so a policy cannot drift into two dialects.
+
 ## 0.6.0 — 2026-12-24
 
 Corrects six findings from the participant evaluations. Two of them changed a

@@ -200,8 +200,8 @@ jobs:
           cd interop/uibc-eight && sha256sum -c MANIFEST.sha256 && cd -
           python interop/uibc-eight/verify_cases.py
 
-      # The receiver's policy on the same artifacts. It reads the verifier's
-      # report and nothing else, so a disposition that stops following the
-      # verdict fails here rather than in a deployment.
-      - name: Assert the receiver dispositions
-        run: python interop/uibc-eight/receiver.py
+      # The receiver's policy on the same artifacts. The exact dispositions are
+      # pinned by test_receiver_governance.py; this step exercises the CLI end to
+      # end, so a gate that stops importing or reading a case fails here.
+      - name: Run the receiver gate
+        run: python interop/uibc-eight/receiver.py --decided-at 2026-12-27T00:00:00Z

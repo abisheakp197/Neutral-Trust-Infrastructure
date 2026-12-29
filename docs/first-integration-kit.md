@@ -44,6 +44,17 @@ python3 -m venv .venv
 
 Windows: use `.venv\Scripts\python.exe` in place of `.venv/bin/python`.
 
+Pin the checkout before installing anything:
+
+```bash
+git checkout <the commit or tag your evaluation names>
+git rev-parse HEAD        # record this SHA beside every result you publish
+```
+
+If no commit was named, record the `HEAD` you used. The fixture manifests in `interop/` pin their
+own artifacts by SHA-256 independently of the checkout, so a reader can tell whether a result came
+from the same bytes even when the repository commit differs.
+
 ### A.3 Dependencies
 
 ```bash
@@ -62,8 +73,9 @@ Then install the two Python packages from this repository, editable:
 
 **Install the verifier from the repository, not from PyPI.** `pip install nti-conformance` gives
 `0.5.1`, the last published wheel. The code below is `0.6.0` in source, and `0.5.1` does not accept
-`--expected-payload-hash`, which the demonstrations use. This is a real packaging gap, recorded in
-[../reports/STATUS.md](../reports/STATUS.md), not a documentation shortcut.
+`--expected-payload-hash`, which the demonstrations use, and does not contain
+`nti_conformance.reliance`, which the receiver gate below uses. This is a real packaging gap,
+recorded in [../reports/STATUS.md](../reports/STATUS.md), not a documentation shortcut.
 
 ### A.4 Repository installation check
 
@@ -217,7 +229,7 @@ Two commands that cost nothing and answer the question this kit cannot answer fo
 
 ```bash
 .venv/bin/python interop/uibc-eight/verify_cases.py    # 8/8 as expected
-.venv/bin/python interop/uibc-eight/receiver.py        # the same evidence at a receiving gate
+.venv/bin/python interop/uibc-eight/receiver.py --decided-at 2026-12-27T00:00:00Z  # the same evidence at a receiving gate
 ```
 
 The first prints eight verdicts beside the `signer_identity` dimension: four of the eight cases
@@ -225,6 +237,207 @@ differ only in whether the receiver pinned a key, not in the evidence. The secon
 receiver's policy and prints `ACCEPT_EVIDENCE_ONLY`, `HOLD` or `REFUSE`. Neither is a deployment;
 they are the smallest artifacts that make the difference between *intact bytes* and *an admission*
 visible before you write a line of integration code.
+
+These are NTI's own fixtures. Running them is not UIBC code integration and not an independent
+deployment: no organization's receiver, runtime or workflow is exercised, and no live reliance
+decision is recorded. What they establish is narrower and worth having — that the verifier answers
+these bytes as documented, and that a policy can be written down that turns those answers into a
+bounded decision without turning a `PASS` into an admission.
+
+### A.9.1 A reliance decision is recorded, and a HOLD is bounded
+
+A verifier verdict answers a question about bytes. Your application still has to decide whether to
+rely, and that decision is yours to record. `nti_conformance.reliance` is the reference
+implementation: it writes an `nti.receiver.decision/1` record per case and validates the same
+`nti.receiver.policy/1` document the evidence service loads. Read it, and write your own policy; the
+point is the shape, not importing someone else's owner or deadline.
+
+Copy [`interop/uibc-eight/receiver-policy.example.json`](../interop/uibc-eight/receiver-policy.example.json)
+and replace every value with one your organization can defend. The policy is the same
+`nti.receiver.policy/1` schema the service loads, extended with `receiver_id`, `evaluation`,
+`hold` and descriptive `extensions`:
+
+```json
+{
+  "schema": "nti.receiver.policy/1",
+  "policy_id": "org:beta:reliance-gate:2026-12",
+  "receiver_id": "org:beta",
+  "domain": "org-to-org",
+  "evaluation": { "policy": "authority-at-signing" },
+  "hold": {
+    "owner": "role:org-beta-trust-desk",
+    "condition": "exchange the issuer public key out of band, then take a new decision over current evidence and policy",
+    "condition_check": {
+      "kind": "evidence-dimension",
+      "dimension": "signer_identity",
+      "state": "established"
+    },
+    "deadline_seconds": 604800
+  }
+}
+```
+
+`condition_check` is optional. Without it the condition is descriptive prose for a human owner.
+With it, the receiver can evaluate one supported predicate over the evidence it already holds:
+`evidence-dimension` reads a verifier dimension and expected state, and `evidence-reason-absent`
+checks that a named reason is gone. An unsupported kind is refused at policy load, not silently
+ignored. A satisfied predicate sets `hold.re_evaluation_required: true`; it never changes the
+disposition or `accepted`. Acceptance still requires a new decision over current evidence and
+policy.
+
+```bash
+.venv/bin/python interop/uibc-eight/receiver.py \
+  --policy interop/uibc-eight/receiver-policy.example.json \
+  --decided-at 2026-12-27T00:00:00Z --observed-at 2026-12-27T00:00:00Z \
+  --case clean-no-pin --json --record /tmp/reliance-decision.json
+```
+
+The record keeps three things apart that are easy to collapse:
+
+1. **The evidence verdict**, under `evidence` — copied from the verifier, never rewritten.
+2. **Your disposition**, under `disposition`, and an `accepted` boolean that is true only for
+   `ACCEPT_EVIDENCE_ONLY`.
+3. **The instant your policy selected**, under `evaluation`, beside the other instants the evidence
+   carries: the authority's effective window and `revoked_at`, the receipt's `issued_at`, the
+   producer's `recorded_at`, your own observation and decision times, and `verifier_processing_at`
+   (always `null`, because a wall clock is not an evaluation instant). If that instant is missing,
+   the record says so and `decision_status` is `NOT_EVALUABLE`; a `PASS` without it is downgraded to
+   a bounded hold rather than accepted.
+
+A `HOLD` must name an owner, a condition and a deadline. Missing or blank metadata is
+`decision_status: "NOT_EVALUABLE"` with `disposition: "REFUSE"` and the problems under
+`hold.problems`. A deadline that has passed is `REFUSE` with `hold.state: "expired"`. Neither can
+become `ACCEPT_EVIDENCE_ONLY` on its own: acceptance requires a new record over current evidence and
+current policy.
+
+To reproduce a decision later, re-read the same case with the recorded instant and the recorded
+decision time:
+
+```bash
+.venv/bin/python interop/uibc-eight/receiver.py \
+  --policy interop/uibc-eight/receiver-policy.example.json \
+  --decided-at 2026-12-27T00:00:00Z --observed-at 2026-12-27T00:00:00Z \
+  --case clean-no-pin --evaluate-at 2026-12-26T10:00:05Z --json
+```
+
+The evidence verdict and disposition must match the recorded decision; the only field expected to
+differ is `evaluation.instant_source`, which now names `--evaluate-at`. If a fresh run disagrees
+with the record, the difference is a finding about the evidence or the policy, not something to
+edit into the record.
+
+A single pinned key is a starting point, not an identity policy. Once you have more than one issuer,
+give the gate your own `nti.trust.issuers/1` store. The key a receipt names is resolved against it,
+and a key that is unknown, revoked before the receipt's `issued_at`, or claimed by two issuers is a
+receiver `REFUSE` even when the signature is valid:
+
+```bash
+.venv/bin/python interop/uibc-eight/receiver.py \
+  --policy interop/uibc-eight/receiver-policy.example.json \
+  --trust-store interop/uibc-eight/trust-store.json \
+  --decided-at 2026-12-27T00:00:00Z --json
+```
+
+Finally, a record you keep is worth more if you can show it to someone else. `--sign-key` attests
+the record with your ML-DSA-87 key; the signature covers every member except `attestation`, and
+`nti_conformance.reliance.verify_attestation(record, public_key)` checks it. The file must not be
+group- or world-readable, and the attestation proves who decided, not that the decision was right:
+
+```bash
+.venv/bin/python interop/uibc-eight/receiver.py \
+  --policy interop/uibc-eight/receiver-policy.example.json \
+  --trust-store interop/uibc-eight/trust-store.json \
+  --decided-at 2026-12-27T00:00:00Z \
+  --sign-key /secure/org-beta-reliance.sk \
+  --record /tmp/reliance-decision.json
+```
+
+### A.9.2 Issuer authority is not key recognition
+
+A trust store answers whether a key belongs to an issuer the receiver accepts. It can also carry
+the issuer's authority scope, which answers a different question: may this issuer speak for this
+actor and capability? The two checks are recorded separately.
+
+```json
+{
+  "issuer_id": "org:example-lab",
+  "authority": {
+    "capabilities": ["contract:expense-approval"],
+    "actors": ["agent:browser-01@org:example-lab"]
+  },
+  "keys": [ ... ]
+}
+```
+
+`capabilities` and `actors` are allow-lists; `"*"` is a wildcard; an absent member leaves that
+dimension unconstrained. An absent `authority` object means key recognition only and is recorded as
+`issuer_authorized: null`, not as permission. A key can be accepted and valid while the issuer's
+scope excludes the action; the record then has `trust.accepted: true`,
+`trust.issuer_authorized: false`, and `disposition: REFUSE` with
+`reliance.reason: issuer_not_authorized_for_action`. The evidence verdict is untouched.
+
+This is receiver policy, not receipt truth. A different receiver may accept the same evidence
+because its issuer authority scope differs; that is the point of receiver-owned reliance.
+
+### A.9.3 Evaluation time: asserted, receiver-selected, or missing
+
+The supported evaluation policies are `authority-at-signing`, `authority-at-execution`,
+`authority-at-acceptance`, and `authority-at-instant`. `authority-at-instant` requires
+`evaluation.evaluate_at` in the policy; `--evaluate-at` can override it for a reproducible
+re-run, but the policy must still name the instant. The record names
+the selected instant, its source (`receipt.issued_at`, `observed_status.recorded_at`,
+`acceptance.accepted_at`, or `--evaluate-at`), and its trust basis.
+
+All four sources currently available are **asserted** time (signed by the receipt or its observer)
+or **receiver-selected** time (chosen by policy). None is an independently witnessed timestamp:
+`evaluation.trusted` is `false`, and `time_trust_basis` says why. Do not read `time_trust:
+"asserted"` as “trusted”. A policy that requires a trusted checkpoint or an externally witnessed
+timestamp is not expressible yet.
+
+If the policy-selected member is missing, the instant is `null` and the decision is not an
+acceptance: a `PASS` becomes a bounded `HOLD` with `decision_status: NOT_EVALUABLE`. Verifier wall
+clock time is never substituted. `revoked_at` remains the effective time at which the issuing
+authority declares withdrawal; it is never relabelled as a request, processing, observation or
+acceptance time.
+
+### A.9.4 One runner, two receivers, one evidence set
+
+From a fresh environment, run:
+
+```bash
+.venv/bin/python tools/evaluator/run.py --full --out evaluator-result.json
+```
+
+The runner verifies the fixture manifests, runs the sealed and review vectors, compares the
+reference receiver against [`tools/evaluator/expected-results.json`](../tools/evaluator/expected-results.json),
+demonstrates two receivers reaching different dispositions over the same evidence, verifies an
+attestation, and reproduces a decision from its recorded instant. It exits non-zero on a failed
+check. Read [`tools/evaluator/README.md`](../tools/evaluator/README.md) for the pinned environment
+and the published-wheel caveat.
+
+The two-policy demonstration is the important one: the same `PASS` evidence is
+`ACCEPT_EVIDENCE_ONLY` for a receiver whose issuer scope allows the capability, and `REFUSE` for a
+receiver whose scope does not. NTI does not choose the receiver's policy.
+
+### A.9.5 Policy extensions and attestation
+
+A policy may carry descriptive metadata under a namespaced `extensions` key:
+
+```json
+"extensions": {
+  "org.example.audit/ticket": { "critical": false, "value": "CHG-2026-12-27" }
+}
+```
+
+It is recorded under `policy_extensions` and never changes a disposition. The `nti.*` namespace is
+reserved; an unknown `nti.*` member, a malformed key, or a third-party extension marked
+`critical: true` is refused, because this receiver cannot honour a critical instruction it does not
+implement. Unknown top-level security-critical members are still refused outright.
+
+An attested record names the receiver (`receiver.id`), the exact policy (`receiver.policy_digest`),
+the evidence evaluated (`subject.receipt_digest` and `subject.report_digest`), the evaluation
+instant, the trust reading, the disposition, and its own `record_digest`. A later decision can name
+the earlier record in `supersedes`; records are never edited in place. The attestation proves who
+signed and what they signed, not that the decision was correct.
 
 ### A.10 Cleanup and reset
 
@@ -736,6 +949,41 @@ Maintainer-side commitments, stated so they can be held to:
 What the maintainer will not do: run the evaluation for you, send credentials, or sign anything on
 your organisation's behalf. If a workflow needs a decision about trust material that your
 organisation has not made, that decision is the integration.
+
+### E.1 What still stands between this kit and an independent receiver
+
+The kit is written so a receiver can run every step without the maintainer. It is not evidence that
+one has. The remaining items are external by construction:
+
+| Needed for | State |
+| :--- | :--- |
+| a pinned artifact that contains `nti_conformance.reliance` and the receiver gate | a wheel built from this source contains both; no published wheel does, and PyPI is at 0.5.1 |
+| a reproducible evaluator run | `tools/evaluator/run.py` verifies manifests, fixtures, receiver decisions, attestation and reproduction, and exits non-zero on failure |
+| a published expected matrix | `tools/evaluator/expected-results.json` names the reference policy and its dispositions; a different receiver policy may differ |
+| an evaluator report format | `docs/evaluator-report-template.md` keeps maintainer, independent-reproduction and operational-integration claims separate |
+| a receiver policy the organisation can defend | the shape is in §A.9.1; the owner, condition and deadline must be the receiver's, and no template value counts as a decision |
+| a trust store with the issuers the receiver actually accepts | `interop/uibc-eight/trust-store.json` is an example with two synthetic issuers and wildcard authority; a real store requires the out-of-band key exchange this kit cannot perform for you |
+| a first live reliance decision | must be taken by the receiver over its own evidence; the fixtures here are NTI's, and running them is not a deployment |
+| independent reproduction of that decision | requires the receiver's recorded `--decided-at`, `--observed-at` and evaluation instant, all of which the record carries |
+| cross-language checking of a signed record | `verify_attestation` is the Python reference; a TypeScript verifier for `nti.receiver.decision/1` is not yet in `nti-verify-ts` |
+
+The three evidence levels are not interchangeable:
+
+| Level | What it means |
+| :--- | :--- |
+| Maintainer verification | the author ran the kit on the author's machine |
+| Independent technical reproduction | an external engineer ran the kit on their own machine and published the result |
+| Operational integration | an organisation used NTI in a live workflow and recorded its own reliance decision |
+
+Running this kit is maintainer verification until someone else runs it. Passing fixtures is not
+adoption, and no section of this kit claims an independent reproduction or a live reliance decision.
+
+None of these is a reason to describe the integration as complete. The honest statement after
+running this kit is: the commands, the policy shape, the bounded hold, the machine-checkable
+condition, the recorded instant, the trust-store key and issuer-authority resolution, and the
+optional attestation have been exercised against NTI's fixtures on this machine. Whether a second
+organisation's policy and trust store produce the same reading is the test only that organisation
+can run.
 
 ---
 

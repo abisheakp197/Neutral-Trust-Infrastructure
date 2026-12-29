@@ -50,7 +50,7 @@ satisfied requirement and this guide does not count one as a pass.
 | :--- | :--- | :--- |
 | `softhsm2` + PKCS#11 module | the HSM signing path (`test_keys_hsm.py`, 4 tests) | install SoftHSM and set `SOFTHSM2_CONF` |
 | PostgreSQL + `NTI_POSTGRES_DSN` | shared receiver state (`test_state_postgres.py`, 3 tests) | run a PostgreSQL instance and set the DSN |
-| `jcs` (not in the lock) | 2 canonicalisation comparison tests in `packages/nti-conformance/tests` | `pip install jcs`; without it those two tests skip and the RFC 8785 comparison is not live |
+| `jcs` (not in the lock) | 13 canonicalisation comparison cases in `packages/nti-conformance/tests` | `pip install jcs`; without it those cases skip and the RFC 8785 comparison is not live |
 | `NTI_PYTHON_VERIFIER` | the TypeScript live comparison test (1 test) | `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli"` |
 | Node.js dependencies of `interop/second-implementation` | 5 cross-implementation parity tests in `tests/three-domain-interop` | `npm ci --prefix interop/second-implementation` |
 | built `dist/` in `packages/nti-verify-ts` | the neutral matrix TypeScript column | `npm ci && npm run build` in `packages/nti-verify-ts` |
@@ -58,22 +58,23 @@ satisfied requirement and this guide does not count one as a pass.
 ## 3. Reproduction commands
 
 Run each of these and compare against the counts below. These numbers were produced on
-2026-12-26, Linux, Python 3.13, with the dependency lock installed and `dist/` built.
+2026-12-27, Linux, Python 3.13, with the dependency lock installed and `dist/` built.
 
-| Command | Expected (measured 2026-12-26) |
+| Command | Expected (measured 2026-12-27) |
 | :--- | :--- |
-| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `429 passed, 13 skipped` |
+| `.venv/bin/python -m pytest packages/nti-conformance/tests -q` | `507 passed, 13 skipped` |
 | `.venv/bin/python -m pytest packages/nti-three-domain/tests -q` | `119 passed, 7 skipped` |
 | `.venv/bin/python -m pytest examples/firecrawl-evaluation -q` | `49 passed` |
 | `.venv/bin/python -m pytest integrations/agentic-datacenter -q` | `81 passed` |
 | `.venv/bin/python -m pytest reports/participant-evaluations -q` | `29 passed` |
 | `PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q` | `34 passed` |
+| `.venv/bin/python tools/evaluator/run.py --full --out evaluator-result.json` | all evaluator checks pass; exit 0 |
 | `.venv/bin/python interop/external/njal-2026-12/run_all.py "$(pwd)/.venv/bin/nti-conformance"` | 31 lines `ok`, ends `31/31 as expected` |
 | `cd interop/review-2026-12 && sha256sum -c MANIFEST.sha256` | every line `OK` |
 | `.venv/bin/python interop/review-2026-12/verify_cases.py` (21 cases) | `21/21 as expected`, each line showing its reason code |
 | `cd interop/uibc-eight && sha256sum -c MANIFEST.sha256` | every line `OK` |
 | `.venv/bin/python interop/uibc-eight/verify_cases.py` (8 cases) | `8/8 as expected`, with the `signer_identity` dimension per case |
-| `.venv/bin/python interop/uibc-eight/receiver.py` (8 cases + 2 halt cases) | one line per case, each `verdict` beside the gate's `disposition` |
+| `.venv/bin/python interop/uibc-eight/receiver.py --decided-at 2026-12-27T00:00:00Z` (8 cases + 2 halt cases) | one line per case, each `evidence` verdict beside the gate's `disposition`; every `HOLD` names an owner, a condition and a deadline |
 | `cd packages/nti-verify-ts && npm test` | `123 tests, 122 pass, 1 skipped` |
 | `NTI_PYTHON_VERIFIER="$(pwd)/.venv/bin/python -m nti_conformance.cli" npm test` (same directory) | `123 tests, 123 pass, 0 skipped` |
 | `cd packages/nti-verify-ts && npx tsc --noEmit -p tsconfig.json` | no output, exit 0 |
@@ -215,6 +216,18 @@ establishes.
 `cases.json`, so you can check the reading rather than take it from this paragraph.
 `interop/uibc-eight/receiver.py` then shows one receiver converting the same reports into
 `ACCEPT_EVIDENCE_ONLY` / `HOLD` / `REFUSE`, which is where an integrating team's own policy starts.
+`nti_conformance.reliance` beside it writes a `nti.receiver.decision/1` record: the verifier's answer
+under `evidence`, the gate's answer under `disposition`, and a `HOLD` that names its owner,
+condition and deadline. A hold missing any of those is `NOT_EVALUABLE`; a hold past its deadline is
+`REFUSE`; only a new decision over current evidence reaches `ACCEPT_EVIDENCE_ONLY`. The same record
+names the evaluation instant the receiver's policy selected and the member it came from, so a later
+reader can reproduce the freshness and revocation reading instead of guessing at the verifier's
+clock. With `--trust-store`, the gate stops pinning one key and resolves the receipt's key against
+the receiver's own `nti.trust.issuers/1` issuers, so a key that is unknown or was revoked before the
+receipt refuses even a valid signature. With `--sign-key`, the record is attested with the
+receiver's ML-DSA-87 key, so the decision can be shown to another organization without trusting the
+database it came from. `--decided-at` is required, which keeps the hold deadline reproducible
+rather than dependent on the machine's clock.
 
 ## 6. How to report an interoperability issue
 

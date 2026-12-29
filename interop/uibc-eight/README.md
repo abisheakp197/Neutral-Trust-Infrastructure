@@ -10,10 +10,14 @@ The attacker's receipt is signed by the attacker's key; no key id is renamed to
 imply a second party.
 
 ```bash
-.venv/bin/python interop/uibc-eight/generate.py            # regenerate (fresh ML-DSA-87 keys)
-.venv/bin/python interop/uibc-eight/verify_cases.py        # read all eight cases, no pytest needed
-.venv/bin/python interop/uibc-eight/receiver.py            # the same evidence at a receiving gate
-cd interop/uibc-eight && sha256sum -c MANIFEST.sha256      # every line OK
+.venv/bin/python interop/uibc-eight/generate.py                 # regenerate (fresh ML-DSA-87 keys)
+.venv/bin/python interop/uibc-eight/verify_cases.py             # read all eight cases, no pytest needed
+.venv/bin/python interop/uibc-eight/receiver.py --decided-at 2026-12-27T00:00:00Z  # the same evidence at a receiving gate
+.venv/bin/python interop/uibc-eight/receiver.py --json \
+  --policy interop/uibc-eight/receiver-policy.example.json \
+  --decided-at 2026-12-27T00:00:00Z \
+  --record /tmp/nti-decisions.json                              # configure and record a decision
+cd interop/uibc-eight && sha256sum -c MANIFEST.sha256           # every line OK
 ```
 
 ## The matrix
@@ -62,8 +66,9 @@ receiver decides to do* is visible in one file:
 
 | Evidence | Disposition |
 | --- | --- |
-| `PASS` and the pin is satisfied | `ACCEPT_EVIDENCE_ONLY` |
+| `PASS` and the key is accepted (pinned, or in the trust store) | `ACCEPT_EVIDENCE_ONLY` |
 | `PASS` with no identity established | `HOLD` |
+| `PASS` from a key the receiver does not accept, or one revoked before the receipt | `REFUSE` |
 | `INCONCLUSIVE` | `HOLD` |
 | `FAIL` | `REFUSE` |
 
@@ -77,6 +82,349 @@ argument list in `receiver.py` is where that requirement would go.
 The halt cases read the same evidence from the opposite direction: a `Deny` over
 a sealed window with no arrival is the refusal working (`ACCEPT_EVIDENCE_ONLY`),
 and a `Deny` with one arrival is the refusal breached (`REFUSE`).
+
+## A reliance decision is a record, not a verdict
+
+`nti_conformance.reliance` writes one `nti.receiver.decision/1` record per case.
+The verifier's answer is copied into `evidence`; the gate's answer is
+`disposition`, and the two are never the same field. `accepted` is true only for
+`ACCEPT_EVIDENCE_ONLY`, so "is this an admission?" is one boolean rather than a
+reading of a word. The record below is abridged: `evaluation.instants` and
+`inputs` are described in the next sections.
+
+```json
+{
+  "schema": "nti.receiver.decision/1",
+  "case": "clean-no-pin",
+  "gate_policy_id": "nti.receiver.reference-gate/1",
+  "evidence": {
+    "final_verdict": "PASS",
+    "reasons": [],
+    "integrity_verdict": "PASS",
+    "authority_verdict": "PASS",
+    "signer_identity": "not_established",
+    "authorization_status": "not_established",
+    "dimensions": {
+      "receipt_integrity": "established",
+      "signature_validity": "established",
+      "signer_identity": "not_established",
+      "authorization_decision": "established",
+      "expected_effect_match": "not_established",
+      "authority_validity": "not_established",
+      "evaluation_time_validity": "established",
+      "observed_execution_effect": "established"
+    },
+    "contradicted_dimensions": [],
+    "not_established_dimensions": [
+      "authority_validity", "expected_effect_match", "signer_identity"
+    ]
+  },
+  "disposition": "HOLD",
+  "decision_status": "COMPLETE",
+  "accepted": false,
+  "hold": {
+    "owner": "role:receiver-trust-desk",
+    "condition": "establish the missing identity or authority evidence, then take a new decision over current evidence and policy",
+    "deadline": "2027-01-03T00:00:00Z",
+    "state": "open",
+    "problems": [],
+    "re_evaluation_required": false
+  }
+}
+```
+
+The record and the policy are receiver-side and implementation-specific. The
+record is `nti.receiver.decision/1`; the policy is `nti.receiver.policy/1`, the
+same schema the evidence service loads, extended with `evaluation` and `hold`.
+Neither is a receipt and neither is signed evidence. They are kept out of the
+normative receipt for the same reason the trust store is: a producer cannot
+supply the receiver's reliance policy, and a policy that travelled inside the
+receipt would be the producer's claim about what the receiver must accept.
+
+`evidence.dimensions` and the two derived lists are the copied dimension states.
+They exist because `reasons` can be empty for a failure that lives in a
+dimension: `revoked-at-equals-issued` is a `FAIL` with no reason string, and
+`contradicted_dimensions` names `evaluation_time_validity` so a reader does not
+have to infer which layer refused it.
+
+`--decided-at` is required. The deadline is resolved against a recorded instant,
+not the machine's clock, and the record says which one. `--observed-at` defaults
+to `--decided-at`; supply both when the two moments differ.
+
+## Bounded HOLD
+
+A `HOLD` is a conditional non-acceptance, and it is bounded. The gate policy
+names three things, and `nti_conformance.reliance.validate_hold` checks all three:
+
+| Field | What the check rejects |
+| --- | --- |
+| `owner` | absent, blank, or not a string: a hold with nobody accountable is not a hold |
+| `condition` | absent or blank: there must be something that can become true |
+| `condition_check` | optional; an unsupported kind, an unknown member, a made-up dimension or state, or a blank reason is refused at policy load |
+| `deadline` | absent, unreadable, without an offset, or `deadline_seconds` that is not positive |
+
+A condition may be descriptive prose, or it may add a machine-checkable
+`condition_check`:
+
+```json
+"condition_check": {
+  "kind": "evidence-dimension",
+  "dimension": "signer_identity",
+  "state": "established"
+}
+```
+
+The supported predicates are deliberately small: `evidence-dimension` (a named
+verifier dimension is in a named state) and `evidence-reason-absent` (a named
+reason is gone). A predicate is evaluated against the current report and
+recorded under `hold.condition_check` with `satisfied`, `observed`, `expected`
+and `basis`. A true predicate sets `hold.re_evaluation_required: true` because a
+new decision is now due; it never changes `disposition` or `accepted`. A false
+predicate leaves the hold open and `re_evaluation_required: false`. A
+descriptive condition records `condition_kind: "descriptive"` and
+`condition_check.satisfied: null`.
+
+This is not a general policy language. An unsupported predicate is an error
+rather than a condition that silently never fires. Evaluating a predicate true
+does not accept anything: the new decision must still pass the evidence, trust,
+issuer-authority and deadline checks.
+
+A hold missing owner, condition or deadline is not downgraded to an open hold.
+The decision is `REFUSE` with `decision_status: "NOT_EVALUABLE"` and the
+problems listed under `hold.problems`. `NOT_EVALUABLE` here is the receiver's
+inability to form a lawful decision; it is not the evidence reason code, which
+stays in `evidence.reasons` and is only ever copied.
+
+A hold whose deadline has passed is `REFUSE` with `hold.state: "expired"`. The
+deadline boundary belongs to expiry, as the revocation boundary
+(`revoked_at <= issued_at`) belongs to failure: a hold that ends exactly at the
+decision instant has ended. `hold.re_evaluation_required` is `true` when the
+recorded hold cannot be acted on as written — it has expired, its metadata is
+invalid, or a machine-checkable condition is satisfied — so a receiver must not
+treat it as a live condition. An open hold whose condition is not yet satisfied
+is `false` there and is still `accepted: false`: clearing it also requires a new
+decision.
+
+Nothing ages into acceptance. An open hold is still `accepted: false`, and the
+only way to reach `ACCEPT_EVIDENCE_ONLY` is a new decision record over current
+evidence and current policy. The default gate policy uses `deadline_seconds`
+relative to the receiver's decision time, so the recorded `deadline` is absolute
+and the decision can be reproduced; an integrating receiver replaces the owner,
+the condition and the window with values it can defend.
+
+## The evaluation instant the policy selected
+
+The verifier already resolves the evaluation instant from the receiver's policy:
+`authority-at-signing` reads `issued_at`, `authority-at-execution` reads
+`observed_status.recorded_at`, `authority-at-acceptance` reads
+`acceptance.accepted_at`, and `authority-at-instant` requires `evaluation.evaluate_at` (or a reproducing `--evaluate-at` override). What
+was missing was a receiver record that says which one it actually used. The
+record now carries:
+
+```json
+"evaluation": {
+  "policy": "authority-at-signing",
+  "instant": "2026-12-26T10:00:05Z",
+  "instant_source": "receipt.issued_at",
+  "verifier_time_used": false,
+  "time_trust": "asserted",
+  "trusted": false,
+  "time_trust_basis": "the time is signed evidence from the receipt or its observer; it is asserted, not an independently witnessed timestamp",
+  "instants": {
+    "authority_effective": {"authorized_at": null, "expires_at": null, "revoked_at": null},
+    "receipt_issued_at": "2026-12-26T10:00:05Z",
+    "receipt_observation_at": "2026-12-26T10:00:00Z",
+    "receiver_observed_at": "2026-12-27T00:00:00Z",
+    "receiver_acceptance_at": "2026-12-27T00:00:00Z",
+    "verifier_processing_at": null
+  }
+}
+```
+
+`time_trust` distinguishes what kind of time this is. `asserted` means the time
+comes from signed receipt evidence and is still a claim by its signer;
+`receiver-selected` means the receiver's policy chose it through
+`authority-at-instant` or `--evaluate-at`. `trusted` is `false` for every source
+this implementation can validate: there is no independently witnessed timestamp
+or trusted checkpoint source yet. A missing instant has `instant: null`,
+`time_trust: null` and a `missing_reason`; it is not accepted.
+
+The readings are kept apart on purpose, because collapsing any two of them
+answers a different question:
+
+* **Authority effective time** is the grant's own window
+  (`authority.authorized_at` .. `authority.expires_at`) and the effective
+  withdrawal time (`revoked_at`). `revoked_at` is when the issuing authority
+  declares withdrawal. It is not a request, transmission, processing or
+  observation time, and this record does not relabel it as one.
+* **Receipt issued time** is `receipt.issued_at`, the signer's claim about when
+  it wrote the statement.
+* **Receipt observation time** is `observed_status.recorded_at`, the producer's
+  read of the status it is reporting.
+* **Receiver observation time** and **receiver acceptance time** are the gate's
+  own reads and decisions.
+* **Verifier processing time** is deliberately absent. When the policy needs an
+  instant the evidence does not carry, the verifier answers `INCONCLUSIVE` with
+  `NOT_EVALUABLE`; the gate does not substitute a wall clock. That is why
+  `verifier_time_used` is `false` and `verifier_processing_at` is `null`.
+
+If the policy-selected member is missing, the evidence reason is
+`NOT_EVALUABLE`, `evaluation.instant` is `null`, `missing_reason`
+quotes the verifier's basis, and the record's `decision_status` is
+`NOT_EVALUABLE`: the gate keeps a bounded `HOLD`, and a `PASS` that somehow
+arrives without its instant is downgraded to that hold rather than accepted. A
+`STALE` answer is different: the instant was read and does not describe the
+question, so `evaluation.instant` is present and `evidence.reasons` is `STALE`.
+
+## The receiver's accepted issuers
+
+Without `--trust-store`, the gate pins one key per case, and `clean-no-pin` is a
+hold because the receiver was given no identity to check. With `--trust-store`,
+it reads its own `nti.trust.issuers/1` file and answers a different question:
+was this receipt signed by a party I accept, under a key that was valid when it
+signed?
+
+```bash
+python interop/uibc-eight/receiver.py \
+    --trust-store interop/uibc-eight/trust-store.json \
+    --decided-at 2026-12-27T00:00:00Z
+```
+
+`trust-store.json` in this directory accepts two issuers: `org:example-lab`, who
+holds the UIBC key, and `org:review-lab`, who holds the halt-case key. Each
+issuer also carries an `authority` scope. The reference store uses wildcards, so
+it demonstrates the shape without narrowing the fixtures:
+
+```json
+"authority": {
+  "capabilities": ["*"],
+  "actors": ["*"]
+}
+```
+
+Key recognition and issuer authority are two questions, recorded separately.
+`accepted` says the key belongs to an issuer the receiver accepts and was valid
+when it signed. `issuer_authorized` says the issuer's scope covers the receipt's
+`action.actor` and `action.capability_id`. A scope is an allow-list; an absent
+member is unconstrained; an absent `authority` object means key recognition
+only and is recorded as `issuer_authorized: null`, not as permission. A receiver
+can accept the key and still refuse the action:
+
+```json
+"trust": {
+  "accepted": true,
+  "issuer_authorized": false,
+  "authority_reason": "issuer_not_authorized_for_action",
+  "authority_detail": "capability 'contract:expense-approval' is outside ['reports:read']"
+}
+```
+
+That refusal is a receiver reason under `reliance`, not an evidence verdict. The
+same bytes can be accepted by one receiver and refused by another because their
+scopes differ; NTI does not choose between them.
+
+In this mode:
+
+* `clean-no-pin` is `ACCEPT_EVIDENCE_ONLY`, because the store establishes the
+  author the per-case pin did not name.
+* The attacker's key verifies its own bytes and is not in the store, so the
+  receipt is `REFUSE` even where the evidence alone would hold.
+* A key revoked before the receipt's `issued_at` is `REFUSE` even though the
+  signature is valid, because the receiver does not accept a withdrawn key for a
+  statement dated after the withdrawal.
+* A key id that two accepted issuers both claim is `REFUSE`: the receiver cannot
+  name the party it would be relying on.
+
+Each answer is recorded under `trust` (what the store said) and, when it turns a
+hold into a refusal, under `reliance` (why the receiver refused). The evidence
+verdict is copied unchanged. Key validity is checked at `issued_at`, not at the
+evaluation instant: the question is whether the key was valid when it signed,
+which is a property of the receipt, not of the policy reading it later. The
+store's `revoked_at` is the signing key's withdrawal; the receipt's
+`revoked_at`, under `evaluation.instants.authority_effective`, is the
+authority's withdrawal. They are different events and the record keeps them
+apart.
+
+## A decision the receiver can attest
+
+`--sign-key` signs the record with the receiver's ML-DSA-87 key. The record
+must name its receiver, and the signature covers the canonical JSON of every
+member except `attestation`, including `record_digest`, so a third party who has
+the receiver's public key can check who decided what:
+
+```bash
+python interop/uibc-eight/receiver.py \
+    --trust-store interop/uibc-eight/trust-store.json \
+    --decided-at 2026-12-27T00:00:00Z \
+    --sign-key /secure/receiver.sk \
+    --record /tmp/decision.json
+```
+
+```json
+"receiver": {
+  "id": "org:beta",
+  "policy_id": "org:beta:reliance-gate:2026-12",
+  "policy_schema": "nti.receiver.policy/1",
+  "policy_digest": "sha256:..."
+},
+"subject": {
+  "case": "clean-no-pin",
+  "receipt_digest": "sha256:...",
+  "report_digest": "sha256:..."
+},
+"record_digest": "sha256:...",
+"supersedes": null,
+"attestation": {
+  "alg": "ML-DSA-87",
+  "receiver_id": "org:beta",
+  "key_id": "sha256:...",
+  "value": "<signature hex>"
+}
+```
+
+`nti_conformance.reliance.verify_attestation(record, public_key)` returns true
+only if the signature verifies under that key, `attestation.key_id` matches it,
+the named receiver matches, and `record_digest` still matches the body. A signing
+key that is group- or world-readable is refused, and a tampered record does not
+verify.
+
+The attestation makes the record attributable and tamper-evident. It does not
+make the receiver correct, and it does not turn a `HOLD` into an acceptance. A
+later decision can set `supersedes` to an earlier record's `record_digest`; the
+earlier record is never edited, so a reader can tell which decision is current
+from the records themselves.
+
+## What a reliance decision does not establish
+
+The gate strengthens the trust layer only if its limits travel with it. A
+`nti.receiver.decision/1` record is not a certificate, and none of these
+inferences hold:
+
+* **Integrity does not establish identity.** Intact bytes say who signed the
+  statement, if anyone pinned the key. `clean-no-pin` is intact and the author is
+  unknown.
+* **Identity does not establish authorization.** A pinned signature proves the
+  party wrote the statement; `authorization_status` is a separate claim, and it
+  is often `not_established`.
+* **Authorization does not prove execution.** A grant can authorize an effect
+  that never happened, or a different one. `expected_effect_match` and
+  `observed_execution_effect` answer that, not the signature.
+* **Signed evidence does not automatically establish real-world truth.** An
+  issuer's observation is a statement by that issuer. Whether the container moved
+  is outside the bytes; see
+  [what an agent receipt does not prove](../../docs/blog/what-an-agent-receipt-does-not-prove.md).
+* **A verifier's evidence verdict is separate from a receiver's decision to
+  rely.** That is the whole subject of this directory, and it is why `evidence`
+  and `disposition` are different fields.
+
+NTI is a federated trust layer, not a substitute for one. Machine identity,
+verifiable credentials, capability limits, delegation, revocation and emergency
+authority, independently verifiable execution evidence, receiver reliance,
+cross-organisation interoperability and machine-to-machine service delivery are
+separate capabilities that fit together. Execution evidence and receiver-side
+verification are one part of that layer. NTI complements an agent runtime,
+identity provider, authorization system and observability stack; it does not
+replace them, and it does not prove physical-world truth on its own.
 
 ## What these cases do not establish
 

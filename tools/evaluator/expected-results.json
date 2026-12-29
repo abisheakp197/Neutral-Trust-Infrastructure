@@ -1,0 +1,130 @@
+{
+ "decided_at": "2026-12-27T00:00:00Z",
+ "note": "Reference receiver policy. A different receiver may reach a different disposition over the same evidence; that is the point of receiver-owned policy.",
+ "policy": "nti.receiver.reference-gate/1 with interop/uibc-eight/trust-store.json",
+ "rows": [
+  {
+   "case": "attacker-no-pin",
+   "decision_status": "COMPLETE",
+   "disposition": "REFUSE",
+   "evidence": "FAIL",
+   "reasons": [
+    "NOT_EVALUABLE"
+   ],
+   "trust": {
+    "accepted": false,
+    "issuer_authorized": null
+   }
+  },
+  {
+   "case": "attacker-pinned",
+   "decision_status": "COMPLETE",
+   "disposition": "REFUSE",
+   "evidence": "FAIL",
+   "reasons": [
+    "NOT_EVALUABLE"
+   ],
+   "trust": {
+    "accepted": false,
+    "issuer_authorized": null
+   }
+  },
+  {
+   "case": "clean-no-pin",
+   "decision_status": "COMPLETE",
+   "disposition": "ACCEPT_EVIDENCE_ONLY",
+   "evidence": "PASS",
+   "reasons": [],
+   "trust": {
+    "accepted": true,
+    "issuer_authorized": true
+   }
+  },
+  {
+   "case": "clean-pinned",
+   "decision_status": "COMPLETE",
+   "disposition": "ACCEPT_EVIDENCE_ONLY",
+   "evidence": "PASS",
+   "reasons": [],
+   "trust": {
+    "accepted": true,
+    "issuer_authorized": true
+   }
+  },
+  {
+   "case": "edited-after-sealing",
+   "decision_status": "COMPLETE",
+   "disposition": "REFUSE",
+   "evidence": "FAIL",
+   "reasons": [
+    "NOT_EVALUABLE"
+   ],
+   "trust": {
+    "accepted": true,
+    "issuer_authorized": true
+   }
+  },
+  {
+   "case": "evidence-removed-declared",
+   "decision_status": "COMPLETE",
+   "disposition": "HOLD",
+   "evidence": "INCONCLUSIVE",
+   "reasons": [
+    "NOT_EVALUABLE"
+   ],
+   "trust": {
+    "accepted": true,
+    "issuer_authorized": true
+   }
+  },
+  {
+   "case": "self-declared-pass",
+   "decision_status": "COMPLETE",
+   "disposition": "HOLD",
+   "evidence": "INCONCLUSIVE",
+   "reasons": [
+    "NOT_EVALUABLE"
+   ],
+   "trust": {
+    "accepted": true,
+    "issuer_authorized": true
+   }
+  },
+  {
+   "case": "unsigned",
+   "decision_status": "COMPLETE",
+   "disposition": "HOLD",
+   "evidence": "INCONCLUSIVE",
+   "reasons": [
+    "NOT_EVALUABLE"
+   ],
+   "trust": {
+    "accepted": null,
+    "issuer_authorized": null
+   }
+  },
+  {
+   "case": "deny-sealed-zero-arrivals",
+   "decision_status": "COMPLETE",
+   "disposition": "ACCEPT_EVIDENCE_ONLY",
+   "evidence": "PASS",
+   "reasons": [],
+   "trust": {
+    "accepted": true,
+    "issuer_authorized": true
+   }
+  },
+  {
+   "case": "deny-with-arrival",
+   "decision_status": "COMPLETE",
+   "disposition": "REFUSE",
+   "evidence": "FAIL",
+   "reasons": [],
+   "trust": {
+    "accepted": true,
+    "issuer_authorized": true
+   }
+  }
+ ],
+ "schema": "nti.evaluator.expected/1"
+}
