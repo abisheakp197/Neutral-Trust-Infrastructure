@@ -29,7 +29,14 @@ export const ALG = "ML-DSA-87";
 export const KIND_REVOCATION_APPLIED = "revocation.applied";
 export const KIND_AUTHORIZATION_DECISION = "authorization.decision";
 export const KIND_AUTHORITY_STATE_APPLIED = "authority.state.applied";
-export const KINDS = [KIND_REVOCATION_APPLIED, KIND_AUTHORIZATION_DECISION, KIND_AUTHORITY_STATE_APPLIED];
+/** The moment the verifier accepted a revocation for processing. */
+export const KIND_REVOCATION_RECEIVED = "revocation.received";
+export const KINDS = [
+  KIND_REVOCATION_APPLIED,
+  KIND_AUTHORIZATION_DECISION,
+  KIND_AUTHORITY_STATE_APPLIED,
+  KIND_REVOCATION_RECEIVED,
+];
 
 export const ORDER_BEFORE = "ordered_before";
 export const ORDER_AFTER = "ordered_after";

@@ -69,6 +69,11 @@ Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
 - SAG-CTR / SCITT registration record, raw artefacts: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/external/sag-ctr-2026-12
 - Review vectors, 21 cases a plausible verifier gets wrong: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/review-2026-12
 - Sealed-evidence matrix, 8 cases on what a PASS establishes: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/uibc-eight
+- Revocation promptness: how long a withdrawal sat accepted-but-not-applied, against the receiver's
+  own bound, with the order delegated to committed positions:
+  https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/revocation-promptness.md
+- Promptness vectors, 25 cases run by both implementations:
+  https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/promptness
 
 ## Integration
 

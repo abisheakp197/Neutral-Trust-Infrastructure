@@ -26,7 +26,12 @@ import { JsonNumber, type JsonValue } from "./json-strict.ts";
 export const SCHEMA = "nti.revocation.application/1";
 /** /2 drops the authority's `revoked_at` and adds the committed position. */
 export const SCHEMA_V2 = "nti.revocation.application/2";
-export const SCHEMAS = [SCHEMA, SCHEMA_V2];
+/**
+ * /3 adds the two facts a duration needs and /2 cannot supply: which receipt
+ * the application acted on, and which clock domain both readings came from.
+ */
+export const SCHEMA_V3 = "nti.revocation.application/3";
+export const SCHEMAS = [SCHEMA, SCHEMA_V2, SCHEMA_V3];
 export const ALG = "ML-DSA-87";
 
 export const APPLIED_BEFORE = "applied_before_instant";
@@ -57,6 +62,7 @@ export type OrderingState = typeof ESTABLISHED | typeof CONTRADICTED | typeof NO
 
 const TOP_MEMBERS = ["schema", "verifier", "applied_at", "revocation", "provenance", "signature"];
 const TOP_MEMBERS_V2 = [...TOP_MEMBERS, "event"];
+const TOP_MEMBERS_V3 = [...TOP_MEMBERS_V2, "received", "clock"];
 const VERIFIER_MEMBERS = ["id"];
 const VERIFIER_MEMBERS_V2 = ["id", "logical_id"];
 const EVENT_MEMBERS = ["id", "logical_id", "epoch", "sequence"];
@@ -70,6 +76,13 @@ const REVOCATION_MEMBERS = [
 const REVOCATION_MEMBERS_V2 = REVOCATION_MEMBERS.filter((name) => name !== "revoked_at");
 const PROVENANCE_MEMBERS = ["clock_source", "uncertainty_seconds", "proof_digest"];
 const SIGNATURE_MEMBERS = ["alg", "key_id", "value"];
+const RECEIVED_MEMBERS = ["digest", "event_id"];
+const CLOCK_MEMBERS = ["domain_id", "source", "resolution_ms", "uncertainty_ms"];
+/** The clock domains a /3 record may name. */
+export const CLOCK_DOMAIN_SOURCES = ["monotonic", "hsm-counter", "timestamp-authority"] as const;
+
+export const isDigest = (value: unknown): boolean =>
+  typeof value === "string" && /^sha256:[0-9a-f]{64}$/.test(value);
 
 /** The reader keeps numbers as `JsonNumber`, so a count has to be unwrapped. */
 const asInteger = (value: unknown): number | undefined => {
@@ -140,6 +153,11 @@ export interface OrderedApplication {
   commitWhy: string;
   /** The signed records this application was built from. */
   documents: Record<string, unknown>[];
+  /** /3 only: the receipt this application acted on, and its clock domain. */
+  received: Record<string, unknown> | null;
+  clock: Record<string, unknown> | null;
+  /** The one authentic record the fields above were read from. */
+  document: Record<string, unknown> | null;
 }
 
 export interface LoadOptions {
@@ -166,8 +184,13 @@ function structureProblems(document: unknown): string[] {
   }
   const record = document as Record<string, unknown>;
   const problems: string[] = [];
-  const v2 = record.schema === SCHEMA_V2;
-  const unknown = Object.keys(record).filter((name) => !(v2 ? TOP_MEMBERS_V2 : TOP_MEMBERS).includes(name));
+  // /1 keeps the authority's timestamp, /2 and /3 drop it, /3 adds the receipt
+  // binding and the clock domain. One integer keeps the three apart.
+  const version = record.schema === SCHEMA_V3 ? 3 : record.schema === SCHEMA_V2 ? 2 : 1;
+  const v2 = version >= 2;
+  const v3 = version >= 3;
+  const allowed = v3 ? TOP_MEMBERS_V3 : v2 ? TOP_MEMBERS_V2 : TOP_MEMBERS;
+  const unknown = Object.keys(record).filter((name) => !allowed.includes(name));
   if (unknown.length > 0) problems.push(`unknown members ${JSON.stringify(unknown.sort())}`);
   if (!SCHEMAS.includes(String(record.schema))) {
     problems.push(
@@ -222,6 +245,45 @@ function structureProblems(document: unknown): string[] {
       const sequence = asInteger(event.sequence);
       if (epoch === undefined || epoch < 1) problems.push("event.epoch must be a positive integer");
       if (sequence === undefined || sequence < 1) problems.push("event.sequence must be a positive integer");
+    }
+  }
+  if (v3) {
+    const received = obj(record.received);
+    if (Object.keys(received).length === 0) {
+      problems.push("received is absent: an application that names no receipt has no duration");
+    } else {
+      const missing = RECEIVED_MEMBERS.filter((name) => !(name in received));
+      if (missing.length > 0) problems.push(`received omits ${JSON.stringify(missing.sort())}`);
+      const extra = Object.keys(received).filter((name) => !RECEIVED_MEMBERS.includes(name));
+      if (extra.length > 0) problems.push(`received carries unknown members ${JSON.stringify(extra.sort())}`);
+      if (!isDigest(received.digest)) {
+        problems.push("received.digest is not a sha256 digest of the receipt");
+      }
+      if (!meaningful(received.event_id)) problems.push("received.event_id is absent");
+    }
+    const clockBlock = obj(record.clock);
+    if (Object.keys(clockBlock).length === 0) {
+      problems.push("clock is absent: two times with no named clock domain are not a duration");
+    } else {
+      const missing = CLOCK_MEMBERS.filter((name) => !(name in clockBlock));
+      if (missing.length > 0) problems.push(`clock omits ${JSON.stringify(missing.sort())}`);
+      const extra = Object.keys(clockBlock).filter((name) => !CLOCK_MEMBERS.includes(name));
+      if (extra.length > 0) problems.push(`clock carries unknown members ${JSON.stringify(extra.sort())}`);
+      if (!meaningful(clockBlock.domain_id)) {
+        problems.push("clock.domain_id is absent: a reading must name the clock it came from");
+      }
+      if (
+        typeof clockBlock.source !== "string" ||
+        !(CLOCK_DOMAIN_SOURCES as readonly string[]).includes(clockBlock.source)
+      ) {
+        problems.push(
+          `clock.source ${JSON.stringify(clockBlock.source ?? null)} is not one of ${JSON.stringify([...CLOCK_DOMAIN_SOURCES])}`,
+        );
+      }
+      for (const member of ["resolution_ms", "uncertainty_ms"]) {
+        const value = asInteger(clockBlock[member]);
+        if (value === undefined || value < 0) problems.push(`clock.${member} must be a non-negative integer`);
+      }
     }
   }
   const provenance = obj(record.provenance);
@@ -279,7 +341,8 @@ function referenceProblems(
   }
   const claimed = named.revoked_at ?? null;
   const authoritative = statusRecord.revoked_at ?? null;
-  if (document.schema !== SCHEMA_V2 && claimed !== authoritative) {
+  // /2 and /3 both drop the authority's timestamp on purpose.
+  if (document.schema !== SCHEMA_V2 && document.schema !== SCHEMA_V3 && claimed !== authoritative) {
     problems.push(
       `revocation.revoked_at is ${JSON.stringify(claimed)}, and the status statement records ${JSON.stringify(authoritative)}: the record describes a different withdrawal than the one in hand`,
     );
@@ -326,6 +389,9 @@ export function loadApplication(
     commitOk: null,
     commitWhy: "",
     documents: [],
+    received: null,
+    clock: null,
+    document: null,
   };
   const statusRecord = options.statusRecord ?? null;
   if (options.requireReference === true && list.length > 0 && statusRecord === null) {
@@ -428,6 +494,9 @@ export function loadApplication(
     ...authentic.map((document) => asInteger(obj(document.provenance).uncertainty_seconds) ?? 0),
   );
   application.documents = authentic;
+  application.document = first;
+  application.received = Object.keys(obj(first.received)).length > 0 ? obj(first.received) : null;
+  application.clock = Object.keys(obj(first.clock)).length > 0 ? obj(first.clock) : null;
   application.times = times;
   application.appliedAt = times[0] as Date;
   application.schema = (first.schema as string | undefined) ?? null;

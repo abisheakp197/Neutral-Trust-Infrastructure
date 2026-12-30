@@ -1,0 +1,328 @@
+{
+ "schema": "nti.promptness.cases/1",
+ "note": "Each case names the records to check and the answer the rule requires. `verify_cases.py` runs both implementations and compares. Nothing here depends on wall-clock time or on the machine that runs it.",
+ "cases": [
+  {
+   "name": "within",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-within.json"],
+   "received_commit": "commit-received-within.json",
+   "applied_commit": "commit-applied-within.json",
+   "expect": {
+    "promptness": "within",
+    "exit": 0,
+    "dimensions": {
+     "receipt_authenticity": "established",
+     "application_authenticity": "established",
+     "event_binding": "established",
+     "event_order": "established",
+     "clock_comparability": "established",
+     "application_delay": "established"
+    },
+    "contradicted": []
+   }
+  },
+  {
+   "name": "exactly-at-bound-with-a-clean-clock",
+   "receipts": ["received-exact.json"],
+   "applications": ["applied-exact.json"],
+   "received_commit": "commit-received-exact.json",
+   "applied_commit": "commit-applied-exact.json",
+   "expect": {"promptness": "within", "exit": 0, "dimensions": {"application_delay": "established"}, "contradicted": []}
+  },
+  {
+   "name": "uncertainty-straddles-bound",
+   "receipts": ["received-uncertain.json"],
+   "applications": ["applied-uncertain.json"],
+   "received_commit": "commit-received-uncertain.json",
+   "applied_commit": "commit-applied-uncertain.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"clock_comparability": "established", "application_delay": "not_established"},
+    "reasons": ["promptness_uncertainty_spans_bound"]
+   }
+  },
+  {
+   "name": "exceeded",
+   "receipts": ["received-exceeded.json"],
+   "applications": ["applied-exceeded.json"],
+   "received_commit": "commit-received-exceeded.json",
+   "applied_commit": "commit-applied-exceeded.json",
+   "authority_state": "authority-state-other.json",
+   "expect": {
+    "promptness": "exceeded",
+    "exit": 1,
+    "dimensions": {"event_order": "established", "application_delay": "contradicted"},
+    "contradicted": ["application_delay"]
+   }
+  },
+  {
+   "name": "same-evidence-under-a-tighter-profile",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-within.json"],
+   "received_commit": "commit-received-within.json",
+   "applied_commit": "commit-applied-within.json",
+   "profile": "profile-1s.json",
+   "expect": {
+    "promptness": "exceeded",
+    "exit": 1,
+    "dimensions": {"application_delay": "contradicted"},
+    "contradicted": ["application_delay"],
+    "note": "the bound is receiver policy: the same records meet one profile and miss another"
+   }
+  },
+  {
+   "name": "no-receipt",
+   "applications": ["applied-within.json"],
+   "applied_commit": "commit-applied-within.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"receipt_authenticity": "not_established"},
+    "reasons": ["promptness_receipt_missing"]
+   }
+  },
+  {
+   "name": "no-application",
+   "receipts": ["received-within.json"],
+   "received_commit": "commit-received-within.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"application_authenticity": "not_established"},
+    "reasons": ["promptness_application_missing"]
+   }
+  },
+  {
+   "name": "receipt-signature-tampered",
+   "receipts": ["received-signature-tampered.json"],
+   "applications": ["applied-within.json"],
+   "applied_commit": "commit-applied-within.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"receipt_authenticity": "not_established"},
+    "reasons": ["promptness_receipt_unreliable"]
+   }
+  },
+  {
+   "name": "application-signature-tampered",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-signature-tampered.json"],
+   "received_commit": "commit-received-within.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"application_authenticity": "not_established"},
+    "reasons": ["promptness_application_unreliable"]
+   }
+  },
+  {
+   "name": "receipt-from-another-verifier",
+   "receipts": ["received-other-verifier.json"],
+   "applications": ["applied-within.json"],
+   "args": ["--expected-verifier-id", "org:example:receiver"],
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"receipt_authenticity": "not_established"},
+    "reasons": ["promptness_receipt_unreliable"]
+   }
+  },
+  {
+   "name": "receipt-for-another-withdrawal",
+   "receipts": ["received-other-withdrawal.json"],
+   "applications": ["applied-within.json"],
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"receipt_authenticity": "not_established"},
+    "reasons": ["promptness_receipt_unreliable"]
+   }
+  },
+  {
+   "name": "authority-timestamp-substituted",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-within.json"],
+   "received_commit": "commit-received-within.json",
+   "applied_commit": "commit-applied-within.json",
+   "authority_state": "authority-state-other.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"receipt_authenticity": "not_established"},
+    "reasons": ["promptness_receipt_unreliable"],
+    "note": "moving the authority's revoked_at does not move the measurement; it breaks the binding"
+   }
+  },
+  {
+   "name": "crossed-withdrawals",
+   "receipts": ["received-crossed.json"],
+   "applications": ["applied-crossed.json"],
+   "received_commit": "commit-received-crossed.json",
+   "applied_commit": "commit-applied-crossed.json",
+   "authority_state": null,
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_binding": "contradicted"},
+    "contradicted": ["event_binding"]
+   }
+  },
+  {
+   "name": "application-cites-another-receipt",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-substituted.json"],
+   "received_commit": "commit-received-within.json",
+   "applied_commit": "commit-applied-substituted.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_binding": "contradicted"},
+    "contradicted": ["event_binding"]
+   }
+  },
+  {
+   "name": "duplicate-receipts",
+   "receipts": ["received-duplicate-a.json", "received-duplicate-b.json"],
+   "applications": ["applied-duplicate.json"],
+   "received_commit": "commit-received-duplicate-a.json",
+   "applied_commit": "commit-applied-duplicate.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"receipt_authenticity": "not_established"},
+    "reasons": ["promptness_receipt_unreliable"]
+   }
+  },
+  {
+   "name": "committed-out-of-order",
+   "receipts": ["received-out-of-order.json"],
+   "applications": ["applied-out-of-order.json"],
+   "received_commit": "commit-received-out-of-order.json",
+   "applied_commit": "commit-applied-out-of-order.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_order": "contradicted", "application_delay": "not_established"},
+    "contradicted": ["event_order"]
+   }
+  },
+  {
+   "name": "cross-epoch",
+   "receipts": ["received-cross-epoch.json"],
+   "applications": ["applied-cross-epoch.json"],
+   "received_commit": "commit-received-cross-epoch.json",
+   "applied_commit": "commit-applied-cross-epoch.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_order": "not_established"},
+    "reasons": ["promptness_cross_epoch"]
+   }
+  },
+  {
+   "name": "receipt-from-another-log",
+   "receipts": ["received-other-log.json"],
+   "applications": ["applied-other-log.json"],
+   "received_commit": "commit-received-other-log.json",
+   "applied_commit": "commit-applied-other-log.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_binding": "contradicted"},
+    "contradicted": ["event_binding"]
+   }
+  },
+  {
+   "name": "failover-between-replicas",
+   "receipts": ["received-failover.json"],
+   "applications": ["applied-failover.json"],
+   "received_commit": "commit-received-failover.json",
+   "applied_commit": "commit-applied-failover.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"clock_comparability": "not_established", "application_delay": "not_established"}
+   }
+  },
+  {
+   "name": "restart-between-the-two-readings",
+   "receipts": ["received-restart.json"],
+   "applications": ["applied-restart.json"],
+   "received_commit": "commit-received-restart.json",
+   "applied_commit": "commit-applied-restart.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"clock_comparability": "not_established"}
+   }
+  },
+  {
+   "name": "application-never-committed",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-within.json"],
+   "received_commit": "commit-received-within.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_order": "not_established"},
+    "reasons": ["promptness_commit_missing"]
+   }
+  },
+  {
+   "name": "commit-below-quorum",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-within.json"],
+   "received_commit": "commit-received-within.json",
+   "applied_commit": "commit-applied-quorum-short.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_order": "not_established"},
+    "reasons": ["promptness_commit_missing"]
+   }
+  },
+  {
+   "name": "commit-for-the-other-event",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-within.json"],
+   "received_commit": "commit-received-within.json",
+   "applied_commit": "commit-applied-swapped.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_order": "not_established"},
+    "reasons": ["promptness_commit_missing"]
+   }
+  },
+  {
+   "name": "no-bound-in-profile",
+   "receipts": ["received-within.json"],
+   "applications": ["applied-within.json"],
+   "received_commit": "commit-received-within.json",
+   "applied_commit": "commit-applied-within.json",
+   "profile": "profile-none.json",
+   "expect": {
+    "promptness": "bound_unset",
+    "exit": 3,
+    "dimensions": {"application_delay": "not_established"},
+    "reasons": ["promptness_bound_unset"]
+   }
+  },
+  {
+   "name": "legacy-application-without-a-receipt",
+   "receipts": ["received-legacy.json"],
+   "applications": ["applied-legacy.json"],
+   "received_commit": "commit-received-legacy.json",
+   "applied_commit": "commit-applied-legacy.json",
+   "expect": {
+    "promptness": "not_evaluable",
+    "exit": 2,
+    "dimensions": {"event_binding": "not_established", "clock_comparability": "not_established"},
+    "reasons": ["promptness_application_has_no_receipt"]
+   }
+  }
+ ]
+}

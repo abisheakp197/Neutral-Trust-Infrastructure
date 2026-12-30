@@ -16,6 +16,7 @@ dependencies = ["dilithium-py>=1.5.0", "cryptography>=42"]
 [project.scripts]
 nti-conformance = "nti_conformance.cli:main"
 nti-verifier-log = "nti_conformance.verifier_log_cli:main"
+nti-promptness = "nti_conformance.promptness_cli:main"
 
 [project.urls]
 Homepage = "https://abisheakp197.github.io/Neutral-Trust-Infrastructure/"

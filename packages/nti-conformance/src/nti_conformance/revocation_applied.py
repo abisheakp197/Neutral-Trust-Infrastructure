@@ -49,7 +49,12 @@ SCHEMA = "nti.revocation.application/1"
 # verifier's own authenticated statement; the position is what a consensus-backed
 # deployment orders by.
 SCHEMA_V2 = "nti.revocation.application/2"
-SCHEMAS = (SCHEMA, SCHEMA_V2)
+# /3 adds the two facts a duration needs and /2 cannot supply: which receipt the
+# application acted on, and which clock domain both readings came from. Without
+# them "how long did the verifier hold it" is a subtraction of two numbers with
+# no relationship to each other.
+SCHEMA_V3 = "nti.revocation.application/3"
+SCHEMAS = (SCHEMA, SCHEMA_V2, SCHEMA_V3)
 ALG = "ML-DSA-87"
 
 # Applied before the instant the decision was taken: the verifier had the
@@ -96,6 +101,30 @@ REVOCATION_MEMBERS_V2 = frozenset(
 EVENT_MEMBERS = frozenset({"id", "logical_id", "epoch", "sequence"})
 PROVENANCE_MEMBERS = frozenset({"clock_source", "uncertainty_seconds", "proof_digest"})
 SIGNATURE_MEMBERS = frozenset({"alg", "key_id", "value"})
+
+# /3: which receipt this application acted on, and which clock domain both
+# readings came from. `digest` is over the receipt document, so the pair cannot
+# be assembled from two different revocations.
+RECEIVED_MEMBERS = frozenset({"digest", "event_id"})
+# What makes two readings comparable. `domain_id` names one clock domain -- a
+# host and a boot session, an HSM, or a timestamp authority -- and two readings
+# from different domains are never subtracted, because nothing establishes that
+# their seconds are the same seconds.
+CLOCK_MEMBERS = frozenset({"domain_id", "source", "resolution_ms", "uncertainty_ms"})
+TOP_MEMBERS_V3 = TOP_MEMBERS_V2 | {"received", "clock"}
+
+# The clock domains a /3 record may name. `monotonic` is a counter that cannot
+# step backwards inside one domain; `hsm-counter` is the same idea inside a
+# device; `timestamp-authority` is a third party's reading. All three are usable
+# for a duration only when both readings name the same domain.
+CLOCK_DOMAIN_SOURCES = ("monotonic", "hsm-counter", "timestamp-authority")
+
+
+def _is_digest(value) -> bool:
+    if not isinstance(value, str) or not value.startswith("sha256:"):
+        return False
+    body = value[len("sha256:"):]
+    return len(body) == 64 and all(character in "0123456789abcdef" for character in body)
 
 
 def _parse_instant(value) -> datetime | None:
@@ -209,6 +238,58 @@ def build_v2(
     }
 
 
+def build_v3(
+    verifier_id: str,
+    logical_verifier_id: str,
+    applied_at: str,
+    *,
+    status_source: str,
+    status_record: dict,
+    event_id: str,
+    epoch: int,
+    sequence: int,
+    receipt_digest: str,
+    receipt_event_id: str,
+    clock_domain_id: str,
+    clock_source: str = "monotonic",
+    clock_resolution_ms: int = 1,
+    clock_uncertainty_ms: int = 0,
+    reason_code: str | None = None,
+    authorization_id: str | None = None,
+    proof_digest: str | None = None,
+) -> dict:
+    """The unsigned /3 record: /2 plus the receipt it acted on and its clock domain.
+
+    The receipt digest is what stops an application being paired with a receipt
+    for a different withdrawal. The clock block is what stops two times being
+    subtracted when nothing says they are on the same clock.
+    """
+    record = build_v2(
+        verifier_id,
+        logical_verifier_id,
+        applied_at,
+        status_source=status_source,
+        status_record=status_record,
+        event_id=event_id,
+        epoch=epoch,
+        sequence=sequence,
+        reason_code=reason_code,
+        authorization_id=authorization_id,
+        clock_source="verifier-clock",
+        uncertainty_seconds=max(0, clock_uncertainty_ms // 1000),
+        proof_digest=proof_digest,
+    )
+    record["schema"] = SCHEMA_V3
+    record["received"] = {"digest": receipt_digest, "event_id": receipt_event_id}
+    record["clock"] = {
+        "domain_id": clock_domain_id,
+        "source": clock_source,
+        "resolution_ms": clock_resolution_ms,
+        "uncertainty_ms": clock_uncertainty_ms,
+    }
+    return record
+
+
 def body(document: dict) -> bytes:
     return canonical_bytes({key: value for key, value in document.items() if key != "signature"})
 
@@ -275,6 +356,13 @@ class Application:
     commit: dict | None = None
     commit_ok: bool | None = None
     commit_why: str = ""
+    # /3 only: the receipt this application acted on and the clock domain both
+    # readings came from. Empty on /1 and /2, where no duration is computable.
+    received: dict | None = None
+    clock: dict | None = None
+    # The one authentic document the fields above were read from. `documents`
+    # also holds the copies that were refused, so it is not a substitute.
+    document: dict | None = None
 
     @property
     def supplied(self) -> bool:
@@ -299,6 +387,8 @@ class Application:
             ),
             "commit_verified": self.commit_ok,
             "commit_basis": self.commit_why or None,
+            "received": self.received,
+            "clock": self.clock,
         }
 
     def strict_order_at(self, instant: datetime | None) -> str | None:
@@ -431,8 +521,13 @@ def _structure_problems(document: dict) -> list[str]:
     schema = document.get("schema")
     if schema not in SCHEMAS:
         problems.append(f"schema is {schema!r}, expected one of {list(SCHEMAS)}")
-    v2 = schema == SCHEMA_V2
-    unknown = set(document) - (TOP_MEMBERS_V2 if v2 else TOP_MEMBERS)
+    # /1 keeps the authority's timestamp, /2 and /3 drop it, /3 adds the receipt
+    # binding and the clock domain. One integer keeps the three apart without a
+    # chain of booleans.
+    version = {SCHEMA: 1, SCHEMA_V2: 2, SCHEMA_V3: 3}.get(schema, 1)
+    v2 = version >= 2
+    v3 = version >= 3
+    unknown = set(document) - (TOP_MEMBERS_V3 if v3 else TOP_MEMBERS_V2 if v2 else TOP_MEMBERS)
     if unknown:
         problems.append(f"unknown members {sorted(unknown)}")
     verifier = document.get("verifier") if isinstance(document.get("verifier"), dict) else None
@@ -485,6 +580,41 @@ def _structure_problems(document: dict) -> list[str]:
                 problems.append("event.epoch must be a positive integer")
             if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 1:
                 problems.append("event.sequence must be a positive integer")
+    if v3:
+        received = document.get("received") if isinstance(document.get("received"), dict) else None
+        if received is None:
+            problems.append("received is absent: an application that names no receipt has no duration")
+        else:
+            missing = {"digest", "event_id"} - set(received)
+            if missing:
+                problems.append(f"received omits {sorted(missing)}")
+            extra = set(received) - RECEIVED_MEMBERS
+            if extra:
+                problems.append(f"received carries unknown members {sorted(extra)}")
+            if not _is_digest(received.get("digest")):
+                problems.append("received.digest is not a sha256 digest of the receipt")
+            if not _meaningful(received.get("event_id")):
+                problems.append("received.event_id is absent")
+        clock_block = document.get("clock") if isinstance(document.get("clock"), dict) else None
+        if clock_block is None:
+            problems.append("clock is absent: two times with no named clock domain are not a duration")
+        else:
+            missing = {"domain_id", "source", "resolution_ms", "uncertainty_ms"} - set(clock_block)
+            if missing:
+                problems.append(f"clock omits {sorted(missing)}")
+            extra = set(clock_block) - CLOCK_MEMBERS
+            if extra:
+                problems.append(f"clock carries unknown members {sorted(extra)}")
+            if not _meaningful(clock_block.get("domain_id")):
+                problems.append("clock.domain_id is absent: a reading must name the clock it came from")
+            if clock_block.get("source") not in CLOCK_DOMAIN_SOURCES:
+                problems.append(
+                    f"clock.source {clock_block.get('source')!r} is not one of {list(CLOCK_DOMAIN_SOURCES)}"
+                )
+            for member in ("resolution_ms", "uncertainty_ms"):
+                value = clock_block.get(member)
+                if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                    problems.append(f"clock.{member} must be a non-negative integer")
     provenance = document.get("provenance") if isinstance(document.get("provenance"), dict) else None
     if provenance is None:
         problems.append("provenance is absent or not an object")
@@ -546,7 +676,9 @@ def _reference_problems(document: dict, status_record: dict | None, revocation: 
             f"revocation.status_record_digest is {named.get('status_record_digest')!r}, but the "
             f"status statement in hand hashes to {expected!r}"
         )
-    if document.get("schema") != SCHEMA_V2:
+    # /2 and /3 both drop the authority's timestamp on purpose: the record says
+    # which statement it applied, not when the authority says the grant ended.
+    if document.get("schema") not in (SCHEMA_V2, SCHEMA_V3):
         claimed = named.get("revoked_at")
         authoritative = status_record.get("revoked_at")
         if claimed != authoritative:
@@ -692,6 +824,11 @@ def load(
     application.times = times
     application.applied_at = times[0]
     application.schema = first.get("schema")
+    application.document = first
+    application.received = (
+        dict(first["received"]) if isinstance(first.get("received"), dict) else None
+    )
+    application.clock = dict(first["clock"]) if isinstance(first.get("clock"), dict) else None
     if positions:
         event = first["event"]
         application.logical_verifier_id = event["logical_id"]

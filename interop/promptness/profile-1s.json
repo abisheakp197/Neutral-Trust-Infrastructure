@@ -1,0 +1,9 @@
+{
+ "maximum_application_delay_seconds": 1,
+ "profile": "nti.revocation.promptness/tight",
+ "requires": {
+  "committed_order": true,
+  "shared_clock_domain": true
+ },
+ "schema": "nti.promptness.profile/1"
+}

@@ -8,7 +8,8 @@
     "node": ">=20"
   },
   "bin": {
-    "nti-verify": "./dist/cli.js"
+    "nti-verify": "./dist/cli.js",
+    "nti-promptness": "./dist/promptness-cli.js"
   },
   "exports": {
     ".": {

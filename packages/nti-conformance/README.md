@@ -374,6 +374,34 @@ INCONCLUSIVE (zero arrivals, window still open) and the other FAIL (zero arrival
 submission sealed). The pair is what shows the difference is in the observation and
 not in the decision. The exit code follows the more severe verdict.
 
+## Promptness: how long the withdrawal was held
+
+Ordering answers *which event came first*. Promptness answers *how many seconds passed*, and it is a
+separate tool because the two questions need different evidence: a position is a proof, a duration is
+two readings from one clock.
+
+```bash
+nti-promptness --receipt received.json --application applied.json \
+  --received-commit commit-received.json --applied-commit commit-applied.json \
+  --profile profile-30s.json --authority-state state.json \
+  --verifier-key VERIFIER.pub --keyring keyring.json --membership membership.json
+```
+
+Six dimensions, each `established`, `contradicted` or `not_established`:
+`receipt_authenticity`, `application_authenticity`, `event_binding` (the application cites this
+receipt by digest and event id), `event_order` (delegated to `ordering.order`, so a forked position,
+a broken chain, two logs or two epochs are refused rather than subtracted), `clock_comparability`
+(both readings name one clock domain with one source), and `application_delay` (the interval,
+including its uncertainty, against the profile's bound).
+
+The answer is `within`, `exceeded`, `not_evaluable` or `bound_unset`, and it is never folded into the
+authorization verdict: a receiver that wants to act on a missed bound writes a `promptness-dimension`
+condition into its own `nti.receiver.policy/1` hold. A missing promptness report is not a satisfied
+condition.
+
+Full description: [docs/revocation-promptness.md](../../docs/revocation-promptness.md). Vectors:
+[interop/promptness](../../interop/promptness).
+
 ## What a failure means
 
 If the key and signature are the correct lengths for the declared algorithm but

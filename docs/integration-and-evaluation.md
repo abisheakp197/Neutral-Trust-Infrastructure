@@ -498,6 +498,37 @@ not turn an unknown into a pass — every failure above lands on `INCONCLUSIVE`,
 Seventeen worked cases, run against both implementations:
 [interop/verifier-ordering](../interop/verifier-ordering).
 
+### 9a. How long it was held, which is not the same question
+
+Position answers *which event came first*. It says nothing about seconds. If your question is how
+long a withdrawal sat accepted-but-not-applied, the evidence is two of your own readings from one
+named clock domain, and the bound is yours:
+
+```bash
+.venv/bin/python -m nti_conformance.promptness_cli \
+  --receipt received.json --application applied.json \
+  --received-commit commit-received.json --applied-commit commit-applied.json \
+  --profile profile-30s.json --authority-state state.json \
+  --verifier-key VERIFIER.pub --keyring keyring.json --membership membership.json
+```
+
+| What the records show | `promptness` | Exit |
+| :--- | :--- | :--- |
+| both authentic, bound by digest, ordered by the log, one clock, whole interval inside the bound | `within` | 0 |
+| the same, and the whole interval outside the bound | `exceeded` | 1 |
+| the bound falls inside the interval, or any dimension is not established | `not_evaluable` | 2 |
+| the profile sets no maximum | `bound_unset` | 3 |
+
+Two things this deliberately does not do. It does not subtract across two clock domains, even when a
+deployment believes they are synchronised; a replica failover or a reboot ends the domain, and the
+answer is `not_evaluable` with both domain ids in the evidence. And it does not fold a missed bound
+into the authorization verdict: if you want a missed bound to hold a decision, write a
+`promptness-dimension` condition into your own `nti.receiver.policy/1` hold, and your policy decides.
+
+Twenty-five worked cases, run against both implementations:
+[interop/promptness](../interop/promptness). Full description:
+[revocation promptness](revocation-promptness.md).
+
 ## 10. Replay protection
 
 Replay protection is the receiver's memory, keyed by `receipt_id` and compared against the receipt

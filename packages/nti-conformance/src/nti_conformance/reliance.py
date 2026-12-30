@@ -70,16 +70,23 @@ INVALID = "invalid"
 CONDITION_DESCRIPTIVE = "descriptive"
 CONDITION_EVIDENCE_DIMENSION = "evidence-dimension"
 CONDITION_EVIDENCE_REASON_ABSENT = "evidence-reason-absent"
+# A promptness condition is a statement about a separate `nti.promptness.report/1`
+# the receiver holds. It is a different kind on purpose: promptness is measured
+# beside the evidence, never folded into the evidence verdict.
+CONDITION_PROMPTNESS_DIMENSION = "promptness-dimension"
 CONDITION_KINDS = (
     CONDITION_DESCRIPTIVE,
     CONDITION_EVIDENCE_DIMENSION,
     CONDITION_EVIDENCE_REASON_ABSENT,
+    CONDITION_PROMPTNESS_DIMENSION,
 )
 CONDITION_MEMBERS = {
     CONDITION_DESCRIPTIVE: frozenset({"kind"}),
     CONDITION_EVIDENCE_DIMENSION: frozenset({"kind", "dimension", "state"}),
     CONDITION_EVIDENCE_REASON_ABSENT: frozenset({"kind", "reason"}),
+    CONDITION_PROMPTNESS_DIMENSION: frozenset({"kind", "dimension", "state"}),
 }
+PROMPTNESS_REPORT_SCHEMA = "nti.promptness.report/1"
 DIMENSION_STATES = (
     authorization.ESTABLISHED,
     authorization.CONTRADICTED,
@@ -223,6 +230,21 @@ def _condition_check(check) -> dict:
             raise ValueError(
                 f"hold.condition_check.dimension {dimension!r} is not a verifier dimension: "
                 f"{list(authorization.DIMENSIONS)}"
+            )
+        state = check.get("state")
+        if state not in DIMENSION_STATES:
+            raise ValueError(
+                f"hold.condition_check.state {state!r} is not one of {list(DIMENSION_STATES)}"
+            )
+        return {"kind": kind, "dimension": dimension, "state": state}
+    if kind == CONDITION_PROMPTNESS_DIMENSION:
+        from . import revocation_promptness as promptness
+
+        dimension = check.get("dimension")
+        if dimension not in promptness.DIMENSIONS:
+            raise ValueError(
+                f"hold.condition_check.dimension {dimension!r} is not a promptness dimension: "
+                f"{list(promptness.DIMENSIONS)}"
             )
         state = check.get("state")
         if state not in DIMENSION_STATES:
@@ -410,7 +432,7 @@ def validate_hold(hold, decided_at: datetime) -> tuple[dict, list[str]]:
     return fields, problems
 
 
-def evaluate_condition(check: dict | None, report: dict) -> dict:
+def evaluate_condition(check: dict | None, report: dict, promptness: dict | None = None) -> dict:
     """Evaluate one supported condition predicate against the current report.
 
     `satisfied` is true, false or null. Null means the condition is descriptive
@@ -438,6 +460,40 @@ def evaluate_condition(check: dict | None, report: dict) -> dict:
             "observed": observed,
             "expected": check["state"],
             "basis": f"{dimension} is {observed!r}; the condition expects {check['state']!r}",
+        }
+    if kind == CONDITION_PROMPTNESS_DIMENSION:
+        dimension = check["dimension"]
+        if promptness is None:
+            return {
+                "kind": kind,
+                "satisfied": None,
+                "observed": None,
+                "expected": check["state"],
+                "basis": (
+                    f"no promptness report was supplied, so {dimension} cannot be read; a "
+                    "condition that cannot be read is not a satisfied condition"
+                ),
+            }
+        if promptness.get("schema") != PROMPTNESS_REPORT_SCHEMA:
+            return {
+                "kind": kind,
+                "satisfied": None,
+                "observed": None,
+                "expected": check["state"],
+                "basis": (
+                    f"the promptness report is {promptness.get('schema')!r}, not "
+                    f"{PROMPTNESS_REPORT_SCHEMA!r}"
+                ),
+            }
+        observed = ((promptness.get("dimensions") or {}).get(dimension) or {}).get("state")
+        return {
+            "kind": kind,
+            "satisfied": observed == check["state"],
+            "observed": observed,
+            "expected": check["state"],
+            "basis": (
+                f"promptness {dimension} is {observed!r}; the condition expects {check['state']!r}"
+            ),
         }
     if kind == CONDITION_EVIDENCE_REASON_ABSENT:
         reasons = [str(reason) for reason in (report.get("reasons") or [])]

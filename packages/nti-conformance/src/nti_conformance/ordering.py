@@ -65,7 +65,16 @@ ALG = "ML-DSA-87"
 KIND_REVOCATION_APPLIED = "revocation.applied"
 KIND_AUTHORIZATION_DECISION = "authorization.decision"
 KIND_AUTHORITY_STATE_APPLIED = "authority.state.applied"
-KINDS = (KIND_REVOCATION_APPLIED, KIND_AUTHORIZATION_DECISION, KIND_AUTHORITY_STATE_APPLIED)
+# The moment the verifier accepted a revocation for processing. It is a separate
+# event from the application because a verifier can hold a withdrawal it has not
+# yet acted on, and only the pair says how long it held it.
+KIND_REVOCATION_RECEIVED = "revocation.received"
+KINDS = (
+    KIND_REVOCATION_APPLIED,
+    KIND_AUTHORIZATION_DECISION,
+    KIND_AUTHORITY_STATE_APPLIED,
+    KIND_REVOCATION_RECEIVED,
+)
 
 # Outcomes of comparing two committed positions.
 ORDER_BEFORE = "ordered_before"
