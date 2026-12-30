@@ -9,8 +9,10 @@ the Python verifier and, where the case is in a suite both implementations cover
 the TypeScript verifier, then compares both against the expectation pinned in the
 case and against each other.
 
-Exit codes: 0 every comparison matched, 1 a comparison did not match, 64 the
-repository is not in a state to run (no build, no node, wrong working tree).
+Exit codes: 0 every comparison matched, 1 a comparison did not match, 64 this
+file is not inside a checkout (no `interop/` beside it, so there are no cases to
+run). A missing Node build is not an error: the run reports the Python side only
+and records `"node": false`.
 """
 
 from __future__ import annotations

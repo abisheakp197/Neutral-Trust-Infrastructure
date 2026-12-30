@@ -41,9 +41,10 @@ checked out. If you would rather test the published artefact, install
 python reports/evidence-packages/ravindra-evaluation/run_evaluation.py
 ```
 
-Exit codes: `0` every case matched, `1` at least one did not, `64` the
-repository is not in a state to run (no `interop/`, so probably the wrong
-directory).
+Exit codes: `0` every case matched, `1` at least one did not, `64` the runner is
+not inside a checkout. It finds the cases relative to its own path rather than the
+working directory, so you can invoke it from anywhere; `64` means `interop/` is
+missing beside it.
 
 To keep the machine-readable record only:
 
@@ -94,7 +95,7 @@ written for, and the run below it proves nothing.
 | `ModuleNotFoundError: nti_conformance` | the venv is not active, or `pip install -e packages/nti-conformance` was not run |
 | every line says `python: exit 64` | the CLI was called without `--public-key`; the runner always passes one, so this means a local edit to `run_evaluation.py` |
 | `typescript: ... dist/cli.js` errors | `npm run build` was not run, or `node_modules` is missing |
-| `64` exit with no table | run from the repository root |
+| `64` exit with no table | `interop/` is missing beside the runner: it was copied out of the checkout, or the checkout is sparse |
 | `MISMATCH` on `trust.issuer_authorized` | the receiver's trust store was edited; restore `interop/uibc-eight/trust-store.json` |
 | `MISMATCH` on a `dimensions` entry | the verifier's rule set changed after the case was pinned — report it, do not edit the case |
 
