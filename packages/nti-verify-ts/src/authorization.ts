@@ -144,6 +144,12 @@ export interface Inputs {
   publicationError?: string | null;
   /** This verifier's own signed record of when it applied a revocation. */
   revocationApplication?: OrderedApplication | null;
+  verifierMembership?: import("./ordering.ts").Membership | null;
+  verifierKeys?: Record<string, Uint8Array> | null;
+  verifierCheckpoint?: Record<string, unknown> | null;
+  decisionCommit?: Record<string, unknown> | null;
+  decisionProblem?: string | null;
+  requireVerifierOrdering?: boolean;
 }
 
 export interface Report {
@@ -1074,6 +1080,17 @@ function applyPublication(
   report.undecidable.push("the append-only record does not establish absence of a later revocation");
 }
 
+function orderingOptions(inputs: Inputs) {
+  return {
+    decisionCommit: inputs.decisionCommit ?? null,
+    decisionProblem: inputs.decisionProblem ?? null,
+    membership: inputs.verifierMembership ?? null,
+    keys: inputs.verifierKeys ?? null,
+    checkpoint: inputs.verifierCheckpoint ?? null,
+    requirePosition: inputs.requireVerifierOrdering === true,
+  };
+}
+
 export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Report {
   const schema = text(receipt.schema);
   const v7 = schema === "nti.receipt.pq/7";
@@ -1509,13 +1526,6 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
           `the authority's statement of record, issued at ${fmt(snapshot.issuedAt)} and named by the grant, records no revocation`,
           evidenceLines,
         );
-      } else if (snapshot.revokedAt.getTime() > resolved.instant.getTime()) {
-        set(
-          "revocation_status",
-          ESTABLISHED,
-          `the withdrawal at ${fmt(snapshot.revokedAt)} follows the instant ${fmt(resolved.instant)}: the grant was live when it was read`,
-          [...evidenceLines, `revoked_at=${fmt(snapshot.revokedAt)}`],
-        );
       } else {
         // The statement is the authority's record. Whether this verifier had
         // applied the withdrawal when it answered is its own question, and only
@@ -1525,6 +1535,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
           resolved.instant,
           inputs.revocationApplication ?? null,
           "the authority's statement of record",
+          orderingOptions(inputs),
         );
         set("revocation_status", conclusion.state, conclusion.basis, [
           ...evidenceLines,
@@ -1856,6 +1867,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
         resolved.instant,
         inputs.revocationApplication ?? null,
         "the append-only publication",
+        orderingOptions(inputs),
       );
       set("evaluation_time_validity", conclusion.state, conclusion.basis, conclusion.evidence);
       noteApplication(report, inputs.revocationApplication ?? null, resolved.instant, conclusion.order);
@@ -1896,6 +1908,7 @@ export function evaluate(receipt: Record<string, unknown>, inputs: Inputs): Repo
         resolved.instant,
         inputs.revocationApplication ?? null,
         "the bound authority-state statement",
+        orderingOptions(inputs),
       );
       set("evaluation_time_validity", conclusion.state, conclusion.basis, conclusion.evidence);
       noteApplication(report, inputs.revocationApplication ?? null, resolved.instant, conclusion.order);

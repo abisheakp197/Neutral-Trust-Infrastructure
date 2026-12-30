@@ -57,11 +57,11 @@
    "why": "revoked at 11:00, evaluated at 12:00, with the revocation signed by the authorizer"
   },
   {
-   "authorized_execution": "established",
-   "exit": 0,
+   "authorized_execution": "not_established",
+   "exit": 2,
    "name": "08-revoked-after-instant",
-   "verdict": "PASS",
-   "why": "revoked at 11:00, evaluated at 10:30: the authority was live when it mattered"
+   "verdict": "INCONCLUSIVE",
+   "why": "revoked at 11:00 and evaluated at 10:30: the authority's clock orders nothing, and no receiver record of applying the withdrawal is supplied"
   },
   {
    "authorized_execution": "not_established",

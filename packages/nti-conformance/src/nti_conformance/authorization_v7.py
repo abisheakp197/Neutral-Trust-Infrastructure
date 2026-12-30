@@ -553,7 +553,9 @@ def fmt_value(moment) -> str:
     return _fmt(moment) if moment is not None else "no revocation"
 
 
-def _publication_v7(report, authority, *, instant, publication, require_append_only, application=None) -> None:
+def _publication_v7(
+    report, authority, *, instant, publication, require_append_only, application=None, ordering=None
+) -> None:
     """Use a verified append-only record, not just a signed endpoint response.
 
     The ordinary authority-state path asks whether a statement is current. It
@@ -616,7 +618,11 @@ def _publication_v7(report, authority, *, instant, publication, require_append_o
         # applied that withdrawal when it answered is a separate question, and
         # only its own signed application record answers it.
         verdict, basis, order_evidence, reason, order = revocation_applied.conclude(
-            state.revoked_at, instant, application, "the append-only publication"
+            state.revoked_at,
+            instant,
+            application,
+            "the append-only publication",
+            **(ordering or {}),
         )
         evidence_lines = [
             f"publication_log_id={publication.log_id}",
@@ -648,7 +654,16 @@ def _publication_v7(report, authority, *, instant, publication, require_append_o
     )
 
 
-def _revocation_v7(report, receipt, authority, *, instant, evidence, application=None) -> None:
+def _revocation_v7(
+    report,
+    receipt,
+    authority,
+    *,
+    instant,
+    evidence,
+    application=None,
+    ordering=None,
+) -> None:
     """Was the grant live, according to a statement the issuer did not write?"""
     if not isinstance(authority, dict):
         report.set(
@@ -712,7 +727,11 @@ def _revocation_v7(report, receipt, authority, *, instant, evidence, application
         )
         return
     verdict, basis, order_evidence, reason, order = revocation_applied.conclude(
-        state.revoked_at, instant, application, "the authority's statement of record"
+        state.revoked_at,
+        instant,
+        application,
+        "the authority's statement of record",
+        **(ordering or {}),
     )
     report.set("revocation_status", verdict, basis, evidence_lines + order_evidence)
     note_application(report, application, instant, order)
@@ -913,9 +932,28 @@ def evaluate_v7(
     require_append_only=False,
     publication_error=None,
     revocation_application=None,
+    decision_commit=None,
+    decision_problem=None,
+    verifier_membership=None,
+    verifier_checkpoint=None,
+    verifier_keys=None,
+    require_verifier_ordering=False,
 ) -> Report:
     """The thirteen questions a /7 receipt asks, in the order they must be asked."""
     report.dimensions = DIMENSIONS_V7
+    # Ordering inputs, threaded to whichever revocation dimension asks. A
+    # deployment that runs replicas passes them; a receiver that has none leaves
+    # them empty and the ordering question is answered by the signed record
+    # alone, or not at all.
+    ordering = {
+        "decision_commit": decision_commit,
+        "decision_problem": decision_problem,
+        "membership": verifier_membership,
+        "verify": verifier,
+        "keys": verifier_keys if verifier_keys is not None else keys,
+        "checkpoint": verifier_checkpoint,
+        "require_position": require_verifier_ordering,
+    }
     # The receiver's own rule about key-to-principal binding. It is read here
     # rather than in the admission dimension because the chain is verified
     # before admission is asked, and a chain that cannot show whose keys signed
@@ -977,9 +1015,17 @@ def evaluate_v7(
     scope_verdict = _capability_v7(report, receipt, authority, effective_scope=effective)
     if require_append_only:
         _publication_v7(report, authority, instant=instant, publication=publication_evidence,
-                        require_append_only=True, application=revocation_application)
+                        require_append_only=True, application=revocation_application, ordering=ordering)
     else:
-        _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence, application=revocation_application)
+        _revocation_v7(
+            report,
+            receipt,
+            authority,
+            instant=instant,
+            evidence=evidence,
+            application=revocation_application,
+            ordering=ordering,
+        )
     applied = _policy_v7(
         report, receipt, authority, policy_document=policy_document,
         unevaluated_scope=grants.unevaluable_constraints(
@@ -1023,9 +1069,17 @@ def evaluate_v7(
         )
         if require_append_only:
             _publication_v7(report, authority, instant=instant, publication=publication_evidence,
-                            require_append_only=True, application=revocation_application)
+                            require_append_only=True, application=revocation_application, ordering=ordering)
         else:
-            _revocation_v7(report, receipt, authority, instant=instant, evidence=evidence, application=revocation_application)
+            _revocation_v7(
+            report,
+            receipt,
+            authority,
+            instant=instant,
+            evidence=evidence,
+            application=revocation_application,
+            ordering=ordering,
+        )
         chain = report.claims.get("delegation_validity")
         effective = None
         if chain is not None and chain.state == ESTABLISHED and isinstance(authority, dict):
@@ -1073,6 +1127,7 @@ def evaluate_v7(
                 instant,
                 application,
                 "the append-only publication",
+                **(ordering or {}),
             )
             report.set("evaluation_time_validity", verdict, basis, order_evidence)
             note_application(report, application, instant, order)
@@ -1107,7 +1162,11 @@ def evaluate_v7(
         )
     elif statement.revoked_at is not None:
         verdict, basis, order_evidence, reason, order = revocation_applied.conclude(
-            statement.revoked_at, instant, application, "the bound authority-state statement"
+            statement.revoked_at,
+            instant,
+            application,
+            "the bound authority-state statement",
+            **(ordering or {}),
         )
         report.set("evaluation_time_validity", verdict, basis, order_evidence)
         note_application(report, application, instant, order)

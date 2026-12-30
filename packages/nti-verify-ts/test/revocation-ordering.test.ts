@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 
 import { parseStrict } from "../src/json-strict.ts";
+import { entryDigest, loadMembership } from "../src/ordering.ts";
 import { body, conclude, keyId, loadApplication, orderAt, statementDigest } from "../src/revocation-applied.ts";
 import { signatureVerifies } from "../src/pqc.ts";
 import { FAIL, INCONCLUSIVE, PASS, verify, type Obj, type Report } from "../src/verify.ts";
@@ -211,4 +212,22 @@ test("an uncertainty window that spans the instant is not an order", () => {
   const { order, basis } = orderAt(loaded, INSTANT);
   assert.equal(order, "order_indeterminate");
   assert.match(basis, /spans the instant/);
+});
+
+/**
+ * A digest is a hash of the canonical body, not the canonical body in hex.
+ *
+ * The membership and entry digests are compared against figures committed in
+ * `interop/verifier-ordering`, which the Python verifier also checks, so this
+ * fails if either side starts hashing something else — as it did when a body
+ * built in code carried plain numbers and rendered as `{}`.
+ */
+test("membership and entry digests match the committed fixtures", () => {
+  const ordering = join(ROOT, "interop/verifier-ordering");
+  const membership = loadMembership(parseStrict(readFileSync(join(ordering, "membership.json"), "utf8")));
+  const commit = JSON.parse(readFileSync(join(ordering, "commit-decision-1.json"), "utf8")) as Record<string, unknown>;
+  assert.equal(membership.digest, commit.membership_digest);
+  assert.equal(membership.digest.length, "sha256:".length + 64);
+  const entry = (commit.entry ?? {}) as Record<string, unknown>;
+  assert.equal(entryDigest(entry), commit.entry_digest);
 });

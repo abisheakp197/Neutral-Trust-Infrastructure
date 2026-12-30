@@ -622,11 +622,26 @@ def test_withdrawal_at_the_instant_is_a_contradiction() -> None:
 
 
 def test_withdrawal_after_the_instant_leaves_the_decision_standing() -> None:
+    """The answer stands when the *receiver* records applying it later.
+
+    The authority's `revoked_at` of 09:59:31 sits after the instant, and that
+    alone used to be enough to call the grant live. It is not: the authority's
+    claim orders nothing. What settles it is the receiver's own signed record of
+    having applied the withdrawal at 10:30.
+    """
     later = snapshot(revoked_at="2027-05-01T09:59:31Z")
     authority = grant(state=later)
-    report = evaluate(receipt(authority, []), state=later)
-    assert state_of(report, "revocation_status") == authz.ESTABLISHED
-    assert state_of(report, "evaluation_time_validity") == authz.ESTABLISHED
+    without_record = evaluate(receipt(authority, []), state=later)
+    assert state_of(without_record, "revocation_status") == authz.NOT_ESTABLISHED
+    assert state_of(without_record, "evaluation_time_validity") == authz.NOT_ESTABLISHED
+
+    with_record = evaluate(
+        receipt(authority, []),
+        state=later,
+        revocation_application=application("2027-05-01T10:30:00Z", state=later),
+    )
+    assert state_of(with_record, "revocation_status") == authz.ESTABLISHED
+    assert state_of(with_record, "evaluation_time_validity") == authz.ESTABLISHED
 
 
 def test_the_instant_is_not_invented_when_the_policy_names_one_that_is_absent() -> None:
@@ -650,7 +665,12 @@ def test_the_same_bytes_answer_differently_under_two_policies() -> None:
         [],
         acceptance={"accepted_at": "2027-05-01T10:30:00Z", "accepted_by": "org:supplier-a"},
     )
-    under_signing = evaluate(accepted, policy=by_signing, state=withdrawn)
+    # The instant for this policy is the signing time, and the receiver's own
+    # record places its application after that instant: the answer stands.
+    applied_later = application("2027-05-01T10:20:00Z", state=withdrawn)
+    under_signing = evaluate(
+        accepted, policy=by_signing, state=withdrawn, revocation_application=applied_later
+    )
     assert state_of(under_signing, "revocation_status") == authz.ESTABLISHED
     assert under_signing.authorized_execution == authz.ESTABLISHED
 
@@ -674,6 +694,8 @@ def test_the_same_bytes_answer_differently_under_two_policies() -> None:
         state=withdrawn,
         revocation_application=application("2027-05-01T10:20:00Z", state=withdrawn),
     )
+    # 10:20 is before the acceptance instant of 10:30, so the same record that
+    # cleared the signing policy contradicts the acceptance policy.
     assert state_of(under_acceptance, "revocation_status") == authz.CONTRADICTED
     assert under_acceptance.authorized_execution == authz.CONTRADICTED
 

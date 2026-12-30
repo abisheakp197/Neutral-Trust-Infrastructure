@@ -386,10 +386,11 @@ evidence actually is.
 ### Verify the published vectors
 
 ```bash
-.venv/bin/python -m pytest packages/nti-conformance/tests -q      # 526 passed, 13 skipped
+.venv/bin/python -m pytest packages/nti-conformance/tests -q      # 610 passed, 13 skipped
 .venv/bin/python -m pytest tests/three-domain-interop -q           # 52 passed
 PYTHONPATH=packages/nti-neutral .venv/bin/python -m pytest packages/nti-neutral/tests -q
 .venv/bin/python interop/revocation-application/verify_cases.py --verifier both   # 11/11, both verifiers
+.venv/bin/python interop/verifier-ordering/verify_cases.py --verifier both         # 17/17, both verifiers
 ```
 
 Skipped tests state why they skipped (no SoftHSM, no PostgreSQL DSN, no Python verifier on `PATH`,
@@ -428,6 +429,7 @@ is an endorsement, a certification, or an adoption.
 | Sealed-evidence matrix, 8 cases | What a valid signature does and does not let a receiver conclude: intact bytes with no key pinned, the same bytes with the key pinned, an edit after sealing, a required answer that is absent, a receipt signed by another key holder, the same receipt with the expected key pinned, no signature, and a receipt that declares its own `PASS`. `verify_cases.py` prints the verdict beside the `signer_identity` dimension; `receiver.py` turns the same reports into gate dispositions, resolves keys against an `nti.trust.issuers/1` store, bounds every `HOLD`, and can attest the decision with the receiver's key. Two cases read `PASS` and must still not be admitted. | [interop/uibc-eight](interop/uibc-eight) |
 | Reciprocal vector bundle, 31 cases | An external party's cases across receipt revisions 1–3, run against one verifier build: 11 expected `PASS`, 9 `INCONCLUSIVE`, 11 `FAIL`; `run_all.py` exits non-zero on any difference. | [interop/external/njal-2026-12](interop/external/njal-2026-12) |
 | Revocation-ordering vectors, 11 cases | One receipt under eleven receiver-side situations: a record applied before, at and after the instant, two records that disagree, no record, a record bound to another revocation, an edited record, an unsigned record, another verifier's record, an uncertainty window that spans the instant, and the same evidence under a receiver that requires established authorization. `verify_cases.py --verifier both` runs the Python and TypeScript verifiers and reports both, so a disagreement between them fails the run. Currently `11/11 as expected` in both. | [interop/revocation-application](interop/revocation-application) |
+| Verifier-signed ordering vectors, 17 cases | The same receipt under seventeen situations where the question is *position*, not clock: a withdrawal committed before, after and at the instant of the decision, a claimed position with no commit, a commit for another record, position or verifier, a short quorum, an unknown replica, a tampered anchor, a forked history, a cross-epoch pair, no record at all, and a `/1` record that still answers from its own signed clock. `verify_cases.py --verifier both` fails the run if either implementation disagrees with the pinned answer or if the two disagree with each other. Currently `17/17 as expected` in both. | [interop/verifier-ordering](interop/verifier-ordering) |
 | Independent clean-environment reproduction | A third party re-ran `nti-conformance` 0.5.0 and `ube-foundation` 0.5.1 on their own machine and published the result, including a broken link they found. Reproduction, not endorsement. | [ADOPTERS.md](ADOPTERS.md) |
 | Registered test case | One evidence bundle registered in a SAG-CTR / SCITT ledger on 2026-12-20 after a third-party risk assessment. | [interop/external/sag-ctr-2026-12](interop/external/sag-ctr-2026-12) |
 | Firecrawl evaluation package | A caller-signed receipt bundle, a recorded run against the live API, a TypeScript cross-check, and an explicit statement that no provider signature exists anywhere in it. | [examples/firecrawl-evaluation](examples/firecrawl-evaluation) |

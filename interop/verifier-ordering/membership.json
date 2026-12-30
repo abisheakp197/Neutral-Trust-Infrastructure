@@ -1,0 +1,23 @@
+{
+ "configuration_version": 1,
+ "logical_verifier_id": "verifier:example:authz",
+ "quorum": {
+  "of": 3,
+  "required": 2
+ },
+ "replicas": [
+  {
+   "key_id": "sha256:28e489c921da6aec548a4a0f3fdbe37f0e33c092fc97df22e233327d58277812",
+   "replica_id": "replica-1"
+  },
+  {
+   "key_id": "sha256:2f2c8af55fcecb86db1740423544dbc22c8fbd642c49d98a1818bfeefc6bbc3e",
+   "replica_id": "replica-2"
+  },
+  {
+   "key_id": "sha256:2c1c2560cdbd90efc81383f168732ed4ce7d18b18093cc79fc18c1f3269f3128",
+   "replica_id": "replica-3"
+  }
+ ],
+ "schema": "nti.verifier.membership/1"
+}

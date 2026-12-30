@@ -17,7 +17,8 @@
 
 import { canonicalBytes, canonicalText } from "./canonical.ts";
 import { checkAgainstReceipt, loadStatusResponse, statusDigest } from "./status-evidence.ts";
-import { loadApplication } from "./revocation-applied.ts";
+import { attachCommit, bindDecision, loadApplication } from "./revocation-applied.ts";
+import { loadMembership } from "./ordering.ts";
 import { DuplicateKeyError, JsonNumber, JsonSyntaxError, isIntegerValue, num, parseStrict, type JsonValue } from "./json-strict.ts";
 import { bytesToHex, hexToBytes, merkleRoot, sha256Hex, verifyInclusion } from "./merkle.ts";
 import {
@@ -666,6 +667,16 @@ interface Options {
   revocationApplicationKey?: Uint8Array | null;
   /** The only verifier whose application record this receiver accepts as its own. */
   revocationVerifierId?: string | null;
+  /** nti.verifier.commit/1 proving where the logical verifier committed the application. */
+  revocationCommit?: unknown;
+  /** nti.verifier.commit/1 proving where the logical verifier committed this decision. */
+  decisionCommit?: unknown;
+  /** nti.verifier.membership/1: the replica set this receiver is willing to believe. */
+  verifierMembership?: unknown;
+  /** nti.verifier.checkpoint/1 to anchor the commits against. */
+  verifierCheckpoint?: unknown;
+  /** Require a committed position for both events. */
+  requireVerifierOrdering?: boolean;
   /** Provenance labels for `snapshotDocument`/`snapshotDocuments`, in the same order. */
   snapshotSources?: (string | null)[];
   policy?: string;
@@ -988,6 +999,30 @@ function finishAuthorization(
       );
     }
   }
+  const verifierMembership =
+    options.verifierMembership === undefined || options.verifierMembership === null
+      ? null
+      : loadMembership(options.verifierMembership);
+  if (verifierMembership !== null && verifierMembership.problems.length > 0) {
+    for (const problem of verifierMembership.problems) {
+      checks.authority.notes.push(`verifier membership: ${problem}`);
+    }
+  }
+  if (revocationApplication !== null && options.revocationCommit !== undefined && options.revocationCommit !== null) {
+    attachCommit(revocationApplication, options.revocationCommit, verifierMembership, keys);
+    if (revocationApplication.commitOk !== true) {
+      checks.authority.notes.push(`revocation commit: ${revocationApplication.commitWhy}`);
+    }
+  }
+  let orderingDecision: Record<string, unknown> | null =
+    (options.decisionCommit as Record<string, unknown> | undefined) ?? null;
+  let orderingProblem: string | null = null;
+  if (options.decisionCommit !== undefined && options.decisionCommit !== null) {
+    const boundDecision = bindDecision(options.decisionCommit, receipt as Record<string, unknown>, verifierMembership, keys);
+    orderingDecision = boundDecision.commit;
+    orderingProblem = boundDecision.problem;
+    if (orderingProblem !== null) checks.authority.notes.push(`decision commit: ${orderingProblem}`);
+  }
   const authorization = evaluateAuthorization(receipt as never, {
     integrity,
     signatureVerdict,
@@ -1009,6 +1044,12 @@ function finishAuthorization(
     requireAppendOnly: options.requireAppendOnlyRevocation === true,
     publicationError: options.authorityPublicationError ?? null,
     revocationApplication,
+    verifierMembership,
+    verifierKeys: keys,
+    verifierCheckpoint: (options.verifierCheckpoint as Record<string, unknown> | undefined) ?? null,
+    decisionCommit: orderingDecision,
+    decisionProblem: orderingProblem,
+    requireVerifierOrdering: options.requireVerifierOrdering === true,
   });
   checks.authorization = authorization;
   checks.requireAuthorizedExecution =

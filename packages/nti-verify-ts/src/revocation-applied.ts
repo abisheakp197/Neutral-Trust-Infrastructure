@@ -20,9 +20,13 @@
 import { createHash } from "node:crypto";
 
 import { canonicalBytes } from "./canonical.ts";
+import * as ordering from "./ordering.ts";
 import { JsonNumber, type JsonValue } from "./json-strict.ts";
 
 export const SCHEMA = "nti.revocation.application/1";
+/** /2 drops the authority's `revoked_at` and adds the committed position. */
+export const SCHEMA_V2 = "nti.revocation.application/2";
+export const SCHEMAS = [SCHEMA, SCHEMA_V2];
 export const ALG = "ML-DSA-87";
 
 export const APPLIED_BEFORE = "applied_before_instant";
@@ -37,6 +41,12 @@ export const REASON_MISSING = "revocation_application_missing";
 export const REASON_UNRELIABLE = "revocation_application_unreliable";
 export const REASON_CONFLICTING = "revocation_application_conflicting";
 export const REASON_INDETERMINATE = "revocation_application_order_indeterminate";
+export const REASON_COMMIT_MISSING = "verifier_commit_missing";
+export const REASON_COMMIT_INVALID = "verifier_commit_invalid";
+export const REASON_MEMBERSHIP_MISSING = "verifier_membership_missing";
+export const REASON_CONFLICTING_POSITION = "verifier_position_conflicting";
+export const REASON_TIME_POSITION_CONFLICT = "verifier_time_and_position_disagree";
+export const REASON_REQUIRE_POSITION = "verifier_position_required";
 
 const ESTABLISHED = "established";
 const CONTRADICTED = "contradicted";
@@ -46,7 +56,10 @@ const NOT_ESTABLISHED = "not_established";
 export type OrderingState = typeof ESTABLISHED | typeof CONTRADICTED | typeof NOT_ESTABLISHED;
 
 const TOP_MEMBERS = ["schema", "verifier", "applied_at", "revocation", "provenance", "signature"];
+const TOP_MEMBERS_V2 = [...TOP_MEMBERS, "event"];
 const VERIFIER_MEMBERS = ["id"];
+const VERIFIER_MEMBERS_V2 = ["id", "logical_id"];
+const EVENT_MEMBERS = ["id", "logical_id", "epoch", "sequence"];
 const REVOCATION_MEMBERS = [
   "status_source",
   "status_record_digest",
@@ -54,6 +67,7 @@ const REVOCATION_MEMBERS = [
   "revoked_at",
   "reason_code",
 ];
+const REVOCATION_MEMBERS_V2 = REVOCATION_MEMBERS.filter((name) => name !== "revoked_at");
 const PROVENANCE_MEMBERS = ["clock_source", "uncertainty_seconds", "proof_digest"];
 const SIGNATURE_MEMBERS = ["alg", "key_id", "value"];
 
@@ -115,6 +129,17 @@ export interface OrderedApplication {
   problems: string[];
   /** Every distinct application time an authentic record names. */
   times: Date[];
+  schema: string | null;
+  logicalVerifierId: string | null;
+  eventId: string | null;
+  epoch: number | null;
+  sequence: number | null;
+  /** The commit proof for this application, and whether it binds to this record. */
+  commit: Record<string, unknown> | null;
+  commitOk: boolean | null;
+  commitWhy: string;
+  /** The signed records this application was built from. */
+  documents: Record<string, unknown>[];
 }
 
 export interface LoadOptions {
@@ -141,18 +166,26 @@ function structureProblems(document: unknown): string[] {
   }
   const record = document as Record<string, unknown>;
   const problems: string[] = [];
-  const unknown = Object.keys(record).filter((name) => !TOP_MEMBERS.includes(name));
+  const v2 = record.schema === SCHEMA_V2;
+  const unknown = Object.keys(record).filter((name) => !(v2 ? TOP_MEMBERS_V2 : TOP_MEMBERS).includes(name));
   if (unknown.length > 0) problems.push(`unknown members ${JSON.stringify(unknown.sort())}`);
-  if (record.schema !== SCHEMA) {
-    problems.push(`schema is ${JSON.stringify(record.schema ?? null)}, expected ${JSON.stringify(SCHEMA)}`);
+  if (!SCHEMAS.includes(String(record.schema))) {
+    problems.push(
+      `schema is ${JSON.stringify(record.schema ?? null)}, expected one of ${JSON.stringify(SCHEMAS)}`,
+    );
   }
   const verifier = obj(record.verifier);
   if (Object.keys(verifier).length === 0) {
     problems.push("verifier is absent or not an object");
   } else {
-    const extra = Object.keys(verifier).filter((name) => !VERIFIER_MEMBERS.includes(name));
+    const extra = Object.keys(verifier).filter(
+      (name) => !(v2 ? VERIFIER_MEMBERS_V2 : VERIFIER_MEMBERS).includes(name),
+    );
     if (extra.length > 0) problems.push(`verifier carries unknown members ${JSON.stringify(extra.sort())}`);
     if (!meaningful(verifier.id)) problems.push("verifier.id is absent");
+    if (v2 && !meaningful(verifier.logical_id)) {
+      problems.push("verifier.logical_id is absent: a committed position belongs to a logical verifier");
+    }
   }
   if (parseInstant(record.applied_at) === null) {
     problems.push("applied_at is absent, or is not an RFC 3339 instant with an offset");
@@ -161,14 +194,34 @@ function structureProblems(document: unknown): string[] {
   if (Object.keys(revocation).length === 0) {
     problems.push("revocation is absent or not an object");
   } else {
-    const missing = ["status_source", "status_record_digest", "revoked_at", "authorization_id"].filter(
-      (name) => !(name in revocation),
-    );
+    const required = v2
+      ? ["status_source", "status_record_digest", "authorization_id"]
+      : ["status_source", "status_record_digest", "revoked_at", "authorization_id"];
+    const missing = required.filter((name) => !(name in revocation));
     if (missing.length > 0) problems.push(`revocation omits ${JSON.stringify(missing.sort())}`);
-    const extra = Object.keys(revocation).filter((name) => !REVOCATION_MEMBERS.includes(name));
+    const extra = Object.keys(revocation).filter(
+      (name) => !(v2 ? REVOCATION_MEMBERS_V2 : REVOCATION_MEMBERS).includes(name),
+    );
     if (extra.length > 0) problems.push(`revocation carries unknown members ${JSON.stringify(extra.sort())}`);
-    if (revocation.revoked_at !== null && parseInstant(revocation.revoked_at) === null) {
+    if (!v2 && revocation.revoked_at !== null && parseInstant(revocation.revoked_at) === null) {
       problems.push("revocation.revoked_at is not an RFC 3339 instant with an offset");
+    }
+  }
+  if (v2) {
+    const event = obj(record.event);
+    if (Object.keys(event).length === 0) {
+      problems.push("event is absent or not an object");
+    } else {
+      const missing = EVENT_MEMBERS.filter((name) => !(name in event));
+      if (missing.length > 0) problems.push(`event omits ${JSON.stringify(missing.sort())}`);
+      const extra = Object.keys(event).filter((name) => !EVENT_MEMBERS.includes(name));
+      if (extra.length > 0) problems.push(`event carries unknown members ${JSON.stringify(extra.sort())}`);
+      if (!meaningful(event.id)) problems.push("event.id is absent");
+      if (!meaningful(event.logical_id)) problems.push("event.logical_id is absent");
+      const epoch = asInteger(event.epoch);
+      const sequence = asInteger(event.sequence);
+      if (epoch === undefined || epoch < 1) problems.push("event.epoch must be a positive integer");
+      if (sequence === undefined || sequence < 1) problems.push("event.sequence must be a positive integer");
     }
   }
   const provenance = obj(record.provenance);
@@ -226,7 +279,7 @@ function referenceProblems(
   }
   const claimed = named.revoked_at ?? null;
   const authoritative = statusRecord.revoked_at ?? null;
-  if (claimed !== authoritative) {
+  if (document.schema !== SCHEMA_V2 && claimed !== authoritative) {
     problems.push(
       `revocation.revoked_at is ${JSON.stringify(claimed)}, and the status statement records ${JSON.stringify(authoritative)}: the record describes a different withdrawal than the one in hand`,
     );
@@ -264,6 +317,15 @@ export function loadApplication(
     why: "",
     problems: [],
     times: [],
+    schema: null,
+    logicalVerifierId: null,
+    eventId: null,
+    epoch: null,
+    sequence: null,
+    commit: null,
+    commitOk: null,
+    commitWhy: "",
+    documents: [],
   };
   const statusRecord = options.statusRecord ?? null;
   if (options.requireReference === true && list.length > 0 && statusRecord === null) {
@@ -319,6 +381,13 @@ export function loadApplication(
       application.problems.push(...references);
       continue;
     }
+    const event = obj(document.event);
+    if (Object.keys(event).length > 0 && event.logical_id !== obj(document.verifier).logical_id) {
+      application.problems.push(
+        `event.logical_id is ${JSON.stringify(event.logical_id ?? null)} and verifier.logical_id is ${JSON.stringify(obj(document.verifier).logical_id ?? null)}: the position would belong to another verifier`,
+      );
+      continue;
+    }
     authentic.push(document);
   }
   if (authentic.length === 0) {
@@ -326,9 +395,29 @@ export function loadApplication(
     return application;
   }
   const times: Date[] = [];
+  const positions: Array<[number, number]> = [];
   for (const document of authentic) {
     const moment = parseInstant(document.applied_at) as Date;
     if (!times.some((seen) => seen.getTime() === moment.getTime())) times.push(moment);
+    const event = obj(document.event);
+    if (Object.keys(event).length > 0) {
+      const position: [number, number] = [
+        asInteger(event.epoch) ?? 0,
+        asInteger(event.sequence) ?? 0,
+      ];
+      if (!positions.some(([epoch, sequence]) => epoch === position[0] && sequence === position[1])) {
+        positions.push(position);
+      }
+    }
+  }
+  if (positions.length > 1) {
+    application.problems.push(
+      "two authentic records name different committed positions (" +
+        positions.map(([epoch, sequence]) => `epoch ${epoch} sequence ${sequence}`).join(", ") +
+        "), so which one the log committed is not established",
+    );
+    application.why = application.problems.join("; ");
+    return application;
   }
   const first = authentic[0] as Record<string, unknown>;
   application.verified = true;
@@ -338,8 +427,16 @@ export function loadApplication(
   application.uncertaintySeconds = Math.max(
     ...authentic.map((document) => asInteger(obj(document.provenance).uncertainty_seconds) ?? 0),
   );
+  application.documents = authentic;
   application.times = times;
   application.appliedAt = times[0] as Date;
+  application.schema = (first.schema as string | undefined) ?? null;
+  if (positions.length > 0) {
+    application.logicalVerifierId = String(obj(first.event).logical_id);
+    application.eventId = String(obj(first.event).id);
+    application.epoch = positions[0]?.[0] ?? null;
+    application.sequence = positions[0]?.[1] ?? null;
+  }
   application.why =
     times.length > 1
       ? "two authentic records disagree about when the revocation was applied"
@@ -406,17 +503,302 @@ export interface Conclusion {
   order: string;
 }
 
+export interface ConcludeOptions {
+  decisionCommit?: Record<string, unknown> | null;
+  decisionProblem?: string | null;
+  membership?: ordering.Membership | null;
+  keys?: Record<string, Uint8Array> | null;
+  checkpoint?: Record<string, unknown> | null;
+  requirePosition?: boolean;
+}
+
+/** The order this record's own clock states without a tie; null when tied. */
+export function strictOrderAt(
+  application: OrderedApplication | null,
+  instant: Date | null,
+): string | null {
+  if (application === null || !application.verified || application.appliedAt === null || instant === null) {
+    return null;
+  }
+  const applied = application.appliedAt.getTime();
+  const window = application.uncertaintySeconds * 1000;
+  if (applied + window < instant.getTime()) return APPLIED_BEFORE;
+  if (applied - window > instant.getTime()) return APPLIED_AFTER;
+  return null;
+}
+
+/**
+ * Bind a commit proof to an application record, checking every tie between them.
+ *
+ * The record claims a position; only this call turns the claim into evidence.
+ */
+export function attachCommit(
+  application: OrderedApplication,
+  commit: unknown,
+  membership: ordering.Membership | null,
+  keys: Record<string, Uint8Array> | null,
+): void {
+  application.commit = (commit ?? null) as Record<string, unknown> | null;
+  application.commitOk = false;
+  if (!application.verified) {
+    application.commitWhy = "the record it is supposed to prove did not verify";
+    return;
+  }
+  if (membership === null) {
+    application.commitWhy =
+      "no membership was supplied, so no replica set can be held to the position";
+    return;
+  }
+  const checked = ordering.checkCommit(commit, membership, keys ?? {});
+  if (!checked.ok) {
+    application.commitWhy = ordering.why(checked);
+    return;
+  }
+  const entry = obj((application.commit as Record<string, unknown>).entry);
+  const problems: string[] = [];
+  if (entry.kind !== ordering.KIND_REVOCATION_APPLIED) {
+    problems.push(
+      `the committed event is ${JSON.stringify(entry.kind ?? null)}, not ${JSON.stringify(ordering.KIND_REVOCATION_APPLIED)}`,
+    );
+  }
+  if (application.logicalVerifierId !== null && entry.logical_verifier_id !== application.logicalVerifierId) {
+    problems.push("the committed event belongs to another logical verifier");
+  }
+  if (application.eventId !== null && entry.event_id !== application.eventId) {
+    problems.push(
+      `the committed event is ${JSON.stringify(entry.event_id ?? null)} and the record names ${JSON.stringify(application.eventId)}`,
+    );
+  }
+  if (
+    application.sequence !== null &&
+    (asInteger(entry.sequence) !== application.sequence || asInteger(entry.epoch) !== application.epoch)
+  ) {
+    problems.push(
+      `the commit places the event at epoch ${asInteger(entry.epoch) ?? "?"} sequence ${asInteger(entry.sequence) ?? "?"} and the record claims epoch ${application.epoch} sequence ${application.sequence}`,
+    );
+  }
+  const documents = application.documents;
+  if (documents.length > 0) {
+    const recordDigest =
+      "sha256:" + createHash("sha256").update(canonicalBytes(documents[0] as JsonValue)).digest("hex");
+    if (entry.record_digest !== recordDigest) {
+      problems.push(
+        `the committed record digest is ${JSON.stringify(entry.record_digest ?? null)} and this signed record hashes to ${JSON.stringify(recordDigest)}`,
+      );
+    }
+    const named = obj(obj(documents[0]).revocation).status_record_digest;
+    if (named !== undefined && entry.subject_digest !== named) {
+      problems.push(
+        `the committed subject is ${JSON.stringify(entry.subject_digest ?? null)} and the record applied the status statement ${JSON.stringify(named)}`,
+      );
+    }
+  }
+  if (problems.length > 0) {
+    application.commitWhy = problems.join("; ");
+    return;
+  }
+  application.commitOk = true;
+  application.commitWhy = `committed at epoch ${entry.epoch} sequence ${entry.sequence} by ${checked.signers.length} of ${membership.total} replicas (${checked.signers.join(", ")})`;
+}
+
+/**
+ * Check that a decision commit is *this* receipt's decision, then return it.
+ *
+ * The binding is the receipt's digest: the committed event must be an
+ * `authorization.decision` whose `record_digest` is the digest of the receipt
+ * being evaluated.
+ */
+export function bindDecision(
+  commit: unknown,
+  receipt: Record<string, unknown>,
+  membership: ordering.Membership | null,
+  keys: Record<string, Uint8Array> | null,
+): { commit: Record<string, unknown> | null; problem: string | null } {
+  if (commit === undefined || commit === null) return { commit: null, problem: null };
+  if (membership === null) {
+    return {
+      commit: null,
+      problem:
+        "a decision commit was supplied and no verifier membership was given, so it cannot be attributed to a replica set",
+    };
+  }
+  const checked = ordering.checkCommit(commit, membership, keys ?? {});
+  if (!checked.ok) {
+    return { commit: null, problem: `the decision commit does not verify: ${ordering.why(checked)}` };
+  }
+  const entry = obj((commit as Record<string, unknown>).entry);
+  if (entry.kind !== ordering.KIND_AUTHORIZATION_DECISION) {
+    return {
+      commit: null,
+      problem: `the committed event is ${JSON.stringify(entry.kind ?? null)}, not ${JSON.stringify(ordering.KIND_AUTHORIZATION_DECISION)}`,
+    };
+  }
+  const digest =
+    "sha256:" + createHash("sha256").update(canonicalBytes(receipt as JsonValue)).digest("hex");
+  if (entry.record_digest !== digest) {
+    return {
+      commit: null,
+      problem: `the committed decision is ${JSON.stringify(entry.record_digest ?? null)} and this receipt hashes to ${JSON.stringify(digest)}: the position belongs to another decision`,
+    };
+  }
+  return { commit: commit as Record<string, unknown>, problem: null };
+}
+
+function concludeByPosition(
+  application: OrderedApplication | null,
+  instant: Date | null,
+  revokedAt: Date | null,
+  options: ConcludeOptions,
+): Conclusion {
+  const evidence = [`revoked_at_claim=${fmt(revokedAt)}`, `instant=${fmt(instant)}`];
+  const membership = options.membership ?? null;
+  const decisionCommit = options.decisionCommit ?? null;
+  if (options.decisionProblem !== undefined && options.decisionProblem !== null) {
+    return {
+      state: NOT_ESTABLISHED,
+      basis: options.decisionProblem,
+      evidence,
+      reason: REASON_COMMIT_INVALID,
+      order: ORDER_INDETERMINATE,
+    };
+  }
+  if (application === null || !application.verified) {
+    return {
+      state: NOT_ESTABLISHED,
+      basis:
+        "a committed position was required for this revocation and no usable application record was supplied: " +
+        (application !== null && application.why !== "" ? application.why : "none was supplied"),
+      evidence: [...evidence, "revocation_application=absent"],
+      reason: REASON_COMMIT_MISSING,
+      order: ORDER_INDETERMINATE,
+    };
+  }
+  if (application.commit === null) {
+    return {
+      state: NOT_ESTABLISHED,
+      basis: `the receiver's record claims epoch ${application.epoch} sequence ${application.sequence} and no commit proof was supplied for it, so the claim is unbacked`,
+      evidence: [
+        ...evidence,
+        `revocation_application_claim=epoch${application.epoch}/seq${application.sequence}`,
+      ],
+      reason: REASON_COMMIT_MISSING,
+      order: ORDER_INDETERMINATE,
+    };
+  }
+  if (decisionCommit === null) {
+    return {
+      state: NOT_ESTABLISHED,
+      basis:
+        "the revocation application has a committed position and the decision has none, so the two cannot be ordered against each other",
+      evidence,
+      reason: REASON_COMMIT_MISSING,
+      order: ORDER_INDETERMINATE,
+    };
+  }
+  if (membership === null) {
+    return {
+      state: NOT_ESTABLISHED,
+      basis:
+        "no verifier membership was supplied, so neither commit can be attributed to a replica set",
+      evidence,
+      reason: REASON_MEMBERSHIP_MISSING,
+      order: ORDER_INDETERMINATE,
+    };
+  }
+  if (application.commitOk !== true) {
+    return {
+      state: NOT_ESTABLISHED,
+      basis:
+        "the commit proof supplied for the revocation application does not verify: " +
+        (application.commitWhy === "" ? "it did not verify" : application.commitWhy),
+      evidence,
+      reason: REASON_COMMIT_INVALID,
+      order: ORDER_INDETERMINATE,
+    };
+  }
+  const result = ordering.order(
+    application.commit,
+    decisionCommit,
+    membership,
+    options.keys ?? {},
+    options.checkpoint ?? undefined,
+  );
+  const allEvidence = [...evidence, ...result.evidence, `position_order=${result.state}`];
+  if (result.reason !== null) allEvidence.push(`position_reason=${result.reason}`);
+
+  if (result.state === ordering.ORDER_BEFORE || result.state === ordering.ORDER_AFTER) {
+    const positionalWord = result.state === ordering.ORDER_BEFORE ? APPLIED_BEFORE : APPLIED_AFTER;
+    const strict = strictOrderAt(application, instant);
+    if (strict !== null && strict !== positionalWord) {
+      return {
+        state: NOT_ESTABLISHED,
+        basis: `the record's own clock places the application ${strict.replace("_instant", "")} the instant, and the log's committed position (${result.basis}) says otherwise; neither is discarded here`,
+        evidence: [...allEvidence, `record_time_order=${strict}`, `position_order=${result.state}`],
+        reason: REASON_TIME_POSITION_CONFLICT,
+        order: ORDER_CONFLICTING,
+      };
+    }
+    if (result.state === ordering.ORDER_BEFORE) {
+      return {
+        state: CONTRADICTED,
+        basis: `${result.basis}; the grant the decision relied on had already been withdrawn in this verifier's committed history when the decision was committed`,
+        evidence: allEvidence,
+        reason: null,
+        order: APPLIED_BEFORE,
+      };
+    }
+    return {
+      state: ESTABLISHED,
+      basis: `${result.basis}; the withdrawal was committed after the decision and does not retract the answer given for that instant`,
+      evidence: allEvidence,
+      reason: null,
+      order: APPLIED_AFTER,
+    };
+  }
+  if (result.state === ordering.ORDER_CONFLICTING) {
+    return {
+      state: NOT_ESTABLISHED,
+      basis: result.basis,
+      evidence: allEvidence,
+      reason: REASON_CONFLICTING_POSITION,
+      order: ORDER_CONFLICTING,
+    };
+  }
+  const reasonMap: Record<string, string> = {
+    [ordering.REASON_CROSS_EPOCH]: REASON_INDETERMINATE,
+    [ordering.REASON_WRONG_VERIFIER]: REASON_INDETERMINATE,
+    [ordering.REASON_SAME_EVENT]: REASON_INDETERMINATE,
+    [ordering.REASON_QUORUM]: REASON_COMMIT_INVALID,
+    [ordering.REASON_MISSING]: REASON_COMMIT_MISSING,
+    [ordering.REASON_CHECKPOINT]: REASON_COMMIT_INVALID,
+    [ordering.REASON_ANCHOR]: REASON_COMMIT_INVALID,
+    [ordering.REASON_HISTORY]: REASON_COMMIT_INVALID,
+  };
+  return {
+    state: NOT_ESTABLISHED,
+    basis: result.basis,
+    evidence: allEvidence,
+    reason: reasonMap[result.reason ?? ""] ?? REASON_COMMIT_INVALID,
+    order: ORDER_INDETERMINATE,
+  };
+}
+
 /**
  * The dimension state for "was the grant live at `instant`".
  *
- * The authority's claim is quoted and never used to order events by itself: the
- * order comes from the verifier's own authenticated record.
+ * Two orderings exist and are not interchangeable: a committed position, which a
+ * deployment with replicas orders by and which is checked first, and this
+ * verifier's own signed `applied_at`, which survives for evidence that predates
+ * positions. The authority's `revoked_at` is quoted and never ordered by; before
+ * this change a revocation the authority placed after the instant made the
+ * dimension `established`, and that inference is gone.
  */
 export function conclude(
   revokedAt: Date | null,
   instant: Date | null,
   application: OrderedApplication | null,
   basisSource: string,
+  options: ConcludeOptions = {},
 ): Conclusion {
   if (revokedAt === null) {
     return {
@@ -427,14 +809,12 @@ export function conclude(
       order: ORDER_ABSENT,
     };
   }
-  if (instant !== null && revokedAt.getTime() > instant.getTime()) {
-    return {
-      state: ESTABLISHED,
-      basis: `the withdrawal recorded in ${basisSource} at ${fmt(revokedAt)} follows the instant ${fmt(instant)}: the grant was live when it was read`,
-      evidence: [`revoked_at=${fmt(revokedAt)}`, `instant=${fmt(instant)}`],
-      reason: null,
-      order: application === null ? ORDER_ABSENT : orderAt(application, instant).order,
-    };
+  const wantsPosition =
+    (options.decisionCommit ?? null) !== null ||
+    (options.decisionProblem ?? null) !== null ||
+    (application !== null && application.commit !== null);
+  if (wantsPosition || options.requirePosition === true) {
+    return concludeByPosition(application, instant, revokedAt, options);
   }
   const ordered =
     application === null
@@ -444,11 +824,11 @@ export function conclude(
             "no revocation-application record was supplied, so when this verifier applied the revocation is not established",
         }
       : orderAt(application, instant);
-  const evidence = [`revoked_at=${fmt(revokedAt)}`, `instant=${fmt(instant)}`, `revocation_application=${ordered.order}`];
+  const evidence = [`instant=${fmt(instant)}`, `revocation_application=${ordered.order}`];
   if (ordered.order === APPLIED_BEFORE) {
     return {
       state: CONTRADICTED,
-      basis: `${ordered.basis}; the authority records the withdrawal at ${fmt(revokedAt)} in ${basisSource}`,
+      basis: `${ordered.basis}; the grant the decision relied on was one this verifier had already withdrawn by the instant it answered for`,
       evidence,
       reason: null,
       order: ordered.order,
@@ -457,16 +837,12 @@ export function conclude(
   if (ordered.order === APPLIED_AFTER) {
     return {
       state: ESTABLISHED,
-      basis: `${ordered.basis}; the authority records the withdrawal at ${fmt(revokedAt)} in ${basisSource}, which follows the instant and does not retract the answer given for it`,
+      basis: `${ordered.basis}; the withdrawal happened after the instant the decision answers for and does not retract that answer`,
       evidence,
       reason: null,
       order: ordered.order,
     };
   }
-  const claim =
-    instant !== null && revokedAt.getTime() <= instant.getTime()
-      ? `the authority records a withdrawal at ${fmt(revokedAt)} in ${basisSource}, at or before the instant ${fmt(instant)}`
-      : `the authority records a withdrawal at ${fmt(revokedAt)} in ${basisSource}`;
   const reason =
     ordered.order === ORDER_ABSENT
       ? REASON_MISSING
@@ -475,6 +851,10 @@ export function conclude(
         : ordered.order === ORDER_CONFLICTING
           ? REASON_CONFLICTING
           : REASON_UNRELIABLE;
+  const claim =
+    instant !== null && revokedAt.getTime() <= instant.getTime()
+      ? `the authority records a withdrawal at ${fmt(revokedAt)} in ${basisSource}, at or before the instant ${fmt(instant)}`
+      : `the authority records a withdrawal at ${fmt(revokedAt)} in ${basisSource}`;
   return {
     state: NOT_ESTABLISHED,
     basis: `${claim}, and ${ordered.basis}: whether this verifier had applied it when it answered is not established`,

@@ -81,6 +81,13 @@ export function canonicalText(value: JsonValue): string {
   if (value === false) return "false";
   if (typeof value === "string") return escapeString(value);
   if (value instanceof JsonNumber) return numberText(value);
+  // A body assembled in code carries plain numbers rather than the parsed
+  // wrapper. Rendering those as `{}` used to make such a body hash to bytes no
+  // other implementation could reproduce, so they are rendered here instead.
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError(`number ${String(value)} is not finite`);
+    return Number.isInteger(value) ? BigInt(value).toString() : pythonFloatRepr(value);
+  }
   if (Array.isArray(value)) return `[${value.map(canonicalText).join(",")}]`;
   const keys = Object.keys(value).sort(compareCodePoints);
   return `{${keys.map((key) => `${escapeString(key)}:${canonicalText(value[key]!)}`).join(",")}}`;

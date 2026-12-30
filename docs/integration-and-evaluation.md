@@ -340,6 +340,164 @@ revocations to you either; a stale trust store still accepts what a current one 
 Eleven worked cases, run against both implementations:
 [interop/revocation-application](../interop/revocation-application).
 
+### 9.1 When your verifier answers from more than one machine
+
+A single verifier can sign `applied_at` and stand behind it. A verifier that runs replicas, or that
+answers from a service with a log, has a better fact available: the two events have positions in one
+history, and the log — not a clock — says which came first. That changes the record you keep and the
+evidence you hand a receiver.
+
+The record is `nti.revocation.application/2`. It carries no authority timestamp at all — the record
+says which authority statement it applied, by source and digest, not when the authority claims the
+grant ended — and it adds the verifier's logical identity and the position the log gave the event:
+
+```json
+{
+  "schema": "nti.revocation.application/2",
+  "verifier": {"id": "org:example:receiver", "logical_id": "verifier:example:authz"},
+  "applied_at": "2027-05-01T09:45:00Z",
+  "revocation": {
+    "status_source": "registry:example:authority",
+    "status_record_digest": "sha256:…",
+    "authorization_id": null,
+    "reason_code": "revoked"
+  },
+  "event": {
+    "id": "urn:nti:event:applied-before",
+    "logical_id": "verifier:example:authz",
+    "epoch": 1,
+    "sequence": 1
+  },
+  "provenance": {"clock_source": "verifier-clock", "uncertainty_seconds": 0},
+  "signature": {"alg": "ML-DSA-87", "key_id": "sha256:…", "value": "…"}
+}
+```
+
+Three properties make it checkable rather than merely asserted: the record names the withdrawal it
+applied (`status_record_digest`, computed over the statement in hand, so an edited statement breaks
+the reference), it names the verifier that applied it, and it carries its own clock provenance
+(`verifier-clock`, `hsm-counter`, or `timestamp-authority` with a `proof_digest`).
+
+Feed it to the verifier beside the evidence it is about:
+
+```bash
+.venv/bin/python -m nti_conformance.cli \
+  --receipt receipt.json --public-key issuer.pub \
+  --authority-state authority-state.json \
+  --revocation-application applied.json \
+  --revocation-application-key receiver.pub \
+  --revocation-verifier-id org:example:receiver
+```
+
+| What the record says | `revocation_status` | Verdict |
+| :--- | :--- | :--- |
+| applied at or before the instant | `contradicted` | `FAIL`: the decision was taken on a state you already knew was withdrawn |
+| applied after the instant | `established` | the answer given for that instant stands |
+| no record, unreadable record, another verifier's record, a record about a different withdrawal, two records that disagree, or an uncertainty window covering the instant | `not_established` | `INCONCLUSIVE`, with `revocation_application_missing`, `…_unreliable`, `…_conflicting` or `…_order_indeterminate` |
+
+An unknown order is reported as unknown: it is never rounded up to a pass, and it is never turned
+into a failure on someone else's clock. Keep the record next to the decision it explains — it is the
+only artefact that says when you applied a withdrawal, and it is the receiver's own evidence, not the
+authority's.
+
+What it does not prove: that your clock was right (an `hsm-counter` or a `timestamp-authority`
+source is a claim like any other), or that the authority's `revoked_at` is true. Nothing here pushes
+revocations to you either; a stale trust store still accepts what a current one would refuse.
+
+Eleven worked cases, run against both implementations:
+[interop/revocation-application](../interop/revocation-application).
+
+### 9.1 When your verifier answers from more than one machine
+
+A single verifier can sign `applied_at` and stand behind it. A verifier that runs replicas, or that
+answers from a service with a log, has a better fact available: the two events have positions in one
+history, and the log — not a clock — says which came first. That changes the record you keep and the
+evidence you hand a receiver.
+
+The record is `nti.revocation.application/2`. It adds three fields to the `/1` shape:
+
+```json
+{
+  "schema": "nti.revocation.application/2",
+  "verifier": {"id": "org:example:receiver"},
+  "logical_verifier_id": "verifier:example:authz",
+  "event": {"id": "urn:nti:event:applied-before"},
+  "position": {"epoch": 1, "sequence": 1},
+  "applied_at": "2027-05-01T09:45:00Z",
+  "revocation": {"…": "unchanged"},
+  "provenance": {"clock_source": "verifier-clock", "uncertainty_seconds": 0},
+  "signature": {"alg": "ML-DSA-87", "key_id": "sha256:…", "value": "…"}
+}
+```
+
+`position` is a claim by the record. It becomes evidence when an `nti.verifier.commit/1` proves it:
+the committed entry, the digest of the record it commits, and a quorum of replica signatures over
+the entry digest, from the replica keys in an `nti.verifier.membership/1` document the *receiver*
+supplies. A commit can also carry an `anchor` — an inclusion path whose root is a published
+`nti.verifier.checkpoint/1` — so a position that has been rolled back is detectable by a receiver
+that kept the checkpoint.
+
+So ordering takes two commits: the withdrawal's and the decision's. The decision is the receipt's
+own event, committed by the same logical verifier when it answered.
+
+```bash
+.venv/bin/python -m nti_conformance.cli \
+  --receipt receipt.json --public-key issuer.pub \
+  --authority-state authority-state.json \
+  --revocation-application applied.json --revocation-application-key receiver.pub \
+  --revocation-commit applied.commit.json \
+  --decision-commit decision.commit.json \
+  --verifier-membership membership.json \
+  --verifier-checkpoint checkpoint.json \
+  --require-verifier-ordering
+```
+
+| Flag | What it supplies |
+| :--- | :--- |
+| `--revocation-commit` | `nti.verifier.commit/1` for the application record's position |
+| `--decision-commit` | `nti.verifier.commit/1` for this receipt's decision |
+| `--verifier-membership` | the replica set and quorum you are willing to believe |
+| `--verifier-checkpoint` | a checkpoint to anchor both commits against, so a rollback is visible |
+| `--require-verifier-ordering` | refuse to fall back to a record's own clock |
+
+Ordering by position answers like this, and only for positions this receiver can check:
+
+| What the commits prove | `revocation_status` | Verdict |
+| :--- | :--- | :--- |
+| the withdrawal is at an earlier position than the decision | `contradicted` | `FAIL`: you answered for a grant you had already withdrawn |
+| the withdrawal is at a later position, including the same wall-clock instant | `established` | the answer stands; a clock tie is not a contradiction |
+| either record carries a position and no commit proves it | `not_established` | `INCONCLUSIVE`: a claimed position is not a committed one |
+| the commit is for another record, another verifier, another position, or a history the other commit does not chain from | `not_established` | `INCONCLUSIVE` |
+| the commits are in different epochs | `not_established` | `INCONCLUSIVE`: positions across an epoch boundary are not comparable |
+| quorum is short, a replica is unknown, or a signature does not verify | `not_established` | `INCONCLUSIVE` |
+| an anchor was supplied and the inclusion path does not reach the checkpoint root | `not_established` | `INCONCLUSIVE` |
+| the record carries no position and `--require-verifier-ordering` was passed | `not_established` | `INCONCLUSIVE`: a deployment with replicas does not fall back to its own clock |
+
+A `/1` record with no position and no `--require-verifier-ordering` still answers from its signed
+`applied_at`. That is deliberate: evidence that predates positions has no position to offer, and the
+`/1` model is what the published vectors pin.
+
+The reference log ships as `nti-verifier-log` (installed with the package):
+
+```bash
+.venv/bin/nti-verifier-log init --dir state/log --id verifier:example:authz --replicas 3 --quorum 2
+.venv/bin/nti-verifier-log submit --dir state/log --kind revocation.applied \
+  --event-id urn:nti:event:applied-before --record applied.json --out applied.commit.json
+.venv/bin/nti-verifier-log checkpoint --dir state/log --out checkpoint.json
+.venv/bin/nti-verifier-log status --dir state/log
+```
+
+`status` exits `0` when the log can order events and `2` when it cannot, so a readiness probe has one
+number to read.
+
+What this does not prove: that the replica set is honest (a quorum can commit a lie), that the
+logical verifier is the one you think it is (`--verifier-membership` is your statement of that, and
+it is a claim like any other), or anything about events outside that verifier's history. It also does
+not turn an unknown into a pass — every failure above lands on `INCONCLUSIVE`, never on `established`.
+
+Seventeen worked cases, run against both implementations:
+[interop/verifier-ordering](../interop/verifier-ordering).
+
 ## 10. Replay protection
 
 Replay protection is the receiver's memory, keyed by `receipt_id` and compared against the receipt
@@ -421,10 +579,11 @@ cd examples/machine-to-machine-reconciliation && ../../.venv/bin/python demo.py 
 .venv/bin/python -m pytest tests/three-domain-interop -q            # 52 passed
 
 # the independent verifier on its own
-.venv/bin/python -m pytest packages/nti-conformance/tests -q        # 526 passed, 13 skipped
+.venv/bin/python -m pytest packages/nti-conformance/tests -q        # 610 passed, 13 skipped
 
 # revocation ordering, in both implementations
 .venv/bin/python interop/revocation-application/verify_cases.py --verifier both   # 11/11
+.venv/bin/python interop/verifier-ordering/verify_cases.py --verifier both         # 17/17
 ```
 
 A skip means the environment lacked something (SoftHSM, a PostgreSQL DSN, a Python verifier on

@@ -82,6 +82,11 @@ async function main(argv: string[]): Promise<number> {
   let admission: string | undefined;
   const authorityStates: string[] = [];
   const revocationApplications: string[] = [];
+  let revocationCommit: string | undefined;
+  let decisionCommit: string | undefined;
+  let verifierMembership: string | undefined;
+  let verifierCheckpointPath: string | undefined;
+  let requireVerifierOrdering = false;
   const authorityStateUrls: string[] = [];
   let policy: string | undefined;
   let evaluateAt: string | undefined;
@@ -162,6 +167,21 @@ async function main(argv: string[]): Promise<number> {
         break;
       case "--revocation-verifier-id":
         revocationVerifierId = next();
+        break;
+      case "--revocation-commit":
+        revocationCommit = next();
+        break;
+      case "--decision-commit":
+        decisionCommit = next();
+        break;
+      case "--verifier-membership":
+        verifierMembership = next();
+        break;
+      case "--verifier-checkpoint":
+        verifierCheckpointPath = next();
+        break;
+      case "--require-verifier-ordering":
+        requireVerifierOrdering = true;
         break;
       case "--authority-state-timeout":
         authorityStateTimeoutMs = Number(next()) * 1000;
@@ -300,6 +320,11 @@ async function main(argv: string[]): Promise<number> {
   }
   if (revocationApplicationKey) options.revocationApplicationKey = readKey(revocationApplicationKey);
   if (revocationVerifierId) options.revocationVerifierId = revocationVerifierId;
+  if (revocationCommit) options.revocationCommit = parseStrict(readJsonFile(revocationCommit));
+  if (decisionCommit) options.decisionCommit = parseStrict(readJsonFile(decisionCommit));
+  if (verifierMembership) options.verifierMembership = parseStrict(readJsonFile(verifierMembership));
+  if (verifierCheckpointPath) options.verifierCheckpoint = parseStrict(readJsonFile(verifierCheckpointPath));
+  if (requireVerifierOrdering) options.requireVerifierOrdering = true;
   if (authorityPublication) {
     options.authorityPublication = parseStrict(readJsonFile(authorityPublication));
   }

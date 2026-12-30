@@ -920,6 +920,8 @@ The record B keeps is an `nti.revocation.application/1` document signed with B's
 ```bash
 # in the eleven published cases, this is what changes the answer
 .venv/bin/python interop/revocation-application/verify_cases.py --verifier both
+# and in the seventeen positional cases, one log orders both events
+.venv/bin/python interop/verifier-ordering/verify_cases.py --verifier both
 ```
 
 `applied-before` fails the decision, `applied-after` leaves it standing, and every case where the

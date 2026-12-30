@@ -17,6 +17,7 @@ from . import authorization_v7 as authz_v7
 from . import status_evidence
 from . import jcs
 from .authority_publication import PUBLICATION_SCHEMA
+from . import ordering
 from . import revocation_applied
 from .authority_state_lookup import (
     DEFAULT_MAX_BYTES,
@@ -999,6 +1000,12 @@ def check_receipt(
     accepted_status_versions=None,
     require_status_response: bool = False,
     revocation_application=None,
+    decision_commit=None,
+    decision_problem=None,
+    verifier_membership=None,
+    verifier_checkpoint=None,
+    verifier_keys=None,
+    require_verifier_ordering: bool = False,
 ) -> Checks:
     """Check a receipt and report each layer separately.
 
@@ -1050,6 +1057,12 @@ def check_receipt(
         require_append_only=require_append_only,
         publication_error=publication_error,
         revocation_application=revocation_application,
+        decision_commit=decision_commit,
+        decision_problem=decision_problem,
+        verifier_membership=verifier_membership,
+        verifier_checkpoint=verifier_checkpoint,
+        verifier_keys=keys,
+        require_verifier_ordering=require_verifier_ordering,
     )
     checks.authorization = report
     checks.require_authorized_execution = require_authorized_execution or receipt.get("schema") == V6
@@ -1548,6 +1561,35 @@ def main(argv: list[str] | None = None) -> int:
         "Without it the key id must resolve through --keyring",
     )
     parser.add_argument(
+        "--revocation-commit",
+        metavar="PATH",
+        help="nti.verifier.commit/1 proving where the logical verifier committed --revocation-application",
+    )
+    parser.add_argument(
+        "--decision-commit",
+        metavar="PATH",
+        help="nti.verifier.commit/1 proving where the logical verifier committed the decision in this "
+        "receipt; needed to order a revocation against a decision by committed position",
+    )
+    parser.add_argument(
+        "--verifier-membership",
+        metavar="PATH",
+        help="nti.verifier.membership/1: the replica set and quorum this receiver is willing to believe",
+    )
+    parser.add_argument(
+        "--verifier-checkpoint",
+        metavar="PATH",
+        help="nti.verifier.checkpoint/1 to anchor the commits against, so a rolled-back history is "
+        "detectable",
+    )
+    parser.add_argument(
+        "--require-verifier-ordering",
+        action="store_true",
+        help="require a committed position for both the revocation application and the decision; a "
+        "deployment that runs replicas should pass this, because without it a record's own clock is "
+        "still accepted for evidence that predates positions",
+    )
+    parser.add_argument(
         "--revocation-verifier-id",
         metavar="ID",
         help="the only verifier whose application record this receiver accepts as its own",
@@ -1820,6 +1862,50 @@ def main(argv: list[str] | None = None) -> int:
             # ordering question open, and the report says so. Saying it on
             # stderr too keeps the exit code about the receipt.
             print(f"note: revocation application is not usable: {application.why}", file=sys.stderr)
+    verifier_membership = None
+    verifier_checkpoint = None
+    if args.verifier_membership:
+        try:
+            document = loads_strict(Path(args.verifier_membership).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"error: {args.verifier_membership}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        verifier_membership = ordering.load_membership(document)
+        if verifier_membership.problems:
+            for problem in verifier_membership.problems:
+                print(f"note: {args.verifier_membership}: {problem}", file=sys.stderr)
+    if args.verifier_checkpoint:
+        try:
+            verifier_checkpoint = loads_strict(Path(args.verifier_checkpoint).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"error: {args.verifier_checkpoint}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+    if args.revocation_commit and application is not None:
+        try:
+            application_commit = loads_strict(Path(args.revocation_commit).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"error: {args.revocation_commit}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        application.attach_commit(
+            application_commit, verifier_membership, verifier, keys=keys
+        )
+        if not application.commit_ok:
+            print(
+                f"note: {args.revocation_commit}: {application.commit_why}",
+                file=sys.stderr,
+            )
+    # The decision commit is bound inside the loop below: binding needs the
+    # receipt whose decision it claims to commit, and the receipt is read after
+    # the evidence that is independent of it.
+    decision_commit_document = None
+    if args.decision_commit:
+        try:
+            decision_commit_document = loads_strict(
+                Path(args.decision_commit).read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError) as exc:
+            print(f"error: {args.decision_commit}: {exc}", file=sys.stderr)
+            return EXIT_USAGE
     if args.authority_publication:
         try:
             publication = loads_strict(Path(args.authority_publication).read_text(encoding="utf-8"))
@@ -1919,6 +2005,17 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"error: {path}: {exc}", file=sys.stderr)
                 return EXIT_USAGE
 
+        bound = []
+        for receipt in receipts:
+            decision_commit, decision_problem = None, None
+            if decision_commit_document is not None:
+                decision_commit, decision_problem = revocation_applied.bind_decision(
+                    decision_commit_document, receipt, verifier_membership, verifier, keys=keys
+                )
+                if decision_problem:
+                    print(f"note: {args.decision_commit}: {decision_problem}", file=sys.stderr)
+            bound.append((decision_commit, decision_problem))
+
         results = [
             (
                 receipt,
@@ -1953,9 +2050,15 @@ def main(argv: list[str] | None = None) -> int:
                     accepted_status_versions=accepted_status_versions,
                     require_status_response=args.require_status_evidence,
                     revocation_application=application,
+                    decision_commit=bound[position][0],
+                    decision_problem=bound[position][1],
+                    verifier_membership=verifier_membership,
+                    verifier_checkpoint=verifier_checkpoint,
+                    verifier_keys=keys,
+                    require_verifier_ordering=args.require_verifier_ordering,
                 ),
             )
-            for receipt in receipts
+            for position, receipt in enumerate(receipts)
         ]
 
         if args.pair:

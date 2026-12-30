@@ -12,8 +12,8 @@
   "--signer-key-id",
   "sha256:37f9a6998a0a93b9d9eee64b93f63e00c7c123194a4d34cfaca73615f529d6db"
  ],
- "authorized_execution": "established",
- "exit": 0,
- "verdict": "PASS",
- "why": "revoked at 11:00, evaluated at 10:30: the authority was live when it mattered"
+ "authorized_execution": "not_established",
+ "exit": 2,
+ "verdict": "INCONCLUSIVE",
+ "why": "revoked at 11:00 and evaluated at 10:30: the authority's clock orders nothing, and no receiver record of applying the withdrawal is supplied"
 }

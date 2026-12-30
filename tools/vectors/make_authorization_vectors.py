@@ -247,7 +247,7 @@ def build() -> None:
     case(
         "08-revoked-after-instant",
         receipt_doc=receipt(authority_block=authority()),
-        expect={"verdict": "PASS", "exit": 0, "authorized_execution": "established"},
+        expect={"verdict": "INCONCLUSIVE", "exit": 2, "authorized_execution": "not_established"},
         args=[
             "--require-authorized-execution",
             "--policy", "authority-at-instant", "--evaluate-at", "2027-05-01T10:30:00Z",
@@ -255,7 +255,7 @@ def build() -> None:
             "--signer-key-id", GATE_KEY_ID,
         ],
         state=authority_state(revoked_at="2027-05-01T11:00:00Z"),
-        why="revoked at 11:00, evaluated at 10:30: the authority was live when it mattered",
+        why="revoked at 11:00 and evaluated at 10:30: the authority's clock orders nothing, and no receiver record of applying the withdrawal is supplied",
     )
     case(
         "09-revocation-time-unknown",

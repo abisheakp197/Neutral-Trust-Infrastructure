@@ -577,6 +577,14 @@ def _evaluation_time(
     source: str,
     state,
     application=None,
+    *,
+    verify=None,
+    decision_commit=None,
+    decision_problem=None,
+    verifier_membership=None,
+    verifier_checkpoint=None,
+    verifier_keys=None,
+    require_verifier_ordering: bool = False,
 ) -> None:
     if instant is None:
         report.set("evaluation_time_validity", NOT_ESTABLISHED, source)
@@ -610,7 +618,17 @@ def _evaluation_time(
     # application record the order is not established, and the dimension says
     # that instead of failing a decision on somebody else's clock.
     verdict, basis, evidence, reason, order = revocation_applied.conclude(
-        revoked_at, instant, application, basis_source
+        revoked_at,
+        instant,
+        application,
+        basis_source,
+        decision_commit=decision_commit,
+        decision_problem=decision_problem,
+        membership=verifier_membership,
+        verify=verify,
+        keys=verifier_keys,
+        checkpoint=verifier_checkpoint,
+        require_position=require_verifier_ordering,
     )
     note_application(report, application, instant, order)
     report.set("evaluation_time_validity", verdict, basis, evidence)
@@ -677,6 +695,12 @@ def evaluate(
     require_append_only: bool = False,
     publication_error: str | None = None,
     revocation_application=None,
+    decision_commit=None,
+    decision_problem=None,
+    verifier_membership=None,
+    verifier_checkpoint=None,
+    verifier_keys=None,
+    require_verifier_ordering=False,
 ) -> Report:
     """Fill in every dimension, then let the caller decide what to do with it.
 
@@ -756,6 +780,12 @@ def evaluate(
             require_append_only=require_append_only,
             publication_error=publication_error,
             revocation_application=revocation_application,
+            decision_commit=decision_commit,
+            decision_problem=decision_problem,
+            verifier_membership=verifier_membership,
+            verifier_checkpoint=verifier_checkpoint,
+            verifier_keys=verifier_keys,
+            require_verifier_ordering=require_verifier_ordering,
         )
     if schema in PRE_DECISION_SCHEMAS:
         # These revisions carry no decision, no observed status and no authority
@@ -793,7 +823,21 @@ def evaluate(
         _authority_validity(report, receipt, instant, None, lambda *_: False)
     else:
         _authority_validity(report, receipt, instant, authorizer_key, verifier)
-    _evaluation_time(report, receipt, instant, source, authority_state, revocation_application)
+    _evaluation_time(
+        report,
+        receipt,
+        instant,
+        source,
+        authority_state,
+        revocation_application,
+        verify=verifier,
+        decision_commit=decision_commit,
+        decision_problem=decision_problem,
+        verifier_membership=verifier_membership,
+        verifier_checkpoint=verifier_checkpoint,
+        verifier_keys=verifier_keys,
+        require_verifier_ordering=require_verifier_ordering,
+    )
     _observed_effect(report, receipt)
     return report
 
