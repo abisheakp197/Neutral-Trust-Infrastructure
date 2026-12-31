@@ -1,0 +1,124 @@
+{
+ "_comment": "Machine-readable crosswalk between the seven cases of MolTrust's revocation-report-without-lookup-v1 fixture class and the NTI construct that answers the closest question. One row per published case id. `nti_agrees` says whether NTI reaches the same disposition for the same question: 'yes' when the two refuse to accept on the same ground, 'partly' when both refuse to accept but the propositions differ, 'no' when they conclude different things. The rows are a reading of published material, not a run of MolTrust's verifier; see README.md for what was and was not executed.",
+ "_legend": {
+  "nti_agrees": {
+   "yes": "both reach the same disposition, on the same ground",
+   "partly": "both refuse to accept, but they are not answering the same proposition, so neither confirms the other",
+   "no": "they conclude different things about the same input"
+  },
+  "aae_expected": "transcribed from the upstream expected.json at the pinned commit; result, verification_step and rejection_reason are the fields the upstream table records",
+  "nti_expected": "the pinned answer in cases.json for the named NTI case; verdict and exit code as the conformance CLI reports them"
+ },
+ "upstream": {
+  "repository": "https://github.com/MoltyCel/aae-conformance-vectors",
+  "commit": "9b7cb530a192a808c3a6c06a815c2f11b1356408",
+  "commit_date": "2026-12-30",
+  "tag_at_head": null,
+  "fixture_class": "fixtures/revocation-report-without-lookup-v1",
+  "fixture_files": {
+   "aae.jws": "7481dfaf7d5424749d7477b3af6f7ec4a7591c539f921a6353c80730ff25abc8",
+   "expected.json": "07b19dd5bb53efd0c18906108f69a2038d7c7373a1ca5c4ce235a7e3b7503360",
+   "manifest.json": "801befcebab8595edc4d580b5fdae44a6de9a097386eca1e2a82317cd85fe979"
+  },
+  "fixture_manifest_check": {
+   "performed_by": "NTI, on a local clone at the pinned commit",
+   "command": "python3 - <<'PY' (sha256 of every file named in manifest.json['sha256']) PY",
+   "result": "9/9 files match the hashes the upstream manifest records"
+  },
+  "upstream_reference_check": {
+   "performed_by": "NTI, not by MolTrust",
+   "command": "python3 tools/check_revocation_fixtures.py --strict",
+   "result": "7/7 revocation-report fixtures give the expected result, exit status 0",
+   "note": "This runs the upstream reference verifier on the upstream fixtures. It establishes that the expected.json transcribed below reproduces at the pinned commit on this machine. It is not an independent verification of anything NTI produced, and it must not be reported as one."
+  },
+  "pinned_draft": {
+   "document": "draft-kroehl-agentic-trust-aae-03",
+   "published": "2026-11-15",
+   "source": "https://datatracker.ietf.org/doc/draft-kroehl-agentic-trust-aae/03/",
+   "note": "The repository README pins revision 03 for its vectors. The fixture class README cites -00 section 2.4 and section 5 step 8, the sections that oblige the relying party to query the revocation endpoint and to reject when the status cannot be determined. The obligation is the same in both revisions."
+  },
+  "aae_in_fixture": {
+   "id": "urn:uuid:00000004-0000-4000-8000-000000000004",
+   "issuer": "did:web:example.com:registry",
+   "subject": "did:web:example.com:agent-001",
+   "principal": "did:web:example.com:enterprise-corp",
+   "mandate_actions": ["read", "book", "pay"],
+   "constraints": "max_transaction_value 500 USD, required",
+   "validity": "not_before 2026-05-20T08:00:00Z, not_after 2026-05-20T16:00:00Z, single_use false",
+   "revocation_check": "https://api.example.com/aae/revocation/{id}",
+   "secured": "EdDSA JWS, cty aae+json, kid did:web:example.com:registry#key-1"
+  }
+ },
+ "cases": {
+  "R01": {
+   "aae_input": "revocation_responses entry {\"revoked\": false}, no http_status",
+   "aae_question": "the endpoint is reported as not revoking, and nothing records that it was queried: may the relying party proceed?",
+   "aae_expected": {"result": "REJECT", "verification_step": 8, "rejection_reason": "revocation_status_indeterminate"},
+   "nti_construct": "an application record that is signed and committed, but whose revocation.status_record_digest names a withdrawal statement the receiver does not hold (scenario/applied-unbound.json against scenario/authority-state.json)",
+   "nti_case": "scenario-d-record-not-bound-to-the-statement-in-hand",
+   "nti_expected": {"verdict": "INCONCLUSIVE", "exit": 2, "revocation_status": "not_established"},
+   "nti_agrees": "yes",
+   "why": "Both refuse to treat an unbound report as an answer. AAE refuses because nothing shows the query happened; NTI refuses because nothing shows this verifier acted on the withdrawal in hand. The reason differs; the disposition does not."
+  },
+  "R02": {
+   "aae_input": "revocation_responses entry {}, no http_status",
+   "aae_question": "the entry says nothing at all, and nothing records a lookup: may the relying party proceed?",
+   "aae_expected": {"result": "REJECT", "verification_step": 8, "rejection_reason": "revocation_status_indeterminate"},
+   "nti_construct": "the same unbound record as R01; an entry that says nothing and a record that names something else both fail the same binding check",
+   "nti_case": "scenario-d-record-not-bound-to-the-statement-in-hand",
+   "nti_expected": {"verdict": "INCONCLUSIVE", "exit": 2, "revocation_status": "not_established"},
+   "nti_agrees": "yes",
+   "why": "Same reading as R01: silence is not an answer in either system."
+  },
+  "R03": {
+   "aae_input": "revocation_responses entry {\"revoked\": true}, no http_status",
+   "aae_question": "the endpoint is reported as revoking, and nothing records that it was queried: what does the relying party conclude?",
+   "aae_expected": {"result": "REJECT", "verification_step": 8, "rejection_reason": "revoked"},
+   "nti_construct": "no NTI equivalent: NTI has no path that concludes 'revoked' from an unbound report",
+   "nti_case": "scenario-d-record-not-bound-to-the-statement-in-hand",
+   "nti_expected": {"verdict": "INCONCLUSIVE", "exit": 2, "revocation_status": "not_established"},
+   "nti_agrees": "no",
+   "why": "This is the sharpest difference in the class, and it is deliberate on both sides. AAE treats a report of revoked as decisive even without a recorded lookup, because refusing is the safe direction. NTI will not conclude in either direction from a report it cannot bind to the verifier's own record: it reports not_established and leaves refusal to the receiver's policy. Both refuse to accept; only one concludes that the grant is revoked. Neither behaviour is a defect, and neither may be read as agreeing with the other."
+  },
+  "C01": {
+   "aae_input": "no entry for the AAE",
+   "aae_question": "the relying party holds no status answer at all: may it proceed?",
+   "aae_expected": {"result": "REJECT", "verification_step": 8, "rejection_reason": "revocation_status_indeterminate"},
+   "nti_construct": "a committed decision with no revocation-application record supplied",
+   "nti_case": "scenario-c-no-verifier-record",
+   "nti_expected": {"verdict": "INCONCLUSIVE", "exit": 2, "revocation_status": "not_established"},
+   "nti_agrees": "yes",
+   "why": "Absence of a record is not evidence in either system. NTI additionally refuses to fill the gap with the authority's revoked_at, which is what the upstream case C01 also declines to do."
+  },
+  "C02": {
+   "aae_input": "revocation_responses entry {\"http_status\": 200, \"revoked\": false}",
+   "aae_question": "a recorded lookup says the grant is not revoked: may the relying party proceed?",
+   "aae_expected": {"result": "ACCEPT", "verification_step": 8, "rejection_reason": null},
+   "nti_construct": "a verified application record bound to the statement in hand, committed after the decision (position 3 against position 2)",
+   "nti_case": "scenario-b-revocation-applied-after-the-decision",
+   "nti_expected": {"verdict": "PASS", "exit": 0, "revocation_status": "established"},
+   "nti_agrees": "partly",
+   "why": "Both accept, but they accept different propositions. AAE establishes that the relying party queried the endpoint now and was told the grant stands. NTI establishes that this verifier applied the withdrawal only after it answered, so the answer was not given against a state it had already withdrawn. NTI does not establish that the grant is still valid at the time of the check, and AAE does not establish anything about the verifier's earlier state. The two answers are compatible and neither implies the other."
+  },
+  "C03": {
+   "aae_input": "revocation_responses entry {\"http_status\": 200, \"revoked\": true}",
+   "aae_question": "a recorded lookup says the grant is revoked: what does the relying party conclude?",
+   "aae_expected": {"result": "REJECT", "verification_step": 8, "rejection_reason": "revoked"},
+   "nti_construct": "a verified application record bound to the statement in hand, committed before the decision (position 1 against position 2)",
+   "nti_case": "scenario-a-revocation-applied-before-the-decision",
+   "nti_expected": {"verdict": "FAIL", "exit": 1, "revocation_status": "contradicted"},
+   "nti_agrees": "partly",
+   "why": "Both refuse, and this is the pair that matters for the test. AAE refuses because the authority's endpoint said revoked at the time of the check. NTI fails because the verifier had already committed the withdrawal before it committed the answer, so the answer was given for a state it had withdrawn. NTI's finding is about the verifier's own history and would stand even if the authority later changed its story; AAE's is about the authority's current answer and would stand even if the verifier had never applied anything. Same disposition, different evidence, and a shared test should keep them apart rather than let one stand in for the other."
+  },
+  "C04": {
+   "aae_input": "revocation_responses entry {\"http_status\": 503}",
+   "aae_question": "the endpoint answered with a server error: may the relying party proceed?",
+   "aae_expected": {"result": "REJECT", "verification_step": 8, "rejection_reason": "revocation_status_indeterminate"},
+   "nti_construct": "no direct equivalent: NTI does not model an HTTP status. The closest state is an application record whose status source cannot be established, which lands on the same not_established answer as scenario-c",
+   "nti_case": "scenario-c-no-verifier-record",
+   "nti_expected": {"verdict": "INCONCLUSIVE", "exit": 2, "revocation_status": "not_established"},
+   "nti_agrees": "partly",
+   "why": "Both land on 'cannot determine, do not proceed', and the mapping is by disposition rather than by mechanism. NTI has no field that records a transport failure, and this package does not propose adding one: an unreachable endpoint is a fact about the query, and NTI's ordering question is a fact about the verifier's committed history."
+  }
+ }
+}

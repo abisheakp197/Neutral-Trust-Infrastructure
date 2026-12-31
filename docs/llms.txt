@@ -74,6 +74,9 @@ Disambiguation: not affiliated with WasmAgent's OpenAgentAudit
   https://github.com/abisheakp197/Neutral-Trust-Infrastructure/blob/main/docs/revocation-promptness.md
 - Promptness vectors, 25 cases run by both implementations:
   https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/promptness
+- Proposed interoperability test with MolTrust's AAE fixture class: the NTI half, the mapping,
+  and an empty comparison report (no MolTrust run yet):
+  https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/interop/moltrust
 
 ## Integration
 

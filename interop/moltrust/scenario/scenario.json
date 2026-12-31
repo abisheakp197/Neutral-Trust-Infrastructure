@@ -1,0 +1,70 @@
+{
+ "grant": {
+  "actor": "agent:reports-reader@org:example",
+  "authority": "org:example:authority",
+  "authorized_at": "2027-05-01T09:00:00Z",
+  "capability": "reports:read",
+  "decision": "Allow",
+  "expires_at": "2027-05-01T17:00:00Z",
+  "instant": "2027-05-01T09:59:30Z",
+  "instant_source": "observed_status.recorded_at",
+  "receipt": "receipt.json",
+  "receipt_digest": "sha256:f086f803cdaa9f1ebb561900228081b3d483dcb09e9c1b30aaa7abde867a7c41",
+  "receipt_schema": "nti.receipt.pq/7"
+ },
+ "history": {
+  "checkpoint": "checkpoint.json",
+  "logical_verifier_id": "verifier:example:authz",
+  "membership": "membership.json",
+  "positions": [
+   {
+    "applied_at": "2027-05-01T09:45:00Z",
+    "commit": "commit-applied-before.json",
+    "kind": "revocation.applied",
+    "position": 1,
+    "record": "applied-before.json"
+   },
+   {
+    "commit": "commit-decision.json",
+    "instant": "2027-05-01T09:59:30Z",
+    "kind": "authorization.decision",
+    "position": 2,
+    "record": "receipt.json"
+   },
+   {
+    "applied_at": "2027-05-01T10:30:00Z",
+    "commit": "commit-applied-after.json",
+    "kind": "revocation.applied",
+    "position": 3,
+    "record": "applied-after.json"
+   },
+   {
+    "applied_at": "2027-05-01T10:45:00Z",
+    "bound_to_revocation_in_hand": false,
+    "commit": "commit-applied-unbound.json",
+    "kind": "revocation.applied",
+    "position": 4,
+    "record": "applied-unbound.json"
+   }
+  ]
+ },
+ "note": "One logical verifier, one history, four questions. The decision at position 2 is the same committed event in every question; only the verifier's own records shown to the receiver change. Every value below is derived from the fixtures in this directory.",
+ "revocation": {
+  "authorizer_id": "org:example:authority",
+  "issued_at": "2027-05-01T18:00:00Z",
+  "note": "revoked_at is the authority's own claim about when its decision ended. Nothing in this package orders events by it; it is recorded so a reader can see that it is not used.",
+  "revoked_at": "2027-05-01T09:30:00Z",
+  "statement": "authority-state.json",
+  "statement_digest": "sha256:f29099a2be36897c3132fc0fabe55bd4eacd6c21ce5ea7f8425dcf1350a397a1",
+  "statement_schema": "nti.authority-state/1"
+ },
+ "schema": "nti.moltrust.scenario/1",
+ "unbound_statement": {
+  "differs_from_authority_state_in": [
+   "next_update"
+  ],
+  "digest_in_hand": "sha256:f29099a2be36897c3132fc0fabe55bd4eacd6c21ce5ea7f8425dcf1350a397a1",
+  "digest_named": "sha256:ac9716254839ed7a5e21b803b49a40cbd2242e9b46aae009b61f71bdcb44c519",
+  "record": "applied-unbound.json"
+ }
+}

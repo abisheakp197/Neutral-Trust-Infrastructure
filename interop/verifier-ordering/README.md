@@ -109,3 +109,10 @@ rewritten too. `cases.json` is not regenerated: the answers are pinned by hand, 
 - It does not show that the decision was correct, permitted, or executed. That is the receipt's
   business, and the authorization layers answer it separately.
 - It is a local, synthetic demonstration: fixtures, not a deployment.
+
+## Related
+
+`interop/moltrust/` runs the three cases `revocation-before-decision`, `decision-before-revocation` and
+`no-verifier-evidence` from this package alongside four questions of its own, as NTI's half of a
+proposed interoperability test with MolTrust's Agent Authorization Envelope fixture class. It reads
+`cases.json` here rather than copying the fixtures, so the two packages cannot drift apart.
